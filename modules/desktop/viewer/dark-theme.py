@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Generate the border-only Xfwm theme for the dashboard."""
+
 from pathlib import Path
 
 theme = Path.home() / ".themes/Lima Dark/xfwm4"
@@ -20,9 +21,13 @@ title_shadow_inactive=false
 """
 )
 pieces = {
-    "left": (2, 1), "right": (2, 1), "bottom": (1, 2),
-    "top-left": (2, 2), "top-right": (2, 2),
-    "bottom-left": (2, 2), "bottom-right": (2, 2),
+    "left": (2, 1),
+    "right": (2, 1),
+    "bottom": (1, 2),
+    "top-left": (2, 2),
+    "top-right": (2, 2),
+    "bottom-left": (2, 2),
+    "bottom-right": (2, 2),
     **{f"title-{number}": (1, 2) for number in range(1, 6)},
 }
 for state, color in (("active", "#53c6ff"), ("inactive", "#20242b")):

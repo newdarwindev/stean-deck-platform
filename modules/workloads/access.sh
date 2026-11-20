@@ -39,3 +39,5 @@ contexts:
   context: {cluster: local, user: dashboard}
 CONF
 chown operator:operator /home/operator/.kube/config
+kubectl create clusterrole stean-host-read --verb=get,list,watch --resource=nodes,persistentvolumes,nodes.metrics.k8s.io,pods.metrics.k8s.io --dry-run=client -o yaml | kubectl apply -f -
+kubectl create clusterrolebinding stean-host-read --clusterrole=stean-host-read --serviceaccount=default:dashboard-reader --dry-run=client -o yaml | kubectl apply -f -

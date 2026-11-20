@@ -4,6 +4,6 @@
     "viewer": {"os": "ubuntu", "ip": "10.182.44.10", "ram": 1152, "cpu": 2, "disk": 20, "ssh": 32210},
     "left": {"os": "kali", "ip": "10.182.44.11", "ram": 6656, "cpu": 4, "disk": 128, "ssh": 32211},
     "right": {"os": "kali", "ip": "10.182.44.12", "ram": 2304, "cpu": 2, "disk": 96, "ssh": 32212},
-    "kiosk": {"os": "ubuntu", "ip": "10.182.44.13", "ram": 640, "cpu": 1, "disk": 16, "ssh": 32213}
+    "kiosk": {"os": "ubuntu", "ip": "10.182.44.13", "ram": 1024, "cpu": 1, "disk": 16, "ssh": 32213}
   }
 }

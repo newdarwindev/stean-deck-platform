@@ -1,13 +1,42 @@
-"""Check durable trace ingestion using the same project as the GTK monitor."""
-import json
-import base64
-from pathlib import Path
-from urllib.request import Request,urlopen
+"""Verify synthetic turns and tool children have reached persistent project storage."""
 
-config=json.loads((Path.home()/".config/stean/monitor.json").read_text())
-token=base64.b64encode((config['public']+':'+config['secret']).encode()).decode()
-request=Request(config['origin']+'/api/public/traces?limit=50',headers={'Authorization':'Basic '+token})
-with urlopen(request,timeout=8) as response:
-    names={record['name'] for record in json.load(response)['data']}
-if not {'Isolated smoke left','Isolated smoke right'}.issubset(names):
-    raise SystemExit("Both synthetic host traces must be readable")
+from pathlib import Path
+import sys
+import time
+from uuid import NAMESPACE_URL, uuid5
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from observations_api import Project
+
+
+def verify(project, live_ids):
+    for role in ("left", "right"):
+        trace = uuid5(NAMESPACE_URL, "stean/sample/" + role).hex
+        records = project.observations(traceId=trace)
+        rows = {r["name"]: r for r in records if r["traceId"] == trace}
+        root, child = rows["Codex Turn"], rows["fixture-read"]
+        if not (
+            root["sessionId"] == "session-" + role
+            and root["traceName"] == "Isolated smoke " + role
+            and child["parentObservationId"] == root["id"]
+        ):
+            raise ValueError("Incomplete turn for " + role)
+    for role, trace in zip(("left", "right"), live_ids):
+        rows = project.observations(traceId=trace)
+        if not any(
+            r["traceId"] == trace
+            and r.get("traceName") == "Synthetic runner turn · " + role
+            for r in rows
+        ):
+            raise ValueError("Awaiting submitted trace from " + role)
+
+
+if __name__ == "__main__":
+    for attempt in range(15):
+        try:
+            verify(Project(), sys.argv[1:])
+            break
+        except (KeyError, OSError, ValueError):
+            if attempt == 14:
+                raise
+            time.sleep(2)

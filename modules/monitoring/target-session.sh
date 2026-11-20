@@ -1,5 +1,6 @@
 #!/bin/bash
 set -eu
+export K3S_CONFIG_FILE=/dev/null KUBECONFIG="$HOME/.kube/config"
 role=$(hostname -s)
 [[ $role != kiosk ]] || exec sh /opt/stean/modules/monitoring/kiosk/start.sh
 base=/opt/stean/modules/monitoring
@@ -13,7 +14,8 @@ if [[ $role == right ]]; then
     urxvt -name strix-observe -title 'STRIX OBSERVE' +sb -bg '#101923' -fg '#e2e8f0' -e bash "$base/right/observe.sh" &
 else
     agents
-    bash /opt/stean/modules/desktop/kiosk-client.sh &
+    python3 "$base/left/report.py" &
+    bash /opt/stean/modules/desktop/start-kiosk.sh &
     if [[ -n ${XRDP_SESSION:-} || ${DISPLAY:-} != :0 ]]; then
         python3 "$base/left/observations.py" &
     else

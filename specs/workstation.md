@@ -1,47 +1,51 @@
-# Workstation behavior
+# Operator workstation
 
-## What the operator sees
+The Bazzite desktop opens a private viewer console. LightDM signs the viewer into Xfce. Both target desktops use a separate guest account, Xorg and xrdp. A fourth VM supplies the kiosk shown inside the left desktop.
 
 ```text
-macOS graphical login
-  ├─ native VM display ─ Ubuntu viewer, one Xfce workarea
-  │   ┌──────────────────────────────┬──────────────────────────────┐
-  │   │ left RDP                     │ right RDP                    │
-  │   │ GTK Langfuse Monitor         │ Strix Observe terminal       │
-  │   │ Codex Agents terminal strip  │ Codex Agents terminal        │
-  │   ├──────────────────────────────┴──────────────────────────────┤
-  │   │ SSH Workbench       left shell │ right shell                │
-  │   └─────────────────────────────────────────────────────────────┘
-  └─ Kitty ─ Lima management SSH ─ same tmux session and panes
+Bazzite application menu
+  ├─ Stean Deck Workstation ── private Unix VNC socket ── viewer
+  │    ┌─────────────────────────────┬─────────────────────────────┐
+  │    │ Left RDP                    │ Right RDP                   │
+  │    │ Langfuse Monitor            │ STRIX OBSERVE and Conky     │
+  │    │ Codex Agents                │ Codex Agents                │
+  │    ├─────────────────────────────┴─────────────────────────────┤
+  │    │ SSH Workbench           left shell  │  right shell        │
+  │    └───────────────────────────────────────────────────────────┘
+  └─ Stean Deck SSH Workbench ── management SSH ── same tmux session
 ```
 
-Opening an SSH pane gives the operator a shell on that target. Switching tabs inside the right Observe terminal selects a different monitoring tool on right. Changing the left target's workspace can expose its fullscreen kiosk peer. The two nested RDP sessions, two physical-console profiles and second host terminal are separate presentation surfaces. Historical pane geometry and configured browser bookmarks appear below alongside the active login behavior.
+## Viewer contract
 
-## Login and outer display
+| Surface | Behavior | Binding |
+|---|---|---|
+| RDP | Pin both SHA-256 server certificates. Pass passwords through stdin. Disable clipboard sharing. Use a loopback SSH tunnel for left and direct private Ethernet for right. | `modules/desktop/wire.py` and `viewer/rdp-login-dashboard` |
+| Keyring | Create two items in the viewer Login collection. Unlock it from an owner-only credential on Bazzite after a new graphical login. | `viewer/secret-service.py` and `unlock.py` |
+| Terminal | Maintain two live OpenSSH clients in the `remote-ssh` tmux session. Both terminal clients share pane selection and input. | `viewer/remote-workspace` and `workbench.py` |
+| Desktop layout | Place the two RDP frames side by side in the top 72% of the workarea. Place the terminal below. Account for frame extents and odd pixel counts. | `viewer/rdp-dashboard-tile` |
+| Reconnect | Bound the keyring wait to 45 seconds. Enforce one session supervisor with a runtime lock. Close its children and SSH control master on exit. | `viewer/rdp-login-dashboard` |
 
-1. A macOS login agent starts Lima. LightDM signs the desktop user into Xfce. Configure dark GTK/Xfwm decorations, auto-hiding panels and a two-pixel cyan active frame. Select/raise on click.
-2. Enroll the two target passwords in the guest Secret Service Login collection, indexed by application, host and account. Keep its independent unlock secret in the host login keychain. A second launch agent waits for the guest desktop session bus and unlocks once per session. Use stdin for credential transport.
-3. XDG autostart waits up to 30 quarter-second intervals for Xfwm. Create or reuse tmux session remote-ssh, window Hosts, initially 120×35, divided into two equal columns. Label the borders by hostname, hide the status bar, enable mouse selection, preserve exited panes, bind prefix-R to respawn. Each pane opens strict-host-key SSH with 8-second connect timeout and 30-second keepalive. Attach from a single Xfce terminal titled SSH Workbench.
-4. Take a nonblocking flock under the user runtime directory. A duplicate invocation retiles and exits. Wait 45 seconds for the keyring, verify both entries, notify and stop on failure. Establish an SSH control master to left forwarding viewer loopback 13389 to left loopback 3389, fail on bind error, interval 15 s and two missed keepalives. Start two FreeRDP clients with unique WM classes, pinned SHA-256 fingerprints, smart sizing, clipboard disabled and password from stdin. Keep separate owner-only logs. On parent exit terminate children and close the control master.
-5. At workarea origin (x,y) with size W×H, set A=floor(W/2), B=floor(0.72H). Left frame is (x,y,A,B), right is (x+A,y,W−A,B), terminal is (x,y+B,W,H−B). Subtract each window's four frame extents to obtain client dimensions. Remove terminal cell resize increments. Poll window IDs, geometry and workarea every second while either client lives. Reapply after changes.
-6. A third host login agent polls for tmux every two seconds up to 90 attempts. Open Kitty at (0,466), initial 1398×437, saved geometry disabled, xterm-256color, attaching via Lima shell. Input and pane selection are shared between both terminals.
+For a workarea of width W and height H, the dividers are floor(W/2) and floor(0.72H). A 1921×1201 workarea has top frames of 960×864 and 961×864, and a 1921×337 terminal below. The workarea origin applies to all three frames.
 
-## Left target
+## Inside the targets
 
-At console login start Conky after eight seconds. Acquire a user lock, read persisted compact/expanded/auto mode and regenerate the config when geometry or mode changes (15 s). Auto uses compact below 1280 wide or 1000 high. Use navy at 94% opacity, sticky desktop layer. Render New York, Tbilisi and UTC time with seconds and offsets. Include CPU, RAM, temperatures, battery, default-route interface rates, storage, USB and Kubernetes. Graph disk and network rates over roughly 40 s at 5 s resolution, scaling to local peaks. Group mounted filesystem bars by physical device, deduplicate LVM, distinguish internal/external/unknown, rotate overflow, mark 90% amber and 95% red. Expose unknown usage on unmounted disks. Escape display labels. Poll read-only SMART as root every minute, publish only device, health, temperature, wear and media errors. Mark stale after three minutes and alert at 70 °C or critical health, cooldown one hour. Retain 24 h of local one-minute summaries. Poll Kubernetes every minute using the desktop context with 4 s request/6 s process bounds.
+| Role | Graphical session | Operator action |
+|---|---|---|
+| Left | GTK observation monitor, persistent agent terminal, local cluster report | Double-click an observation for its record and trace link. Switch the environment or open the full report. |
+| Left kiosk | A separate pinned FreeRDP client on workspace index 1 | Switch to the second workspace to see the fourth guest's clock, hostname and uptime. |
+| Right | STRIX OBSERVE terminal, Codex Agents and Conky | Switch tmux windows for cluster overview, read-only K9s, lazydocker, btop, storage or journals. |
+| Console profiles | Left can start Conky and native web views outside its RDP login. Right observes local guest processes and resources. | Qualify physical-console behavior separately from RDP. |
 
-Anchor a borderless observation table beside Conky. Every five seconds fetch up to 60 recent direct CLI observations. Show turn previews, machine and working-directory basename, horizontally scroll remaining fields, open full record and trace link on double-click. Preserve last good rows on API error. Every 30 seconds sample the pinned cluster identity, controller and container readiness, node and kubelet resource/volume stats, services, HTTPS readiness, PVC and backing storage. Measure mounted directories every ten minutes. Show request size, actual usage and shared free capacity separately. Generate an owner-only local full report with UTC sample time and drill-down links. Separate direct conversations from diagnostics by project and credential.
+## Reference presentation targets
 
-At console login start the desktop browser supervisor after 12 seconds with a runtime lock. Two surf/WebKit panes on console workspace index 3 (fourth desktop) or RDP index 0 select diagnostics traces and sessions at 55:45, zoom 0.85, descending time, all history, 30-second native refresh. Scope injected preferences to exact origin and project. Use distinct cookie stores. Expose a local home page with direct conversations (7 days), Homarr, usage status, diagnostics, sessions, fleet status and offline documentation. Ctrl+Alt+Shift+Home opens the hub. Restart a closed pane after 15 s. Place desktop windows below normal applications, omit taskbar/pager. Left margin 112 at widths ≥1280 else 24, top 56, right edge 42 before Conky or screen width minus 24. Gap 16. Stack vertically if fewer than 160 pixels per pane remain. Shrink left margin to 8 if available width <320. Honor actual monitor origin.
+These are the detailed acceptance targets for the successor implementation. The automated Bazzite receipt identifies the behaviors exercised on each release.
 
-The installed left login wrapper branches before launching the browser supervisor. At RDP login acquire a display-specific flock and launch the compact GTK 3 observation monitor directly. An explicit browser launch still uses the two-pane configuration. On RDP, place the GTK monitor at (8,8), width min(available browser width,max(360,round(0.76W))), bottom aligned to the available dashboard bottom. At console, place it 14 pixels left of the Conky frame and hide it when less than 300 pixels are available. Use a vertically stacked title/status badge, environment switch, sample summary, scrollable grid and footer. Header is teal, body near-black navy, selected row slate blue. RDP uses 80% column widths and 7.5-point text. Switching between direct and default environments starts a new query and discards late responses for the old environment. Show CONNECTING, LIVE, STALE after loss with prior data, or OFFLINE before first success. Preserve horizontal scroll when replacing the model. Join tool spans by (trace ID,parent observation ID), order by start time, match generation tool calls by call ID. Render ticks, costs, counts, timestamps and payload previews as distinct fields. The details dialog exposes the individual record and parent trace.
-
-On xrdp reserve a terminal of height min(224,round(0.22H)), inset 24 from both sides and bottom. End browser tiles 16 above this strip subject to a 160-pixel minimum per pane. Start QTerminal attached to the persistent codex-agents tmux session, move to desktop index 0 and place using EWMH. Poll geometry every 0.5 s. Generate a dark gray wallpaper with a spaced hostname centered seven pixels above its foot, reapply on resize/workspace changes. The installed agent pane invokes the Codex agents UI. In offline mode supply recorded synthetic agent state through a local terminal adapter. Independently, the kiosk login launcher waits five seconds, selects workspace index 1 and runs fullscreen FreeRDP to the kiosk peer, retrying five seconds after exit. Use lab trust and stdin credentials.
-
-## Right target
-
-On console login launch two sticky transparent desktop Conky surfaces. Main right column 480 px, offsets 35 (12 in RDP) and 5, updates each second. In order show New York/Tbilisi clock and date, runner slots (5 s) and runner summary (60 s), live workloads (5 s), three highest CPU and RSS processes, CPU/load and RAM bars and graphs, filesystem capacity (15 s), I/O rates, hostname/kernel/process counts/uptime. Use cyan active, amber warning, green ready, pink failure and violet metadata. At console only, anchor a 1375-pixel repo panel 12 pixels from left on a 1920-pixel monitor. Refresh the repository summary every 120 s.
-
-Launch STRIX OBSERVE in translucent urxvt and Codex Agents in a second terminal. On RDP select primary rdp RandR monitor or first rdp monitor. Apply 12 px horizontal insets. Let T=min(floor(H/12),68), V=H−T−12, A=floor(0.35(V−12)). Agents occupies the bottom A pixels above a 12-pixel bottom margin. Observe occupies the full area above it with 12 pixels separation. Match class/title and launcher PID for up to 40 tries at 150 ms, subtract frame extents. On console Observe requests 150×47 cells at +40+70.
-
-Create/reuse strix-observe tmux. Overview shows nodes/pods across namespaces, Docker names/states, rootless Podman containers/pods and system and user unit states, refreshed every five seconds. Separate K9s window opens all pods read-only with 5 s refresh/timeout. Docker opens lazydocker. Host opens btop with 2500 ms updates. Storage shows filesystem totals and latest timestamped thin-pool journal sample (data/metadata usage, free GiB, thresholds and inventory error) every 15 s plus device throughput every five seconds. Logs follows system and user journals in separate panes, starting with 20 lines each. Enable mouse and titled borders, retain exits and retry dead panes after 12 s. Bind the fixture unit names and device paths at provisioning time.
+| Surface | Target | Qualification case |
+|---|---|---|
+| Left compact monitor | Poll every 5 s, display up to 60 observations from 30 days, retain the last good rows, preserve horizontal scroll, join child tools to turns. Use 80% column widths at 7.5 pt over RDP. | Interrupt the API while rows are present. Change environments during a request. Verify the stale state, UTC sample and detail dialog. |
+| Left placement | GTK at (8,8), with width bounded by the available area and 76% of the display. Agent strip has 24 px insets, height min(224, round(0.22H)). | Resize the left RDP frame and check both content areas. |
+| Left console | Compact mode below 1280 wide or 1000 high. Render clocks, CPU/RAM, temperature, grouped storage, USB, Kubernetes and rates. Select compact/expanded/auto. | Exercise compact mode, unmounted devices, missing SMART and 90%/95% capacity bands. |
+| Browser panes | Two surf views, split 55:45, zoom 0.85, isolated cookies and 30 s refresh. Console workspace 3, RDP workspace 0 on explicit launch. Relaunch a closed pane after 15 s. | Close a pane, resize through the stacked-layout breakpoint, open the local home page and check project identity. |
+| Right placement | With 12 px margins and gap, reserve T=min(floor(H/12),68), V=H−T−12 and lower pane height floor(0.35(V−12)). Place Observe above Agents. | At 960×864 check outer frames (12,0,936,570) and (12,582,936,270). |
+| Right console | Sticky resource panel up to 480 px wide. A separate 1375 px repository panel fits a 1920 px display. | Render mixed runner, repository and runtime states. Withhold job attribution on ambiguous input. |
+| Terminals and login | Preserve observer windows, retry exited panes after 12 s, restore layout and shared terminal attachment on a new login. | Reconnect each target and attach the host terminal concurrently. Verify the corresponding sessions and pane identities. |

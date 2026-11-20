@@ -1,76 +1,295 @@
-"""Bazzite acceptance gate. Run on the hypervisor after all roles converge."""
-from datetime import datetime,timezone
+"""Bazzite release gate. Write a receipt only after every live check succeeds."""
+
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
+from uuid import UUID
+import time
 
-ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/"modules/hypervisor"))
-from guest import PROFILE,STATE,ssh
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "modules/hypervisor"), str(ROOT / "platform")]
+from fingerprint import fingerprint
+from guest import PROFILE, STATE, ssh
 
-def guest(name,command):
-    return ssh(PROFILE["roles"][name]["ssh"],"set -eu\n"+command,stdout=subprocess.PIPE,timeout=60).stdout.decode().strip()
+ROLES = PROFILE["roles"]
+DEPLOYMENTS = (
+    "langfuse-web",
+    "langfuse-worker",
+    "homarr-workload",
+    "codex-otel-collector",
+    "langfuse-redis",
+    "langfuse-s3-all-in-one",
+    "tokscale-hub",
+    "tokscale-gateway",
+    "private-app-gateway",
+)
+
+
+def guest(role, command, data=None):
+    return (
+        ssh(
+            ROLES[role]["ssh"],
+            "set -eu\ncd /\n" + command,
+            input=data,
+            stdout=subprocess.PIPE,
+            timeout=100,
+        )
+        .stdout.decode()
+        .strip()
+    )
+
 
 def verify_host():
-    if 'ID=bazzite' not in Path('/etc/os-release').read_text().splitlines():
-        raise ValueError('Bazzite runtime is required')
-    for name in PROFILE["roles"]:
-        unit='sdp-'+name
-        pid=int(subprocess.check_output(['systemctl','--user','show',unit,'-p','MainPID','--value']))
-        args=Path(f'/proc/{pid}/cmdline').read_bytes().decode().split('\0')
-        nets=[args[i+1] for i,arg in enumerate(args) if arg=='-netdev']
-        if len(nets)!=2 or not any(s.startswith('stream,') and str(STATE/'l2.sock') in s for s in nets):
-            raise ValueError(unit+' missing private Ethernet connection')
-        if not any(s.startswith('user,') and 'restrict=on' in s and 'hostfwd=tcp:127.0.0.1:' in s for s in nets):
-            raise ValueError(unit+' management NIC differs')
-    if not (STATE/'viewer/display.sock').is_socket():
-        raise ValueError('Viewer console missing')
+    if "ID=bazzite" not in Path("/etc/os-release").read_text().splitlines():
+        raise ValueError("Bazzite runtime required")
+    running = subprocess.check_output(
+        [
+            "systemctl",
+            "--user",
+            "list-units",
+            "--state=active",
+            "--no-legend",
+            "--plain",
+            "sdp-factory*",
+        ],
+        text=True,
+    )
+    if running.strip():
+        raise ValueError("A networked image factory is still running")
+    for name, role in ROLES.items():
+        pid = int(
+            subprocess.check_output(
+                [
+                    "systemctl",
+                    "--user",
+                    "show",
+                    "sdp-" + name,
+                    "-p",
+                    "MainPID",
+                    "--value",
+                ]
+            )
+        )
+        args = Path(f"/proc/{pid}/cmdline").read_bytes().decode().split("\0")
+        networks = [args[i + 1] for i, arg in enumerate(args) if arg == "-netdev"]
+        assert "-enable-kvm" in args and len(networks) == 2, name
+        assert int(args[args.index("-m") + 1]) == role["ram"], name
+        assert any(
+            n.startswith("stream,") and str(STATE / "l2.sock") in n for n in networks
+        ), name
+        binding = f"hostfwd=tcp:127.0.0.1:{role['ssh']}-:22"
+        assert any(
+            n.startswith("user,") and "restrict=on" in n and binding in n
+            for n in networks
+        ), name
+    with socket.socket(socket.AF_UNIX) as display:
+        display.settimeout(8)
+        display.connect(str(STATE / "viewer/display.sock"))
+        assert display.recv(12).startswith(b"RFB "), "Viewer console handshake failed"
 
 
-ISOLATION="""python3 - <<'CHECK'
-import socket
-for address in [('1.1.1.1',443),('2606:4700:4700::1111',443),('10.0.2.2',22)]:
-    try: sock=socket.create_connection(address,1.5)
+def network(role):
+    blocked = {
+        "viewer": [("left", 3389), ("kiosk", 3389)],
+        "right": [("left", 22), ("kiosk", 3389)],
+        "left": [("right", 22)],
+        "kiosk": [("right", 3389)],
+    }[role]
+    addresses = [
+        ("1.1.1.1", 443),
+        ("2606:4700:4700::1111", 443),
+        ("10.0.2.2", 22),
+        *blocked,
+    ]
+    script = (
+        "import socket\nfor endpoint in "
+        + repr(addresses)
+        + """:
+    try: connection=socket.create_connection(endpoint,1.5)
     except OSError: continue
-    sock.close()
-    raise SystemExit('Unexpected connection '+str(address))
-CHECK
+    connection.close()
+    raise ValueError(f'Unexpected TCP connection to {endpoint}')
 """
+    )
+    guest(
+        role,
+        "test -s /etc/systemd/network/05-stean-mgmt0.network; test -s /etc/systemd/network/05-stean-lab0.network; systemctl is-active --quiet stean-network; sudo nft list table inet stean_lab >/dev/null; python3 -",
+        script.encode(),
+    )
+    hostname, address = guest(
+        role, "hostname; ip -o -4 addr show dev lab0 | awk '{print $4}'"
+    ).splitlines()
+    assert hostname == role and address.split("/")[0] == ROLES[role]["ip"]
+    return address
+
+
+def desktops():
+    ssh_checks = "; ".join(
+        f"ssh -o BatchMode=yes rdp-{n} 'test $(hostname) = {n}'"
+        for n in ("left", "right")
+    )
+    guest("viewer", ssh_checks)
+    for attempt in range(45):
+        viewer = guest("viewer", "DISPLAY=:0 wmctrl -lGx")
+        if all(title in viewer for title in ("Left RDP", "Right RDP", "SSH Workbench")):
+            break
+        time.sleep(2)
+    else:
+        raise ValueError("The expected three viewer windows were not present")
+    children = guest(
+        "viewer",
+        """for pid in $(tmux list-panes -t '=remote-ssh' -F '#{pane_pid}'); do
+        ps -o comm= --ppid "$pid"; done""",
+    ).split()
+    assert children.count("ssh") == 2, "Both panes must have live SSH children"
+    roles = {
+        "left": ("Langfuse Monitor", "Isolated kiosk", "Codex Agents"),
+        "right": ("STRIX OBSERVE", "Codex Agents"),
+    }
+    for role, titles in roles.items():
+        for attempt in range(30):
+            windows = guest(
+                role,
+                """for session in $(loginctl list-sessions --no-legend | awk '$3=="operator" {print $1}'); do
+    service=$(loginctl show-session "$session" -p Service --value)
+    state=$(loginctl show-session "$session" -p State --value)
+    if test "$service" = xrdp-sesman && test "$state" = active; then
+        display=$(loginctl show-session "$session" -p Display --value)
+        sudo -Hu operator env DISPLAY="$display" wmctrl -lx || true
+    fi
+done""",
+            )
+            if all(title in windows for title in titles):
+                break
+            time.sleep(2)
+        else:
+            raise ValueError("Missing target windows on " + role)
+    guest(
+        "kiosk",
+        "pgrep -u operator -x xfce4-session >/dev/null; swapon --noheadings --show=NAME | grep -Fx /var/lib/stean/kiosk.swap",
+    )
+    guest("right", "sudo -Hu operator tmux list-windows -t observe | grep -q Storage")
+    for attempt in range(15):
+        node_pane = guest(
+            "right", "sudo -Hu operator tmux capture-pane -p -t observe:Overview.0"
+        )
+        docker_pane = guest(
+            "right", "sudo -Hu operator tmux capture-pane -p -t observe:Overview.1"
+        )
+        if (
+            "Ready" in node_pane
+            and "stean-sample" in docker_pane
+            and "permission denied" not in (node_pane + docker_pane).lower()
+        ):
+            break
+        time.sleep(2)
+    else:
+        raise ValueError(
+            "The signed-in dashboard must display node readiness and the Docker fixture"
+        )
+    return [
+        line
+        for line in viewer.splitlines()
+        if any(t in line for t in ("Left RDP", "Right RDP", "SSH Workbench"))
+    ]
+
 
 def verify():
+    print("Verifying KVM, private sockets and guest network policy", flush=True)
     verify_host()
-    results={}
-    for name in PROFILE["roles"]:
-        guest(name,ISOLATION)
-        results[name]=guest(name,"hostname; ip -o -4 addr show dev lab0 | awk '{print $4}'").splitlines()
-    guest("viewer","ssh -o BatchMode=yes rdp-left 'test $(hostname) = left'; ssh -o BatchMode=yes rdp-right 'test $(hostname) = right'")
-    viewer=guest("viewer","export DISPLAY=:0; wmctrl -lGx")
-    for title in ["SSH Workbench","Left RDP","Right RDP"]:
-        if title.lower() not in viewer.lower():raise ValueError("Missing viewer frame "+title)
-    panes=guest("viewer","tmux list-panes -t '=remote-ssh' -F '#{pane_dead}'").splitlines()
-    if panes!=['0','0']:raise ValueError('Two live SSH panes required')
-    deployments=["langfuse-web","langfuse-worker","homarr-workload","codex-otel-collector","langfuse-redis",
-                 "langfuse-s3-all-in-one","tokscale-hub","tokscale-gateway","private-app-gateway"]
-    for dep in deployments:
-        guest("left",f"sudo kubectl -n stean rollout status deployment/{dep} --timeout=30s")
-    for role in ["left","right"]:
-        guest(role,"sudo kubectl wait --for=condition=Ready node/$(hostname) --timeout=20s; systemctl is-active xrdp")
-    for svc in ["sdp-slot@0","sdp-slot@2"]:
-        guest("right",f"systemctl is-active {svc}; sudo journalctl -u {svc} -b --no-pager -o cat | grep -q STEAN_JOB_PASS")
-    guest("left","curl -fsS --max-time 8 https://localhost:8443/api/public/ready >/dev/null; curl -fsS --max-time 8 https://localhost:8444/api/health/ready >/dev/null; curl -fsS --max-time 8 https://localhost:8445/healthz >/dev/null")
-    guest("left","sudo -Hu operator python3 /opt/stean/modules/monitoring/left/probe.py")
-    guest("left","sudo -u operator pgrep -f 'observations.py' >/dev/null; sudo -u operator pgrep -f 'kiosk.pass|/v:kiosk' >/dev/null")
-    guest("right","sudo -Hu operator tmux list-windows -t observe | grep -q Storage")
-    guest("kiosk","sudo -u operator pgrep xfce4-session >/dev/null")
-    return {"testedAt":datetime.now(timezone.utc).isoformat(),"guests":results,
-            "viewerFrames":viewer.splitlines(),"readyDeployments":deployments}
+    guests = {name: network(name) for name in ROLES}
+    print("Verifying the two K3s control planes and telemetry paths", flush=True)
+    clusters = {}
+    traces = {}
+    for name in ("left", "right"):
+        clusters[name] = guest(
+            name, "sudo kubectl get ns kube-system -o jsonpath='{.metadata.uid}'"
+        )
+        guest(
+            name,
+            "sudo kubectl wait --for=condition=Ready node/$(hostname) --timeout=30s; "
+            "sudo kubectl -n stean-sources rollout status deploy/source --timeout=45s; "
+            "systemctl is-active --quiet stean-source-forward stean-synthetic-turn.timer; "
+            "sudo systemctl start stean-synthetic-turn",
+        )
+        traces[name] = UUID(
+            guest(
+                name,
+                "sudo -Hu operator cat /home/operator/.local/state/stean/last-source-trace",
+            )
+        ).hex
+    assert len(set(clusters.values())) == 2, "Distinct cluster identities required"
+    for dep in DEPLOYMENTS:
+        guest(
+            "left", f"sudo kubectl -n stean rollout status deploy/{dep} --timeout=60s"
+        )
+    for dep in (
+        "langfuse-postgresql",
+        "langfuse-clickhouse-0-0",
+        "langfuse-keeper-0",
+        "tokscale-postgres",
+    ):
+        guest("left", f"sudo kubectl -n stean rollout status sts/{dep} --timeout=60s")
+    print(
+        "Checking Homarr content, Tokscale authentication, database migrations and stored turns",
+        flush=True,
+    )
+    services = json.loads(
+        guest("left", "sudo python3 -", (ROOT / "tests/guest_services.py").read_bytes())
+    )
+    guest(
+        "left",
+        "sudo -Hu operator python3 /opt/stean/modules/monitoring/left/probe.py "
+        + " ".join(traces.values()),
+    )
+    print(
+        "Checking nested jobs, container workloads and graphical sessions", flush=True
+    )
+    expected_image = (STATE / "cache/tokscale-config.sha256").read_text().strip()
+    actual_image = guest(
+        "left",
+        "sudo kubectl -n stean get pods -l app=tokscale-hub -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'",
+    )
+    if actual_image != expected_image:
+        raise ValueError(
+            "Tokscale pod differs from the image built from the locked source"
+        )
+    for slot in (0, 2):
+        unit = f"sdp-slot@{slot}"
+        guest(
+            "right",
+            f"systemctl is-active --quiet {unit}; inv=$(systemctl show {unit} -p InvocationID --value); "
+            'sudo journalctl _SYSTEMD_INVOCATION_ID="$inv" --no-pager -o cat | grep -Fx STEAN_JOB_PASS',
+        )
+    guest(
+        "right",
+        """test "$(sudo docker inspect -f '{{.State.Running}}' stean-sample)" = true
+sudo -Hu operator env XDG_RUNTIME_DIR=/run/user/$(id -u operator) podman ps --format '{{.Names}}' | grep -Fx stean-sample
+sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
+    )
+    frames = desktops()
+    return {
+        "testedAt": datetime.now(timezone.utc).isoformat(),
+        "sourceSHA256": fingerprint(ROOT),
+        "guests": guests,
+        "clusterUIDs": clusters,
+        "verifiedSourceTraces": traces,
+        "readyDeployments": DEPLOYMENTS,
+        "services": services,
+        "tokscaleImageID": actual_image,
+        "successfulSlots": [0, 2],
+        "viewerFrames": frames,
+    }
 
-if __name__=="__main__":
-    report=verify()
-    path=STATE/'acceptance.json'
-    tmp=path.with_suffix('.new')
-    tmp.write_text(json.dumps(report,indent=2)+'\n')
-    os.replace(tmp,path)
-    print("Bazzite deployment passed ·",path)
+
+if __name__ == "__main__":
+    report = verify()
+    path = STATE / "acceptance.json"
+    tmp = path.with_suffix(".new")
+    tmp.write_text(json.dumps(report, indent=2) + "\n")
+    os.replace(tmp, path)
+    print("Bazzite deployment passed ·", path)

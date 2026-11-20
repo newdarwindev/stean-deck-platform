@@ -6,7 +6,7 @@ ARG BUN_IMAGE
 FROM ${BUN_IMAGE} AS base
 ARG BUN_IMAGE
 RUN printf '%s\n' "$BUN_IMAGE" > /tmp/bun-image \
-    && grep -Eq '^oven/bun@sha256:[0-9a-f]{64}$' /tmp/bun-image \
+    && grep -Eq '^docker[.]io/oven/bun@sha256:[0-9a-f]{64}$' /tmp/bun-image \
     && rm /tmp/bun-image
 WORKDIR /repo
 

@@ -22,3 +22,23 @@ WantedBy=timers.target
 UNIT
 systemctl --user daemon-reload
 systemctl --user enable --now sdp-unlock.timer
+appdir="$HOME/.local/share/applications"
+mkdir -p "$appdir"
+cat > "$appdir/stean-viewer.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Stean Deck Workstation
+Exec=/usr/bin/python3 "$base/modules/desktop/console.py"
+Icon=computer
+Categories=System;RemoteAccess;
+Terminal=false
+DESKTOP
+cat > "$appdir/stean-workbench.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Stean Deck SSH Workbench
+Exec=/usr/bin/kitty --title "Stean SSH Workbench" python3 "$base/modules/desktop/workbench.py"
+Icon=utilities-terminal
+Categories=System;TerminalEmulator;
+Terminal=false
+DESKTOP

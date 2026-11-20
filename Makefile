@@ -3,7 +3,7 @@ STATE ?= $(HOME)/.local/state/stean-deck-platform
 export SDP_STATE := $(STATE)
 .PHONY: preflight media render factories stage machines clusters workloads desktops verify deploy test
 preflight:
-	@for tool in qemu-system-x86_64 qemu-img xorriso ssh-keygen systemctl curl skopeo; do command -v $$tool >/dev/null || { echo "Missing $$tool"; exit 1; }; done
+	@for tool in qemu-system-x86_64 qemu-img xorriso ssh-keygen systemctl curl skopeo podman rsync; do command -v $$tool >/dev/null || { echo "Missing $$tool"; exit 1; }; done
 	@test -r /dev/kvm && test -w /dev/kvm
 	@systemctl --user show-environment >/dev/null
 media:

@@ -35,7 +35,7 @@ for _ in {1..45}; do
     sleep 1
 done
 if ! keyring_unlocked; then
-    notify-send 'RDP dashboard' 'Unlock the Mac login keychain, then reopen this dashboard.' || true
+    notify-send 'RDP dashboard' 'Check the viewer keyring unlock service on Bazzite, then reopen this dashboard.' || true
     exit 1
 fi
 for slot in rdp-left rdp-right; do

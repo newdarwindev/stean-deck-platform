@@ -1,4 +1,5 @@
 """Learning Ethernet switch for QEMU stream netdevs. Only a private AF_UNIX listener."""
+
 import asyncio
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ async def serve(reader, writer):
     peers.add(writer)
     try:
         while True:
-            size, = struct.unpack("!I", await reader.readexactly(4))
+            (size,) = struct.unpack("!I", await reader.readexactly(4))
             if not 14 <= size <= 65535:
                 break
             frame = await reader.readexactly(size)

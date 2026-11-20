@@ -13,12 +13,6 @@
     "LICENSE": "24a794f325f7625b5f124945dedb6dcec8188f88e76bf4b99557b52d6cc77be9",
     "packages/frontend/src/app/layout.tsx": "c17f186deaf97dc4615b2876359e9f66c1fecab347d9b5c714a68f06f441050c"
   },
-  "unresolved": [
-    "built application image digest and SBOM",
-    "authenticated browser/read gateway with tested direct-origin denial",
-    "database certificate verification and migrations on isolated restore",
-    "approved capacity, storage, OAuth and independent secret custody"
-  ],
   "archive": {
     "url": "https://codeload.github.com/junhoyeo/tokscale/tar.gz/b26c433d03f23a2255ad9f212512ce83ede83da3",
     "sha256": "0b7591496b81bccfed44d2b740c8619f213eb10dcf11d28e39c1d8536627c2a9",

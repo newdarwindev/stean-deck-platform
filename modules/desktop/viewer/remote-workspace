@@ -25,6 +25,15 @@ if ! tmux has-session -t '=remote-ssh' 2>/dev/null; then
     tmux bind-key R respawn-pane -k
 fi
 
+for slot in 0 1; do
+    pane="remote-ssh:Hosts.$slot"
+    if [[ $(tmux display-message -p -t "$pane" '#{pane_dead}') == 1 ]]; then
+        host=rdp-left
+        if [[ $slot == 1 ]]; then host=rdp-right; fi
+        tmux respawn-pane -t "$pane" "$HOME/.local/bin/remote-ssh-session $host"
+    fi
+done
+
 tmux set-option -t remote-ssh mouse on
 
 if ! wmctrl -a 'SSH Workbench'; then

@@ -1,0 +1,67 @@
+# Drive the platform to a tested implementation
+
+## Goal to assign
+
+> Work in the private `stean-deck-platform` checkout. Deploy the declared stack to the SSH alias `bazzite` using the repository entry point. Verify the running guests, cross-guest isolation, real application data, graphical sessions and nested workloads. Fix failures in the IaC, rerun the affected stage and finish with an end-to-end deployment. Record the exact source fingerprint and the new runtime receipt. Continue the reference qualification items below with a real fixture and a test for each item. Report implemented, failed and untested behaviors separately.
+
+## Start from a clean checkout
+
+| Location | Requirement |
+|---|---|
+| Controller | Python 3.11+, PyYAML, Helm, Git, rsync and an SSH-configured Bazzite target with a trusted host key |
+| Bazzite | x86-64, readable/writable KVM device, QEMU, Podman, skopeo, xorriso, curl, OpenSSH, make, Python and an active user systemd manager |
+| Source | `profiles/bazzite.json` defines the four roles. `platform/*.json` and the workload chart/image locks identify the inputs. |
+| State | Bazzite checkout is `~/.local/src/stean-deck-platform`. Default state is `~/.local/state/stean-deck-platform`. Keep these separate. |
+
+Run from the controller repository root.
+
+```bash
+make test
+TARGET_HOST=bazzite make target
+python3 platform/fingerprint.py
+ssh bazzite 'cd ~/.local/src/stean-deck-platform && python3 platform/fingerprint.py && make verify'
+ssh bazzite 'cat ~/.local/state/stean-deck-platform/acceptance.json'
+```
+
+Compare both fingerprints and the receipt's `sourceSHA256`. Check that its UTC timestamp is from this run. A failed verification exits nonzero and leaves the previous successful receipt intact. Retain the installation state when repeating a deployment to exercise existing volumes and identities.
+
+## Find the first failing stage
+
+| Stage | Inspect on Bazzite, from the checkout | Required observation |
+|---|---|---|
+| Preflight and factories | `make preflight`, `systemctl --user list-units 'sdp-factory*'` | KVM and staged media available. Networked factories exit after sealing media. |
+| Machines | `systemctl --user status sdp-switch sdp-viewer sdp-left sdp-right sdp-kiosk` | One private switch and four live VM units. The viewer display opens over its Unix socket. |
+| Cluster and storage | `platform/guest.py left sudo kubectl get nodes,pvc -A` and repeat for right | Two independent control planes and bound application claims. |
+| Applications | `platform/guest.py left sudo kubectl -n stean get deploy,sts,pods` | Nine deployments, four stateful sets and native HTTPS content. Inspect the affected pod or controller. |
+| Traces | `platform/guest.py right sudo systemctl start stean-synthetic-turn`, then run the left `probe.py` as operator | A collector event from each target and both linked seed traces can be read from the configured project. |
+| Runtime fixtures | `platform/guest.py right sudo journalctl -b -u sdp-slot@0 -u sdp-slot@2` | Each current slot has a checksum pass, and Docker, rootless Podman and K3s each have a live sample. |
+| Viewer | `platform/guest.py viewer env DISPLAY=:0 wmctrl -lGx` | Left and right RDP plus the workbench. Check the inner guest windows and actual SSH children. |
+| Release | `make verify` on Bazzite | A fresh receipt for the source being released. Preserve private visibility when publishing. |
+
+Use `make machines`, `make clusters`, `make workloads` or `make desktops` to replay the owning stage. Machine and desktop reconciliation can reconnect the graphical sessions. The `platform/guest.py ROLE COMMAND ...` helper routes commands over the host-local management forward. Keep private keys, cookies, application passwords and authorization headers out of logs and commits.
+
+## First implementation task after the compact release
+
+Begin with sequence 1 below. Provision the second project in the application bootstrap, keep each exporter credential in a separate Kubernetes Secret, and give the source adapter only its required credential. Introduce one synthetic diagnostic containing a known private marker. Assert that its permitted fields reach diagnostics, its marker is absent, and the conversations credential cannot read the diagnostic record. Keep the current direct-turn and linked-child checks green throughout.
+
+Run these checks from the Bazzite checkout to inspect existing observations and the usage timer.
+
+```bash
+platform/guest.py left sudo -Hu operator python3 /opt/stean/modules/monitoring/left/probe.py
+platform/guest.py right sudo -Hu operator python3 /opt/stean/modules/monitoring/sessions.py
+platform/guest.py left sudo systemctl status stean-usage.timer
+```
+
+## Qualification backlog for the full reference workstation
+
+The standard runtime receipt covers the compact Bazzite deployment. Track the additional behaviors below independently. A missing case remains open until someone observes its specified result on a deployment.
+
+| Sequence | Implement or qualify | Extend the gate with |
+|---|---|---|
+| 1 | Split project creation and collector routing in `modules/workloads` and `modules/telemetry`. Retain native and diagnostic filters and future-only ingestion. | Distinct project IDs/credentials, negative cross-project reads, unknown scope handling, private-field removal and persistent replay after a controlled exporter outage. |
+| 2 | Develop the job dispatcher, overlay lifecycle, slot proxy and synthetic repository inventory under `modules/runner`. Keep the default host memory budget in the profile. | Exact reservation-to-job linkage, success/failure/cancel paths, idle slot and unknown attribution, host/LAN canaries, and sustained recovery after reboot. |
+| 3 | Implement thin-pool monitoring, SMART history, log archive generations and filtered JSON health reports within the guest boundary. | Threshold crossings and recovery timers on a disposable test volume, rotation/truncation and privacy/permission checks. |
+| 4 | Finish desktop fidelity for both RDP and console profiles. Add diagnostic browser supervision, the historical board embed, device-level usage presentation, and the monitor's derived columns. | Real dashboard rows, populated device usage, stale/empty states, odd-width frame geometry, pane recovery and separate cold-login evidence. |
+| 5 | Exercise recovery with persistent state, an empty media cache and a new installation, each as a separate qualification. | Compare identities and histories before/after restart, verify a new installation generates independent credentials, and attach current receipts to the release record. |
+
+Use the exact field list and fixture inputs in [data contracts](data-contracts.md), the layout dimensions in [workstation behavior](workstation.md), and the routing and storage tests in [services](services.md). For each row, first add the smallest targeted test that can distinguish failure from a correct result. Implement the corresponding module, run the focused test and then rerun the end-to-end gate. A journal entry from a previous VM invocation or an HTTP health response alone cannot establish a current job result or a populated application.

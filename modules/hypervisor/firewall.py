@@ -1,27 +1,37 @@
 """Render the permitted guest-to-guest edges; control traffic uses another NIC."""
-import json
-from pathlib import Path
-import sys
+
 from guest import PROFILE, ssh
 
+
 def rules(role):
-    ip={k:v['ip'] for k,v in PROFILE['roles'].items()}
-    edges={
-        'viewer':[],
-        'left':[('viewer',[22]),('right',[8443,8445,17444])],
-        'right':[('viewer',[22,3389])],
-        'kiosk':[('left',[3389])]
+    ip = {k: v["ip"] for k, v in PROFILE["roles"].items()}
+    edges = {
+        "viewer": [],
+        "left": [("viewer", [22]), ("right", [8443, 8445, 17444])],
+        "right": [("viewer", [22, 3389])],
+        "kiosk": [("left", [3389])],
     }
-    statements=['table inet stean_lab {',' chain guest_input {','  type filter hook input priority -5; policy accept;',
-                '  iifname != "lab0" return','  ct state established,related accept','  ip protocol icmp accept']
-    for peer,ports in edges[role]:
-        statements.append(f'  ip saddr {ip[peer]} tcp dport {{ '+', '.join(map(str,ports))+' } accept')
-    statements+=['  counter drop',' }','}']
-    return '\n'.join(statements)+'\n'
+    statements = [
+        "table inet stean_lab {",
+        " chain guest_input {",
+        "  type filter hook input priority -5; policy accept;",
+        '  iifname != "lab0" return',
+        "  ct state established,related accept",
+        "  ip protocol icmp accept",
+    ]
+    for peer, ports in edges[role]:
+        statements.append(
+            f"  ip saddr {ip[peer]} tcp dport {{ "
+            + ", ".join(map(str, ports))
+            + " } accept"
+        )
+    statements += ["  counter drop", " }", "}"]
+    return "\n".join(statements) + "\n"
+
 
 def install(role):
-    data=rules(role).encode()
-    command="""sudo sh -ec '
+    data = rules(role).encode()
+    command = """sudo sh -ec '
     mkdir -p /etc/stean
     cat >/etc/stean/network.nft
     cat >/etc/systemd/system/stean-network.service <<UNIT
@@ -40,7 +50,9 @@ UNIT
     systemctl restart stean-network
     '
 """
-    ssh(PROFILE["roles"][role]["ssh"],command,input=data)
+    ssh(PROFILE["roles"][role]["ssh"], command, input=data)
 
-if __name__=="__main__":
-    for name in PROFILE["roles"]:install(name)
+
+if __name__ == "__main__":
+    for name in PROFILE["roles"]:
+        install(name)

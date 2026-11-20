@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 if ! tmux has-session -t '=observe' 2>/dev/null; then
-    tmux new-session -d -s observe -n Overview "watch -n 5 'kubectl get nodes,pods -A'"
-    tmux split-window -v -t observe:Overview "watch -n 5 'docker ps -a'"
+    tmux new-session -d -s observe -n Overview "watch -tn 5 'kubectl get nodes --no-headers; kubectl get pods -A --no-headers'"
+    tmux split-window -v -t observe:Overview "watch -tn 5 'docker ps -a --format \"{{.Names}}  {{.Status}}\"'"
     tmux split-window -h -t observe:Overview "watch -n 5 'podman ps -a'"
     tmux split-window -v -t observe:Overview "watch -n 5 'systemctl list-units sdp-slot* k3s.service docker.service'"
     tmux select-layout -t observe:Overview tiled
