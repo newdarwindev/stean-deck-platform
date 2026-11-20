@@ -1,0 +1,24 @@
+{
+  "homarr": {
+    "version": "8.40.1",
+    "appVersion": "2.10.1",
+    "url": "https://github.com/homarr-labs/charts/releases/download/homarr-8.40.1/homarr-8.40.1.tgz",
+    "sha256": "84ca9fcbc9a4fc059823ec8fbee9afd0427d0d06289672093d90360e16d17a72",
+    "filename": "homarr-8.40.1.tgz"
+  },
+  "langfuse": {
+    "version": "2.2.1",
+    "appVersion": "4.70.1",
+    "url": "https://github.com/langfuse/langfuse-k8s/releases/download/langfuse-2.2.1/langfuse-2.2.1.tgz",
+    "sha256": "9ddb410ffe22a2cba3fc95c9e8fa7e0e85e3467fe5d4cd9386f8d5b7c32a12c3",
+    "filename": "langfuse-2.2.1.tgz"
+  },
+  "cert-manager": {
+    "url": "https://github.com/cert-manager/cert-manager/releases/download/v1.21.3/cert-manager.yaml",
+    "sha256": "c04a51295adda2b1a775146751f973e787190778c7f35180861d9678876e5c74"
+  },
+  "clickhouse-operator": {
+    "url": "https://github.com/ClickHouse/clickhouse-operator/releases/download/v0.0.8/clickhouse-operator.yaml",
+    "sha256": "4426af9458872e08ea896aa861932a3539490215cca2ffbb9949d4ab63b1408b"
+  }
+}

@@ -1,0 +1,12 @@
+#!/bin/busybox sh
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+exec >/dev/ttyS0 2>&1
+echo "runner started"
+mkdir -p /work
+printf '%s\n' 'stean isolated job' >/work/input
+sha256sum /work/input >/work/result
+if sha256sum -c /work/result; then echo STEAN_JOB_PASS; else echo STEAN_JOB_FAIL; fi
+while :; do sleep 60; done

@@ -1,0 +1,29 @@
+extensions:
+  file_storage:
+    directory: /queue
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+processors:
+  memory_limiter:
+    check_interval: 2s
+    limit_mib: 200
+  batch: {}
+exporters:
+  otlphttp/langfuse:
+    traces_endpoint: http://langfuse-web:3000/api/public/otel/v1/traces
+    headers:
+      Authorization: ${env:AUTHORIZATION}
+    sending_queue:
+      storage: file_storage
+    retry_on_failure:
+      enabled: true
+service:
+  extensions: [file_storage]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/langfuse]
