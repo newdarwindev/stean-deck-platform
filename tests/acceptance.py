@@ -103,7 +103,7 @@ def network(role):
         ("1.1.1.1", 443),
         ("2606:4700:4700::1111", 443),
         ("10.0.2.2", 22),
-        *blocked,
+        *((ROLES[peer]["ip"], port) for peer, port in blocked),
     ]
     script = (
         "import socket\nfor endpoint in "
