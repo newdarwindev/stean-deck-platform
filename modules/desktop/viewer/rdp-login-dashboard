@@ -50,9 +50,6 @@ rdp_width=$((display_width / 2 - 4))
 rdp_height=$((display_height * 72 / 100 - 4))
 
 tunnel_socket="$runtime_dir/left.ssh"
-ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 \
-    -M -S "$tunnel_socket" -fNT -o ExitOnForwardFailure=yes \
-    -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -L 127.0.0.1:13389:127.0.0.1:3389 rdp-left 9>&-
 left_pid=
 right_pid=
 cleanup() {
@@ -72,18 +69,26 @@ connect() {
         "/size:${rdp_width}x${rdp_height}" /smart-sizing -clipboard < <(printf '%s\n' "$password") 9>&-
 }
 
-connect rdp-left 127.0.0.1:13389 "$LEFT_RDP_USER" "$LEFT_CERT_SHA256" 'Left RDP' >"$runtime_dir/left.log" 2>&1 &
-left_pid=$!
-connect rdp-right "$RIGHT_RDP_HOST:3389" "$RIGHT_RDP_USER" "$RIGHT_CERT_SHA256" 'Right RDP' >"$runtime_dir/right.log" 2>&1 &
-right_pid=$!
-
 last_layout=
-while kill -0 "$left_pid" 2>/dev/null || kill -0 "$right_pid" 2>/dev/null; do
+while :; do
+    if ! kill -0 "$left_pid" 2>/dev/null; then
+        if ssh -S "$tunnel_socket" -O check rdp-left 9>&- >/dev/null 2>&1 ||
+            ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 \
+                -M -S "$tunnel_socket" -fNT -o ExitOnForwardFailure=yes \
+                -o ServerAliveInterval=15 -o ServerAliveCountMax=2 \
+                -L 127.0.0.1:13389:127.0.0.1:3389 rdp-left 9>&-; then
+            connect rdp-left 127.0.0.1:13389 "$LEFT_RDP_USER" "$LEFT_CERT_SHA256" 'Left RDP' >"$runtime_dir/left.log" 2>&1 &
+            left_pid=$!
+        fi
+    fi
+    if ! kill -0 "$right_pid" 2>/dev/null; then
+        connect rdp-right "$RIGHT_RDP_HOST:3389" "$RIGHT_RDP_USER" "$RIGHT_CERT_SHA256" 'Right RDP' >"$runtime_dir/right.log" 2>&1 &
+        right_pid=$!
+    fi
     layout=$(wmctrl -d; wmctrl -lGx | awk '/dashboard-|SSH Workbench/ {print $1, $3, $4, $5, $6}')
     if [[ "$layout" != "$last_layout" ]]; then
         "$HOME/.local/bin/rdp-dashboard-tile"
         last_layout=$layout
     fi
-    sleep 1
+    sleep 2
 done
-wait "$left_pid" "$right_pid" || true

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import socket
 import time
+import urllib.error
 import urllib.request
 import uuid
 
@@ -72,16 +73,22 @@ def send():
         "Synthetic runner turn · " + host,
         time.time_ns(),
     )
-    with urllib.request.urlopen(
-        urllib.request.Request(
-            "http://127.0.0.1:17445/v1/traces",
-            data=json.dumps(req).encode(),
-            headers={"Content-Type": "application/json"},
-        ),
-        timeout=5,
-    ) as response:
-        if response.status != 200:
-            raise RuntimeError("OTLP intake failed")
+    request = urllib.request.Request(
+        "http://127.0.0.1:17445/v1/traces",
+        data=json.dumps(req).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    # The collector's port-forward can start after the first boot timer fires.
+    for attempt in range(15):
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                if response.status != 200:
+                    raise RuntimeError("OTLP intake failed")
+            break
+        except urllib.error.URLError as error:
+            if attempt == 14 or not isinstance(error.reason, ConnectionRefusedError):
+                raise
+            time.sleep(2)
     day = dt.datetime.now(dt.timezone.utc)
     directory = Path.home() / ".codex/sessions" / day.strftime("%Y/%m/%d")
     directory.mkdir(parents=True, exist_ok=True)
