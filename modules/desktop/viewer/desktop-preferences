@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep the virtual display available even while nobody is using the host console.
+xset s off -dpms
+
 set_pref() {
     local channel=$1 property=$2 type=$3 value=$4
     if xfconf-query -c "$channel" -p "$property" >/dev/null 2>&1; then
