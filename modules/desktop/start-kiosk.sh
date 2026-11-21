@@ -8,4 +8,5 @@ umask 077
 tmp=$(mktemp "$runtime/stean-kiosk.XXXXXX")
 printf 'DISPLAY=%s\nXAUTHORITY=%s\n' "$DISPLAY" "${XAUTHORITY:-$HOME/.Xauthority}" > "$tmp"
 mv "$tmp" "$runtime/stean-kiosk.env"
-systemctl --user restart stean-kiosk.service
+# Xfce runs on a private session bus in xrdp. Address the user manager directly.
+DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" systemctl --user restart stean-kiosk.service

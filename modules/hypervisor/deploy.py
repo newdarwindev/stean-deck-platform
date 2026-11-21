@@ -75,11 +75,7 @@ def converge(name, role):
         )
     entries = "".join(f"{r['ip']} {label}\n" for label, r in PROFILE["roles"].items())
     ssh(port, "sudo tee /etc/hosts.stean >/dev/null", input=entries.encode())
-    ssh(
-        port,
-        'sudo sh -c \'sed -i "/# stean begin/,/# stean end/d" /etc/hosts && '
-        '{ echo "# stean begin"; cat /etc/hosts.stean; echo "# stean end"; } >> /etc/hosts\'',
-    )
+    ssh(port, "sudo sh /opt/stean/modules/hypervisor/install-hosts.sh")
     if name != "viewer":
         ssh(
             port,

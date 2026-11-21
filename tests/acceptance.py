@@ -124,6 +124,9 @@ def network(role):
         role, "hostname; ip -o -4 addr show dev lab0 | awk '{print $4}'"
     ).splitlines()
     assert hostname == role and address.split("/")[0] == ROLES[role]["ip"]
+    if role == "left":
+        kiosk_addresses = guest(role, "getent ahostsv4 kiosk").splitlines()
+        assert {line.split()[0] for line in kiosk_addresses} == {ROLES["kiosk"]["ip"]}
     return address
 
 

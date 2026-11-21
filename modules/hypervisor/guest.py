@@ -183,7 +183,8 @@ def start(name, disk, seediso, port, memory, cpu, build=False):
     if not build:
         args += [
             "-netdev",
-            f"stream,id=private,server=off,addr.type=unix,addr.path={STATE}/l2.sock",
+            f"stream,id=private,server=off,addr.type=unix,addr.path={STATE}/l2.sock"
+            ",reconnect-ms=1000",
             "-device",
             "virtio-net-pci,netdev=private,mac=" + mac(port, 1),
         ]
