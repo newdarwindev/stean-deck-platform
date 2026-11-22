@@ -1,5 +1,6 @@
 """Open the VM display on the Bazzite desktop via its private Unix socket."""
 
+import argparse
 from pathlib import Path
 import socket
 import sys
@@ -25,16 +26,27 @@ def fullscreen_on_secondary_monitor(window):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "role", nargs="?", default="viewer", choices=("viewer", "left", "right")
+    )
+    role = parser.parse_args().role
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    client.connect(str(STATE / "viewer/display.sock"))
-    window = Gtk.Window(title="Stean Deck · Workstation")
+    client.connect(str(STATE / role / "display.sock"))
+    window = Gtk.Window(
+        title="Stean Deck · "
+        + ("Workstation" if role == "viewer" else role.title() + " Console")
+    )
     display = GtkVnc.Display()
     display.set_scaling(True)
     display.set_keyboard_grab(True)
     window.add(display)
     window.connect("destroy", Gtk.main_quit)
     display.connect("vnc-disconnected", lambda *_: window.destroy())
-    fullscreen_on_secondary_monitor(window)
+    if role == "viewer":
+        fullscreen_on_secondary_monitor(window)
+    else:
+        window.set_default_size(1200, 750)
     window.show_all()
     display.open_fd(client.detach())
     Gtk.main()

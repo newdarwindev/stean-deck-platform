@@ -188,7 +188,7 @@ def start(name, disk, seediso, port, memory, cpu, build=False):
             "-device",
             "virtio-net-pci,netdev=private,mac=" + mac(port, 1),
         ]
-    if name == "viewer":
+    if name in ("viewer", "left", "right") and not build:
         args += ["-vnc", "unix:" + str(path / "display.sock")]
     service(name, args)
 

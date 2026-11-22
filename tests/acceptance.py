@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import stat
 import subprocess
 import sys
 from uuid import UUID
@@ -14,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "modules/hypervisor"), str(ROOT / "platform")]
 from fingerprint import fingerprint
 from guest import PROFILE, STATE, ssh
+from telemetry_check import telemetry
+from inner_check import desktop
+from mock_check import mock_llm
 
 ROLES = PROFILE["roles"]
 DEPLOYMENTS = (
@@ -29,14 +33,14 @@ DEPLOYMENTS = (
 )
 
 
-def guest(role, command, data=None):
+def guest(role, command, data=None, *, timeout=100):
     return (
         ssh(
             ROLES[role]["ssh"],
             "set -eu\ncd /\n" + command,
             input=data,
             stdout=subprocess.PIPE,
-            timeout=100,
+            timeout=timeout,
         )
         .stdout.decode()
         .strip()
@@ -86,17 +90,23 @@ def verify_host():
             n.startswith("user,") and "restrict=on" in n and binding in n
             for n in networks
         ), name
-    with socket.socket(socket.AF_UNIX) as display:
-        display.settimeout(8)
-        display.connect(str(STATE / "viewer/display.sock"))
-        assert display.recv(12).startswith(b"RFB "), "Viewer console handshake failed"
+    for role in ("viewer", "left", "right"):
+        path = STATE / role / "display.sock"
+        mode = path.stat().st_mode
+        assert stat.S_ISSOCK(mode) and mode & 0o077 == 0, role
+        with socket.socket(socket.AF_UNIX) as display:
+            display.settimeout(8)
+            display.connect(str(path))
+            assert display.recv(12).startswith(b"RFB "), (
+                f"{role} console handshake failed"
+            )
 
 
 def network(role):
     blocked = {
         "viewer": [("left", 3389), ("kiosk", 3389)],
         "right": [("left", 22), ("kiosk", 3389)],
-        "left": [("right", 22)],
+        "left": [("right", 22), ("right", 17382)],
         "kiosk": [("right", 3389)],
     }[role]
     addresses = [
@@ -128,6 +138,39 @@ def network(role):
         kiosk_addresses = guest(role, "getent ahostsv4 kiosk").splitlines()
         assert {line.split()[0] for line in kiosk_addresses} == {ROLES["kiosk"]["ip"]}
     return address
+
+
+def viewer_geometry():
+    return json.loads(
+        guest(
+            "viewer",
+            "DISPLAY=:0 python3 -",
+            rb"""import json
+import re
+import subprocess
+
+def run(*args):
+    return subprocess.check_output(args, text=True)
+
+def frame(window):
+    extents = run("xprop", "-id", window, "_NET_FRAME_EXTENTS").split("=", 1)[1]
+    left, right, top, bottom = map(int, extents.split(","))
+    info = run("xwininfo", "-id", window)
+    x, y, width, height = (
+        int(re.search(r"^\s*" + field + r":\s+(-?\d+)", info, re.M)[1])
+        for field in ("Absolute upper-left X", "Absolute upper-left Y", "Width", "Height")
+    )
+    return [x - left, y - top, width + left + right, height + top + bottom]
+
+titles = ("Left RDP", "Right RDP", "SSH Workbench")
+windows = run("wmctrl", "-lx").splitlines()
+print(json.dumps({
+    title: frame(next(line.split()[0] for line in windows if line.endswith(" " + title)))
+    for title in titles
+}))
+""",
+        )
+    )
 
 
 def desktops():
@@ -175,6 +218,20 @@ done""",
         "kiosk",
         "pgrep -u operator -x xfce4-session >/dev/null; swapon --noheadings --show=NAME | grep -Fx /var/lib/stean/kiosk.swap",
     )
+    expected_frames = {
+        "Left RDP": [0, 0, 960, 864],
+        "Right RDP": [960, 0, 960, 864],
+        "SSH Workbench": [0, 864, 1920, 336],
+    }
+    for attempt in range(15):
+        geometry = viewer_geometry()
+        if geometry == expected_frames:
+            break
+        time.sleep(1)
+    else:
+        raise ValueError(
+            f"The viewer frames differ from the Lima reference: {geometry}"
+        )
     guest("right", "sudo -Hu operator tmux list-windows -t observe | grep -q Storage")
     for attempt in range(15):
         node_pane = guest(
@@ -183,22 +240,23 @@ done""",
         docker_pane = guest(
             "right", "sudo -Hu operator tmux capture-pane -p -t observe:Overview.1"
         )
+        runner_pane = guest(
+            "right", "sudo -Hu operator tmux capture-pane -p -t observe:Overview.3"
+        )
         if (
             "Ready" in node_pane
             and "stean-sample" in docker_pane
+            and "stean/checks" in runner_pane
+            and "completed" in runner_pane
             and "permission denied" not in (node_pane + docker_pane).lower()
         ):
             break
         time.sleep(2)
     else:
         raise ValueError(
-            "The signed-in dashboard must display node readiness and the Docker fixture"
+            "The signed-in dashboard must display the node, Docker workload and runner inventory"
         )
-    return [
-        line
-        for line in viewer.splitlines()
-        if any(t in line for t in ("Left RDP", "Right RDP", "SSH Workbench"))
-    ]
+    return geometry
 
 
 def verify():
@@ -244,11 +302,47 @@ def verify():
     services = json.loads(
         guest("left", "sudo python3 -", (ROOT / "tests/guest_services.py").read_bytes())
     )
+    device_ids = {}
+    offline_usage = {}
+    for role in ("left", "right"):
+        guest(role, "systemctl is-active --quiet stean-usage.timer")
+        device_ids[role] = json.loads(
+            guest(
+                role,
+                """
+sudo -Hu operator cat /home/operator/.config/stean/usage/tokscale/device.json
+        """,
+            )
+        )["id"]
+        report = json.loads(
+            guest(
+                role,
+                "sudo -Hu operator bash /opt/stean/modules/telemetry/local-usage.sh json",
+            )
+        )
+        assert report["totalInput"] > 0 and report["totalOutput"] > 0
+        assert {entry["client"] for entry in report["entries"]} == {"codex"}
+        offline_usage[role] = {
+            key: report[key] for key in ("totalInput", "totalOutput")
+        }
+    services["offlineCodexUsage"] = offline_usage
+    assert {row["name"]: row["id"] for row in services["usageDevices"]} == {
+        "Stean " + role: ident for role, ident in device_ids.items()
+    }
+    guest(
+        "right",
+        """
+test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5     https://left:8445/api/users/stean-fixture/devices)" = 401
+test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5     -X POST -H 'Content-Type: application/json' -d '{}' https://left:8445/api/submit)" = 401
+""",
+    )
     guest(
         "left",
         "sudo -Hu operator python3 /opt/stean/modules/monitoring/left/probe.py "
         + " ".join(traces.values()),
     )
+    print("Checking routed project data and diagnostic redaction", flush=True)
+    project_routing = telemetry(guest, (ROOT / "tests/guest_telemetry.py").read_bytes())
     print(
         "Checking nested jobs, container workloads and graphical sessions", flush=True
     )
@@ -261,31 +355,61 @@ def verify():
         raise ValueError(
             "Tokscale pod differs from the image built from the locked source"
         )
-    for slot in (0, 2):
-        unit = f"sdp-slot@{slot}"
-        guest(
-            "right",
-            f"systemctl is-active --quiet {unit}; inv=$(systemctl show {unit} -p InvocationID --value); "
-            'sudo journalctl _SYSTEMD_INVOCATION_ID="$inv" --no-pager -o cat | grep -Fx STEAN_JOB_PASS',
-        )
+    runner = json.loads(
+        guest("right", "sudo python3 -", (ROOT / "tests/guest_runner.py").read_bytes())
+    )
     guest(
         "right",
         """test "$(sudo docker inspect -f '{{.State.Running}}' stean-sample)" = true
 sudo -Hu operator env XDG_RUNTIME_DIR=/run/user/$(id -u operator) podman ps --format '{{.Names}}' | grep -Fx stean-sample
 sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
     )
+    print(
+        "Checking live storage, guest health reports and retained pod logs", flush=True
+    )
+    health_checks = {}
+    for role in ("left", "right"):
+        result = guest(
+            role,
+            f"sudo bash -s -- {role}",
+            (ROOT / "tests/guest_health.sh").read_bytes(),
+        )
+        health_checks[role] = json.loads(result.splitlines()[-1])
+    print("Checking real Codex turns using the private mock LLM", flush=True)
+    mocked_turns = mock_llm(guest)
     frames = desktops()
+    print(
+        "Checking inner RDP frames, observation recovery and native dashboard panes",
+        flush=True,
+    )
+    inner = desktop(guest)
+    print("Checking local graphical seats and console profiles", flush=True)
+    console = {
+        role: json.loads(
+            guest(
+                role,
+                f"sudo python3 - {role}",
+                (ROOT / "tests/guest_console.py").read_bytes(),
+            )
+        )
+        for role in ("left", "right")
+    }
     return {
         "testedAt": datetime.now(timezone.utc).isoformat(),
         "sourceSHA256": fingerprint(ROOT),
         "guests": guests,
         "clusterUIDs": clusters,
         "verifiedSourceTraces": traces,
+        "projectRouting": project_routing,
         "readyDeployments": DEPLOYMENTS,
         "services": services,
         "tokscaleImageID": actual_image,
-        "successfulSlots": [0, 2],
+        "runner": runner,
+        "guestHealth": health_checks,
         "viewerFrames": frames,
+        "innerDesktop": inner,
+        "localConsoles": console,
+        "mockedCodexTurns": mocked_turns,
     }
 
 

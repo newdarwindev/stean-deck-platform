@@ -1,0 +1,132 @@
+"""Render the protected Tokscale device API in the local operator desktop."""
+
+import base64
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+import threading
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+ROOT = "https://localhost:8445"
+DEVICES = "/api/users/stean-fixture/devices"
+READER = Path.home() / ".config/stean/usage-reader"
+COUNTERS = ("totalTokens", "inputTokens", "outputTokens", "activeDays")
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None
+
+
+def device_rows():
+    auth = base64.b64encode(b"usage-reader:" + READER.read_bytes()).decode()
+    request = Request(ROOT + DEVICES, headers={"Authorization": "Basic " + auth})
+    with build_opener(ProxyHandler({}), NoRedirect()).open(
+        request, timeout=6
+    ) as response:
+        data = json.load(response)
+    if data["user"]["username"] != "stean-fixture":
+        raise ValueError("Unexpected Tokscale usage profile")
+    return [
+        {
+            "name": row["displayName"],
+            **{key: int(row[key]) for key in COUNTERS},
+            "lastSubmittedAt": row["lastSubmittedAt"],
+        }
+        for row in data["devices"]
+    ]
+
+
+def timestamp(value):
+    if value is None:
+        return ""
+    return (
+        datetime.fromisoformat(value)
+        .astimezone(timezone.utc)
+        .strftime("%Y-%m-%d %H:%M")
+    )
+
+
+def desktop():
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk
+
+    headers = (
+        "Device",
+        "Total tokens",
+        "Input",
+        "Output",
+        "Active days",
+        "Submitted · UTC",
+    )
+    window = Gtk.Window(title="Usage by device")
+    window.set_default_size(700, 330)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+    window.add(box)
+    status = Gtk.Label(label="Connecting to Tokscale")
+    box.pack_start(status, False, False, 0)
+    store = Gtk.ListStore(*([str] * len(headers)))
+    view = Gtk.TreeView(model=store)
+    for index, header in enumerate(headers):
+        cell = Gtk.CellRendererText(xalign=1.0 if 1 <= index <= 4 else 0.0)
+        column = Gtk.TreeViewColumn(header, cell, text=index)
+        column.set_expand(index in (0, 5))
+        view.append_column(column)
+    scroll = Gtk.ScrolledWindow()
+    scroll.add(view)
+    box.pack_start(scroll, True, True, 0)
+    busy = False
+    last = None
+
+    def display(rows):
+        nonlocal busy, last
+        busy = False
+        if rows is None:
+            status.set_text(f"Stale · {last}" if last else "Tokscale unavailable")
+            return False
+        last = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+        status.set_text(
+            f"{len(rows)} devices · {last}"
+            if rows
+            else "No devices have submitted usage"
+        )
+        store.clear()
+        for row in rows:
+            store.append(
+                [
+                    row["name"],
+                    *(f"{row[key]:,}" for key in COUNTERS),
+                    timestamp(row["lastSubmittedAt"]),
+                ]
+            )
+        return False
+
+    def collect():
+        try:
+            rows = device_rows()
+        except (OSError, ValueError, KeyError, TypeError):
+            rows = None
+        GLib.idle_add(display, rows)
+
+    def refresh():
+        nonlocal busy
+        if not busy:
+            busy = True
+            threading.Thread(target=collect, daemon=True).start()
+        return True
+
+    window.connect("destroy", Gtk.main_quit)
+    window.show_all()
+    refresh()
+    GLib.timeout_add_seconds(30, refresh)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--json"]:
+        print(json.dumps(device_rows()))
+    else:
+        desktop()

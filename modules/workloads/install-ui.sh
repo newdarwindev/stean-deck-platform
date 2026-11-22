@@ -42,3 +42,15 @@ Icon=utilities-terminal
 Categories=System;TerminalEmulator;
 Terminal=false
 DESKTOP
+
+for role in left right; do
+    cat > "$appdir/stean-$role-console.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Stean Deck ${role^} Console
+Exec=/usr/bin/python3 "$base/modules/desktop/console.py" $role
+Icon=computer
+Categories=System;RemoteAccess;
+Terminal=false
+DESKTOP
+done

@@ -10,7 +10,10 @@
 | Left | Private Traefik, application Caddy sidecars, cert-manager and ClickHouse operator | Lab CA, leaf certificates, role-specific secrets and operator resources | Kubernetes rollout and TLS checks |
 | Both targets | Independent single-node K3s, CoreDNS, local-path storage, source OpenTelemetry collector | Separate control planes and persistent export queues | Distinct cluster UIDs, Ready nodes and fixture observations from both hosts |
 | Right | Docker, rootless Podman and a Kubernetes sample | Separate runtime stores using a small offline BusyBox fixture | Inspect the running container in each runtime and the Kubernetes deployment |
-| Right | Nested QEMU slots 0 and 2 | Reusable kernel/initramfs plus systemd journal | Observe each current VM invocation execute the known-answer checksum job |
+| Right | Nested QEMU job dispatcher | SQLite job and reservation history, immutable base image, per-job writable disk | Check live slot identity, repository branch tip, job result and overlay cleanup |
+
+
+The right guest runs two slots by default. A root-owned regular light-slot flag with permissions that exclude group and other writes enables slot 2. Each accepted job reserves one slot, starts a 192 MiB VM, attaches its own qcow2 overlay and unbridged TAP, and records the verdict before releasing the reservation. Jobs use a locally seeded Git repository with disposable checksum, failure and cancellation cases. The dispatcher and repository API listen on right-guest loopback. The workspace joins the live QEMU resource ID and API registration to the read-only SQLite ledger before displaying a job title.
 
 ### Private endpoints
 
@@ -19,17 +22,28 @@
 | Left desktop | HTTPS | `localhost:8443` | Caddy terminates TLS and forwards to Langfuse web on pod loopback 3000. |
 | Left desktop | HTTPS | `localhost:8444` | Caddy forwards to Homarr on pod loopback 7575. Board reads use the private installation. Administrator sign-in gates edits. |
 | Left desktop or authorized peer | HTTPS | `left:8445` | Caddy challenges UI reads. Health and the application submission/auth endpoints have separate handlers. External OAuth requires external connectivity. |
-| Fixture producer | OTLP/HTTP | `127.0.0.1:17445/v1/traces` on each target | A guest-local forward reaches its source collector. The exporter uses the lab CA, scoped project credentials, file-backed queue and retries. |
+| Fixture producer | OTLP/HTTP | `127.0.0.1:17445/v1/traces` on each target | A guest-local forward reaches its source collector. Collectors split conversations and diagnostics before queuing and export over TLS using separate project credentials. |
 | Right source | HTTPS | `left:8443/api/public/otel/v1/traces` | Langfuse persists session, trace, root and child IDs. A guest-local read verifies the association. |
-| Central receiver | OTLP/HTTP | `left:17444` | Application-namespace collector with a separate persistent queue. |
+| Central receiver | OTLP/HTTP | `left:17444` | The application collector applies the same routing and filters with its own persistent queue. |
 
-The left guest submits synthetic Codex token counts to its own Tokscale hub. The submit timer receives a generated credential from systemd. A dedicated local price catalog assigns illustrative rates to the fixture model. The acceptance test checks the private profile and its stored token count.
+
+Collector ingress accepts spans starting at the installation's persisted telemetry cutoff. Native user and assistant messages and recognized conversation spans go to Conversations. The remaining scopes go to Diagnostics after removal of free-form content. Validated counters from the native diagnostics scope are retained. The acceptance gate submits fresh records through the central collector and the right source collector, then reads both projects through Langfuse. The source check stops the exporter endpoint, submits once, recreates the source pod with its existing queue, and reopens the endpoint before querying the records.
+
+Each target guest submits its own synthetic Codex usage to the private Tokscale hub. The pinned CLI keeps a stable device ID on each guest, and systemd supplies its own submission credential. The native profile displays the two devices and their persisted daily usage. The left desktop reads the device list through a credential restricted to its profile’s device endpoint. Both guests can run the CLI offline against their own read-only Codex fixture history. A dedicated local submission catalog assigns illustrative rates to the fixture model.
 
 ## Media and provisioning
 
 The controller checks the chart and operator file hashes before rendering. Bazzite verifies installation media and stages Linux/amd64 images. Networked package factories prepare the base disks and additional Debian packages. The four long-lived guests use their private switch and restricted management NICs. K3s imports local archives and workloads use pull policy `Never`.
 
 The Tokscale build locks the source archive, tree, privacy patch, Bun base and dependency lockfile. The application runs as UID/GID 10001. Its startup applies Drizzle migrations under the database advisory lock. Its database, migration and lock clients use the lab CA and verify the database hostname. Each application and queue keeps its own volume or claim. Runtime passwords, project credentials, the CA private key and disk contents stay in installation state.
+
+## Guest storage and logs
+
+The left guest activates an ext4 claims volume on a 112 GiB LVM thin pool before K3s starts. The pool uses a sparse backing file inside the guest. On an existing installation, the first boot copies and compares the offline claim directories before mounting the volume over their original location. The original directories remain underneath the mount. The storage watcher samples the smallest free reading from the claims filesystem, the pool, and the backing filesystem.
+
+The SMART timer samples guest-visible disks every minute and retains 24 hours of projected readings. Virtual disks that expose no SMART data appear as unavailable. The health timer publishes `/run/stean-health/report.json` with mode 0640 for the operator group. Each claim includes the requested capacity and its measured allocation when the guest-local path can be read. Shared free capacity appears once in the storage sample.
+
+The right guest archives CRI pod logs and the embedded containerd log on their source filesystems. Root-only hard-link anchors follow rotation through the final writes to a renamed inode. Each source retains up to five 2 MiB segments per stream and 96 MiB across its archive. Production collectors open only guest-local log paths.
 
 ## Reference production behaviors
 
@@ -41,3 +55,24 @@ The Tokscale build locks the source archive, tree, privacy patch, Bun base and d
 | Archive and health | Retain bounded log generations through rotation and truncation using local hard-link anchors. Publish filtered cluster JSON atomically, mode 0640, beginning 1 minute after boot and 2 minutes after each completion. | Rotate, truncate and restart. Verify retained bytes, advancing generations, timestamp and read-only health fields. |
 | SMART and health views | Sample SMART each minute, mark stale at 3 minutes, flag 70 °C and critical health, retain 24 h and enforce 1 h notification cooldown. Separate claim request, measured usage and shared free capacity. | Supply controlled records for hot, missing and stale devices and exercise alert recovery. |
 | Hub and optional panels | Distinct project links, historical Homarr embedded overview, locally seeded repository/runner inventory and a multi-device usage panel. | Verify real persisted records and application-level reads, then test access from an unauthorized peer. |
+
+## Mock inference for end-to-end Codex tests
+
+Each Kali guest runs `stean-mock-llm.service` on `127.0.0.1:17601`. It provides `GET /healthz`, `GET /v1/models`, and `POST /v1/responses`. The Responses endpoint supports JSON and the event stream consumed by the pinned Codex CLI. The `ready` and `summary` scenarios return fixed text and 12 input plus four output tokens. Test prompts stay inside the guest, and the service logs request paths without logging bodies.
+
+From the controller checkout, run all four turns against the installed Bazzite guests.
+
+```bash
+TARGET_HOST=bazzite make simulate-codex
+```
+
+The command runs two turns per guest in one Codex session and waits for their observations in the left guest's Langfuse API. The JSON report includes the successful mock HTTP request, exact reply, Langfuse trace and observation IDs, and token counts for each turn.
+
+From the Bazzite checkout, run either scenario directly as the operator.
+
+```bash
+platform/guest.py left sudo -Hu operator /usr/local/bin/stean-mock-turn summary
+platform/guest.py right sudo -Hu operator /usr/local/bin/stean-mock-turn ready
+```
+
+The release gate runs each scenario and resumes the same Codex session for a second turn. The pinned [official Langfuse Codex plugin](https://github.com/langfuse/codex-observability-plugin) uploads the transcript through its Stop hook to the self-hosted Conversations project. Codex's native OpenTelemetry exporter goes through the guest collector to Diagnostics. The gate checks the official Codex Turn and LLM observations, the redacted diagnostics linked to the CLI thread, and the model-token increase for each device in Tokscale's PostgreSQL database.

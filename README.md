@@ -34,6 +34,8 @@ From the checkout on the controller, run `TARGET_HOST=bazzite make launch`. Sign
 
 [Agent prompt for launching Stean](specs/launch-prompt.md)
 
+Run `TARGET_HOST=bazzite make simulate-codex` to exercise four real Codex turns on the installed guests and retrieve their exact Langfuse traces. See [mock inference verification](specs/services.md#mock-inference-for-end-to-end-codex-tests).
+
 ## Customize the template
 
 Copy [the Bazzite profile](profiles/bazzite.json) to `profiles/<name>.json` and select it with `SDP_PROFILE=profiles/<name>.json TARGET_HOST=bazzite make target`. The profile defines guest roles, addresses, memory in MiB, disk limits in GiB, vCPUs and loopback SSH ports. Use a separate installation when changing topology. An existing disk keeps its provisioned geometry and identity.

@@ -1,0 +1,239 @@
+"""Check real X11 windows, native pages and tmux panes in the signed-in guest."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+from Xlib import display as x11
+from Xlib.error import XError
+
+BASE = Path("/opt/stean/modules/monitoring")
+sys.path[:0] = [str(BASE), str(BASE / "left")]
+from browser import BOARD, CONFIG, browser_frames
+from layout import actual_frame, command, display_area, extents, target_frames, windows
+
+
+def wait(probe, description, seconds=35):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            result = probe()
+            if result:
+                return result
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, XError):
+            pass
+        time.sleep(0.5)
+    raise RuntimeError(f"Timed out checking {description}")
+
+
+def geometry(role):
+    expected = target_frames(role, display_area())
+
+    def positions():
+        ids = windows()
+        actual = {title: actual_frame(ids[title]) for title in expected}
+        return actual if actual == expected else False
+
+    return wait(positions, f"{role} inner frames", 20)
+
+
+def property_value(window, name):
+    x = x11.Display()
+    try:
+        frame = x.create_resource_object("window", int(window, 16))
+        prop = frame.get_full_property(x.intern_atom(name), 0)
+        if prop and isinstance(prop.value, bytes):
+            return prop.value.decode().rstrip("\0")
+        return prop.value[0] if prop and len(prop.value) else ""
+    finally:
+        x.close()
+
+
+def monitor(expected, environment=None):
+    def observed():
+        window = windows()["Langfuse Monitor"]
+        state = json.loads(property_value(window, "_STEAN_MONITOR_STATE"))
+        if state["status"] == expected and state["rows"]:
+            if environment is None or state["environment"] == environment:
+                return state
+
+    return wait(observed, f"monitor {expected}", 22)
+
+
+def interaction():
+    window = windows()["Langfuse Monitor"]
+    command("wmctrl", "-ia", window)
+    x, y, _, _ = actual_frame(window)
+    left, _, top, _ = extents(window)
+    time.sleep(0.3)
+
+    def click(offset, count=1):
+        command(
+            "xdotool",
+            "mousemove",
+            str(x + left + 84),
+            str(y + top + offset),
+            "click",
+            "--repeat",
+            str(count),
+            "1",
+        )
+
+    def sample():
+        return json.loads(property_value(window, "_STEAN_MONITOR_STATE"))
+
+    if sample()["environment"] != "codex-cli-direct":
+        click(36)
+    initial = monitor("LIVE", "codex-cli-direct")
+    click(36)
+
+    def alternate():
+        state = sample()
+        if state["environment"] == "default" and state["status"] in ("LIVE", "EMPTY"):
+            return state
+
+    try:
+        other = wait(alternate, "alternate environment", 12)
+    finally:
+        if sample()["environment"] == "default":
+            click(36)
+    restored = monitor("LIVE", initial["environment"])
+    modal = None
+    for offset in (92, 78, 105):
+        click(offset, 2)
+        time.sleep(0.4)
+        modal = windows().get("Observation")
+        if modal:
+            break
+    assert modal, "Double-clicking a real observation did not open the detail dialog"
+    command("wmctrl", "-ic", modal)
+    return {
+        "alternateRows": other["rows"],
+        "restoredEnvironment": restored["environment"],
+        "detailDialog": True,
+    }
+
+
+def browsers():
+    routes = json.loads((CONFIG / "browser.json").read_text())
+    sessions = []
+    for name, url in routes.items():
+        cookie = CONFIG / (name + ".cookies")
+        assert cookie.stat().st_mode & 0o077 == 0
+        sessions.append(
+            {
+                fields[6]
+                for line in cookie.read_text().splitlines()
+                for fields in [line.split("\t")]
+                if len(fields) == 7 and "session-token" in fields[5]
+            }
+        )
+        assert sessions[-1], "Browser profile has no session cookie"
+        uri = urlsplit(url)
+        authenticated = command(
+            "curl",
+            "-fsS",
+            "--max-time",
+            "5",
+            "--cookie",
+            str(cookie),
+            f"{uri.scheme}://{uri.netloc}/api/auth/session",
+        )
+        assert json.loads(authenticated).get("user"), (
+            "Browser session could not authenticate"
+        )
+    assert sessions[0].isdisjoint(sessions[1])
+    task = [sys.executable, str(BASE / "left/browser.py")]
+    process = subprocess.Popen(task, stdout=subprocess.DEVNULL)
+    state = (
+        Path(os.environ["XDG_RUNTIME_DIR"])
+        / f"stean-browser-{os.environ['DISPLAY']}.json"
+    )
+
+    def ids():
+        if process.poll() is not None:
+            raise RuntimeError("Browser supervisor exited")
+        windows = json.loads(state.read_text())
+        return windows if all(windows) else None
+
+    def native():
+        actual = ids()
+        if actual:
+            urls = [property_value(window, "_SURF_URI") for window in actual]
+            if urls == [routes["diagnostics"], routes["sessions"]]:
+                expected = browser_frames(display_area())
+                if [actual_frame(window) for window in actual] == expected:
+                    return actual
+
+    try:
+        initial = wait(native, "authenticated diagnostic and session views", 35)
+        original_pid = property_value(initial[0], "_NET_WM_PID")
+        sessions_pid = property_value(initial[1], "_NET_WM_PID")
+        assert original_pid and sessions_pid
+        command("wmctrl", "-ic", initial[0])
+
+        def reopened():
+            replacement = ids()
+            if replacement:
+                owner = property_value(replacement[0], "_NET_WM_PID")
+                if owner and owner != original_pid:
+                    return replacement
+
+        restarted = wait(reopened, "closed diagnostic pane replacement", 32)
+        assert property_value(restarted[1], "_NET_WM_PID") == sessions_pid
+        assert wait(native, "replacement diagnostic view", 12) == restarted
+        subprocess.run(task + ["--home"], check=True, timeout=8)
+        home = CONFIG / "desktop-home.html"
+
+        def local_home():
+            current = ids()
+            if (
+                current
+                and property_value(current[0], "_SURF_URI") == home.as_uri()
+                and any("Stean Dashboard Home" in title for title in windows())
+            ):
+                return True
+
+        wait(local_home, "local dashboard home", 15)
+        assert f'src="{BOARD}"' in home.read_text()
+        return {
+            "projects": [urlsplit(value).path for value in routes.values()],
+            "reopened": True,
+            "home": True,
+        }
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=8)
+
+
+def recover_pane():
+    target = "observe:Overview.3"
+
+    def pane():
+        value = command(
+            "tmux", "display-message", "-p", "-t", target, "#{pane_pid} #{pane_dead}"
+        )
+        return tuple(map(int, value.split()))
+
+    pid, dead = pane()
+    assert dead == 0
+    os.kill(pid, 15)
+    return wait(
+        lambda: pane()[0] != pid and pane()[1] == 0, "observer pane recovery", 22
+    )
+
+
+mode, *args = sys.argv[1:]
+operations = {
+    "frames": geometry,
+    "monitor": monitor,
+    "browsers": browsers,
+    "interaction": interaction,
+    "recover": recover_pane,
+}
+print(json.dumps(operations[mode](*args)))

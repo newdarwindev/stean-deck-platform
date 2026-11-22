@@ -2,6 +2,8 @@
 
 The Bazzite desktop opens a private viewer console. LightDM signs the viewer into Xfce. Both target desktops use a separate guest account, Xorg and xrdp. A fourth VM supplies the kiosk shown inside the left desktop.
 
+The **Stean Deck Left Console** and **Stean Deck Right Console** launchers open each Kali guest's local LightDM session over its private VNC socket. The operator can choose the left panel mode from a terminal with `python3 /opt/stean/modules/monitoring/console.py left --mode auto`. Use `compact` or `expanded` for a fixed mode. The left console opens the dashboard panes on workspace 4.
+
 ```text
 Bazzite application menu
   ├─ Stean Deck Workstation ── private Unix VNC socket ── viewer
@@ -25,7 +27,7 @@ Bazzite application menu
 | Desktop layout | Place the two RDP frames side by side in the top 72% of the workarea. Place the terminal below. Account for frame extents and odd pixel counts. | `viewer/rdp-dashboard-tile` |
 | Reconnect | Bound the keyring wait to 45 seconds. Enforce one session supervisor with a runtime lock. Close its children and SSH control master on exit. | `viewer/rdp-login-dashboard` |
 
-For a workarea of width W and height H, the dividers are floor(W/2) and floor(0.72H). A 1921×1201 workarea has top frames of 960×864 and 961×864, and a 1921×337 terminal below. The workarea origin applies to all three frames.
+The viewer starts at 1920×1200, matching the running Lima desktop. For a workarea of width W and height H, the dividers are floor(W/2) and floor(0.72H). A 1921×1201 workarea has top frames of 960×864 and 961×864, and a 1921×337 terminal below. The workarea origin applies to all three frames.
 
 ## Inside the targets
 
@@ -35,6 +37,16 @@ For a workarea of width W and height H, the dividers are floor(W/2) and floor(0.
 | Left kiosk | A separate pinned FreeRDP client on workspace index 1 | Switch to the second workspace to see the fourth guest's clock, hostname and uptime. |
 | Right | STRIX OBSERVE terminal, Codex Agents and Conky | Switch tmux windows for cluster overview, read-only K9s, lazydocker, btop, storage or journals. |
 | Console profiles | Left can start Conky and native web views outside its RDP login. Right observes local guest processes and resources. | Qualify physical-console behavior separately from RDP. |
+
+### Inner desktop behavior
+
+The two RDP sessions tile the outer X11 frames and update their placement after a display resize. The target tmux server runs in the operator's systemd user manager so the RDP clients can reconnect to existing sessions. Exited observer panes are restarted after 12 seconds.
+
+The left observation monitor keeps its last good rows on an API failure. Its environment selector has independent cached rows and scroll offsets. It opens the selected observation with linked tool details and a trace link.
+
+Open **Stean Dashboards** from the left guest's application menu. The launcher opens native Diagnostics traces and Conversations sessions side by side. The panes use independent cookies and reload their current pages every 30 seconds. A closed pane is reopened after 15 seconds. Running `python3 /opt/stean/modules/monitoring/left/browser.py --home` in the left graphical session opens the local dashboard home with its Homarr board embed.
+
+Open **Usage by device** on the left desktop to see the current Tokscale device totals and UTC submission times. **Local Codex usage** opens the CLI report in a network-isolated terminal using the left guest’s own history.
 
 ## Reference presentation targets
 

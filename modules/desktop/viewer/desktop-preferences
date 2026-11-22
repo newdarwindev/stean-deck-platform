@@ -4,6 +4,11 @@ set -euo pipefail
 # Keep the virtual display available even while nobody is using the host console.
 xset s off -dpms
 
+# Match the Lima viewer's virtual workarea before the RDP clients connect.
+output=$(xrandr --query | awk '$2 == "connected" && $3 == "primary" {print $1; exit}')
+[[ -n "$output" ]]
+xrandr --output "$output" --mode 1920x1200
+
 set_pref() {
     local channel=$1 property=$2 type=$3 value=$4
     if xfconf-query -c "$channel" -p "$property" >/dev/null 2>&1; then

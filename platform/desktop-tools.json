@@ -1,5 +1,8 @@
 {
   "k9s": {"url":"https://github.com/derailed/k9s/releases/download/v0.51.0/k9s_Linux_amd64.tar.gz","sha256":"c3752ad51a5a4015a113819c4eeb6e55a4d0e4b8e652494797532f6fc8161dd7","member":"k9s"},
   "lazydocker": {"url":"https://github.com/jesseduffield/lazydocker/releases/download/v0.25.2/lazydocker_0.25.2_Linux_x86_64.tar.gz","sha256":"0d9dbfc26068b218e7ed84b104748cadc6e3cf733c0afd35465306fb39b9523c","member":"lazydocker"},
-  "tokscale": {"url":"https://registry.npmjs.org/@tokscale/cli-linux-x64-gnu/-/cli-linux-x64-gnu-4.21.0.tgz","sha512":"cvsZUSszZB/Azz2M+Otr39buF1P43tN0Ji7r78sP5Z5EjdfxDdOdB5J/JtehsR0Lx5bto1+mOgpsMD38U0OUIA==","member":"tokscale"}
+  "tokscale": {"url":"https://registry.npmjs.org/@tokscale/cli-linux-x64-gnu/-/cli-linux-x64-gnu-4.21.0.tgz","sha512":"cvsZUSszZB/Azz2M+Otr39buF1P43tN0Ji7r78sP5Z5EjdfxDdOdB5J/JtehsR0Lx5bto1+mOgpsMD38U0OUIA==","member":"tokscale"},
+  "codex": {"url":"https://github.com/openai/codex/releases/download/rust-v0.171.0/codex-x86_64-unknown-linux-musl.tar.gz","sha256":"01baa2e47809f8597be5b2f8abd4e4dfe3fb5bcb6e504c2fbaaad97056c15e8d","member":"codex-x86_64-unknown-linux-musl"},
+  "node": {"url":"https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz","sha256":"fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6","member":"node"},
+  "langfuse-tracing": {"url":"https://registry.npmjs.org/@langfuse/codex-observability-plugin/-/codex-observability-plugin-0.4.3.tgz","sha512":"p6gpyGnFv4Zv+Gvw/We9bh9e/toaQXzavs3FO/MXR1ukQ2YJcUjsYihzsK9IWHbjUC+t0FYR37Jos/yZ0647Uw==","members":[".codex-plugin/plugin.json","hooks/hooks.json","package.json","dist/index.mjs"]}
 }

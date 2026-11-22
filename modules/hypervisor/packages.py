@@ -4,7 +4,7 @@ import hashlib
 
 from guest import STATE, seed, start, run, wait_guest, ssh
 
-PACKAGES = "qemu-system-x86 busybox-static cpio freerdp3-x11 python3-bcrypt docker-cli uidmap slirp4netns fuse-overlayfs"
+PACKAGES = "linux-image-amd64 qemu-system-x86 qemu-utils lvm2 thin-provisioning-tools busybox-static cpio freerdp3-x11 python3-bcrypt docker-cli uidmap slirp4netns fuse-overlayfs"
 
 
 def prepare():

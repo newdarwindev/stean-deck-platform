@@ -7,7 +7,7 @@ kubectl apply --server-side -f cert-manager.json
 kubectl -n cert-manager wait --for=condition=Available deployment --all --timeout=6m
 kubectl apply --server-side -f clickhouse-operator.json
 kubectl -n clickhouse-operator-system wait --for=condition=Available deployment --all --timeout=6m
-for path in langfuse.json homarr.json addons.json; do
+for path in langfuse.json homarr.json; do
     kubectl apply --server-side -f "$path"
 done
 forwards=()
@@ -31,6 +31,12 @@ UNIT
     systemctl daemon-reload
     systemctl enable --now "stean-$svc"
 done
+kubectl -n stean rollout status deployment/langfuse-web --timeout=15m
+systemctl restart stean-langfuse-native-tls
+curl -fsS --retry 30 --retry-delay 2 --retry-all-errors --retry-max-time 100 --max-time 10 \
+    https://localhost:8443/api/public/ready >/dev/null
+python3 /opt/stean/modules/workloads/diagnostics.py
+kubectl apply --server-side -f addons.json
 for resource in $(kubectl -n stean get sts,deploy -o name); do
     kubectl -n stean rollout status "$resource" --timeout=15m
 done

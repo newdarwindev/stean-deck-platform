@@ -24,11 +24,13 @@ clusters:
 	$(PYTHON) modules/workloads/install.py left
 	$(PYTHON) modules/workloads/install.py right
 workloads:
+	$(PYTHON) modules/runner/deploy.py
+	$(PYTHON) modules/monitoring/system/deploy.py --claims
 	$(PYTHON) modules/workloads/install.py images
 	$(PYTHON) modules/workloads/install.py apply
-	$(PYTHON) modules/runner/deploy.py
 	$(PYTHON) modules/desktop/tools.py
 	$(PYTHON) modules/telemetry/install.py
+	$(PYTHON) modules/monitoring/system/deploy.py
 desktops:
 	$(PYTHON) modules/desktop/wire.py
 	bash modules/workloads/install-ui.sh
@@ -50,3 +52,7 @@ target:
 .PHONY: launch
 launch:
 	bash platform/launch.sh
+
+.PHONY: simulate-codex
+simulate-codex:
+	@bash platform/simulate-codex.sh

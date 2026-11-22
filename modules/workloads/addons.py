@@ -1,5 +1,6 @@
 """Application-specific network, storage, telemetry and TLS integrations."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -89,9 +90,34 @@ def tls_proxy(name, port, upstream):
         + " {\n tls /tls/tls.crt /tls/tls.key\n"
     )
     if name == "tokscale-gateway":
-        body += " respond /healthz 200\n @ui not path /healthz /api/submit /api/auth/token /api/auth/github/callback\n basic_auth @ui {\n owner {$PASSWORD_HASH}\n }\n"
-        c["env"] = [env("PASSWORD_HASH", secret=("tokscale-auth", "gateway-hash"))]
-    cm = config(name, {"Caddyfile": body + " reverse_proxy " + upstream + "\n}\n"})
+        body += """
+ @devices {
+  path /api/users/stean-fixture/devices
+  method GET HEAD
+ }
+ handle @devices {
+  basic_auth {
+   owner {$PASSWORD_HASH}
+   usage-reader {$READER_HASH}
+  }
+  reverse_proxy UPSTREAM
+ }
+ handle {
+  respond /healthz 200
+  @ui not path /healthz /api/submit /api/auth/token /api/auth/github/callback
+  basic_auth @ui {
+   owner {$PASSWORD_HASH}
+  }
+  reverse_proxy UPSTREAM
+ }
+""".replace("UPSTREAM", upstream)
+        c["env"] = [
+            env("PASSWORD_HASH", secret=("tokscale-auth", "gateway-hash")),
+            env("READER_HASH", secret=("tokscale-reader", "hash")),
+        ]
+    else:
+        body += " reverse_proxy " + upstream + "\n"
+    cm = config(name, {"Caddyfile": body + "}\n"})
     return c, cm
 
 
@@ -105,6 +131,34 @@ def attach_tls(obj_):
     volume(pod, c, "proxy-cert", {"secret": {"secretName": "apps-tls"}}, "/tls")
     pod["containers"].append(c)
     return [cm, service(proxy, obj_["spec"]["selector"]["matchLabels"], port)]
+
+
+def telemetry_env(endpoint, conversation_secret):
+    return [
+        env("LANGFUSE_TRACES_ENDPOINT", endpoint + "/api/public/otel/v1/traces"),
+        env(
+            "LANGFUSE_CONVERSATION_AUTHORIZATION",
+            secret=(conversation_secret, "authorization"),
+        ),
+        env(
+            "LANGFUSE_DIAGNOSTIC_AUTHORIZATION",
+            secret=("otel-diagnostics", "authorization"),
+        ),
+        {
+            "name": "STEAN_TRACE_START_NS",
+            "valueFrom": {
+                "configMapKeyRef": {"name": "stean-telemetry-policy", "key": "start-ns"}
+            },
+        },
+    ]
+
+
+def telemetry_annotation(configuration):
+    return {
+        "stean.invalid/collector-config": hashlib.sha256(
+            configuration.encode()
+        ).hexdigest()
+    }
 
 
 def database():
@@ -190,9 +244,14 @@ def extras():
     volume(pod, c, "proxy-cert", {"secret": {"secretName": "apps-tls"}}, "/tls")
     collector = container("codex-otel-collector", 4318)
     collector["args"] = ["--config=/stean/collector.yaml"]
-    collector["env"] = [env("AUTHORIZATION", secret=("otel-project", "authorization"))]
+    collector["readinessProbe"] = {"tcpSocket": {"port": 4318}, "periodSeconds": 2}
+    collector["env"] = telemetry_env("https://langfuse-native-tls:8443", "otel-project")
+    configuration = (Path(__file__).parent / "otel.yaml").read_text()
     otel = deploy("codex-otel-collector", collector)
-    pod = otel["spec"]["template"]["spec"]
+    template = otel["spec"]["template"]
+    template["metadata"]["annotations"] = telemetry_annotation(configuration)
+    pod = template["spec"]
+    volume(pod, collector, "ca", {"configMap": {"name": "stean-ca"}}, "/stean-ca")
     volume(pod, collector, "config", {"configMap": {"name": "codex-otel"}}, "/stean")
     volume(
         pod,
@@ -213,7 +272,7 @@ def extras():
     )
     conf = config(
         "codex-otel",
-        {"collector.yaml": (Path(__file__).parent / "otel.yaml").read_text()},
+        {"collector.yaml": configuration},
     )
     front = container("private-app-gateway", 9443)
     front["args"] = [

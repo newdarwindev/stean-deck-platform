@@ -4,9 +4,39 @@ mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
 exec >/dev/ttyS0 2>&1
-echo "runner started"
-mkdir -p /work
-printf '%s\n' 'stean isolated job' >/work/input
-echo "c9b13480b6247ac283c3782fe3aec7b8e94489c22e744cbc6767316b197a9b22  /work/input" >/work/result
-if sha256sum -c /work/result; then echo STEAN_JOB_PASS; else echo STEAN_JOB_FAIL; fi
-while :; do sleep 60; done
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        job_id=*) id=${arg#*=} ;;
+        job_kind=*) kind=${arg#*=} ;;
+        job_sha256=*) expected=${arg#*=} ;;
+        canary_hosts=*) canaries=${arg#*=} ;;
+    esac
+done
+for module in /modules/*.ko; do insmod "$module" || poweroff -f; done
+for attempt in 1 2 3 4 5; do
+    test -b /dev/vda && test -d /sys/class/net/eth0 && break
+    sleep 1
+done
+actual=$(dd if=/dev/vda bs=512 count=1 2>/dev/null | sha256sum)
+if test "${actual%% *}" = "$expected" &&
+    printf '%s' "$id" | dd of=/dev/vda bs=512 seek=1 conv=notrunc 2>/dev/null &&
+    test "$(dd if=/dev/vda bs=512 skip=1 count=1 2>/dev/null | tr -d '\000')" = "$id"; then
+    echo "STEAN $id disk pass"
+else
+    echo "STEAN $id disk fail"
+fi
+if ip link set eth0 up && ip addr add 198.18.44.2/24 dev eth0 &&
+    ip route add default via 198.18.44.1; then
+    result=blocked
+    for address in $(printf '%s' "$canaries" | tr ',' ' '); do
+        if ping -c 1 -W 1 "$address" >/dev/null 2>&1 ||
+            nc -w 1 "$address" 22 </dev/null >/dev/null 2>&1; then
+            result=reachable
+        fi
+    done
+    echo "STEAN $id canaries $result"
+fi
+if test "$kind" = hold; then
+    while :; do sleep 10; done
+fi
+poweroff -f
