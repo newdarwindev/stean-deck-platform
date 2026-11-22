@@ -46,3 +46,7 @@ test:
 .PHONY: target
 target:
 	bash platform/target.sh
+
+.PHONY: launch
+launch:
+	bash platform/launch.sh
