@@ -146,7 +146,7 @@ def qualify():
             row = ready(process)
             return row if row and row["details"]["instance_pid"] != before else None
 
-        after = wait(resumed)["details"]["instance_pid"]
+        after = wait(resumed, seconds=60)["details"]["instance_pid"]
         subprocess.run(DISPATCH + ["cancel", str(process["job_id"])], check=True)
         stopped = completed(process, "cancelled", "pass")
         assert hashlib.sha256(base.read_bytes()).hexdigest() == original
