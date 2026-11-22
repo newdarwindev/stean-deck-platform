@@ -58,21 +58,21 @@ The right guest archives CRI pod logs and the embedded containerd log on their s
 
 ## Mock inference for end-to-end Codex tests
 
-Each Kali guest runs `stean-mock-llm.service` on `127.0.0.1:17601`. It provides `GET /healthz`, `GET /v1/models`, and `POST /v1/responses`. The Responses endpoint supports JSON and the event stream consumed by the pinned Codex CLI. The `ready` and `summary` scenarios return fixed text and 12 input plus four output tokens. Test prompts stay inside the guest, and the service logs request paths without logging bodies.
+Each Kali guest runs `stean-mock-llm.service` on `127.0.0.1:17601`. It provides `GET /healthz`, `GET /v1/models`, and `POST /v1/responses`. The Responses endpoint supports JSON and the event stream consumed by the pinned Codex CLI. The [fixture corpus](../modules/telemetry/mock_fixtures.jsonl) contains 96 prerecorded exhibit cards and emoji-rich replies. Each scenario first returns a call to Codex's read-only command tool. The command prints the selected card, and the mock returns its final reply only after Codex sends back the matching call ID and exact card text. Each model response carries 12 input and four output tokens. The service logs the scenario, phase and call ID for each accepted request.
 
-From the controller checkout, run all four turns against the installed Bazzite guests.
+Run `TARGET_HOST=bazzite make target` to install the corpus if the target has an older fixture service. From the controller checkout, run all four turns against the installed Bazzite guests.
 
 ```bash
 TARGET_HOST=bazzite make simulate-codex
 ```
 
-The command runs two turns per guest in one Codex session and waits for their observations in the left guest's Langfuse API. The JSON report includes the successful mock HTTP request, exact reply, Langfuse trace and observation IDs, and token counts for each turn.
+The command runs two turns per guest in one Codex session and waits for their observations in the left guest's Langfuse API. The JSON report includes both successful mock HTTP requests, the exact tool arguments and output, the final reply, and the trace and observation IDs for the turn, tool and two model generations.
 
-From the Bazzite checkout, run either scenario directly as the operator.
+From the Bazzite checkout, pass any two fixture IDs to the guest runner.
 
 ```bash
-platform/guest.py left sudo -Hu operator /usr/local/bin/stean-mock-turn summary
-platform/guest.py right sudo -Hu operator /usr/local/bin/stean-mock-turn ready
+platform/guest.py left sudo -Hu operator /usr/local/bin/stean-mock-turn pinball-arcade penguin-library
+platform/guest.py right sudo -Hu operator /usr/local/bin/stean-mock-turn starlight-pier bubble-greenhouse
 ```
 
-The release gate runs each scenario and resumes the same Codex session for a second turn. The pinned [official Langfuse Codex plugin](https://github.com/langfuse/codex-observability-plugin) uploads the transcript through its Stop hook to the self-hosted Conversations project. Codex's native OpenTelemetry exporter goes through the guest collector to Diagnostics. The gate checks the official Codex Turn and LLM observations, the redacted diagnostics linked to the CLI thread, and the model-token increase for each device in Tokscale's PostgreSQL database.
+The release gate resumes each Codex session for its second turn. The pinned Langfuse Codex plugin uploads the transcript through its Stop hook to the self-hosted Conversations project. Codex's native OpenTelemetry exporter goes through the guest collector to Diagnostics. The gate checks the linked Codex Turn, tool and LLM observations, the redacted diagnostics linked to the CLI thread, and the model-token increase for each device in Tokscale's PostgreSQL database. [Official Langfuse Codex plugin](https://github.com/langfuse/codex-observability-plugin)

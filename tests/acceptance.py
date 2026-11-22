@@ -356,7 +356,13 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5     -X POST -H 'Con
             "Tokscale pod differs from the image built from the locked source"
         )
     runner = json.loads(
-        guest("right", "sudo python3 -", (ROOT / "tests/guest_runner.py").read_bytes())
+        # Qualification waits for several consecutive VM starts and teardowns.
+        guest(
+            "right",
+            "sudo python3 -",
+            (ROOT / "tests/guest_runner.py").read_bytes(),
+            timeout=210,
+        )
     )
     guest(
         "right",

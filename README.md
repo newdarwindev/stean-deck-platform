@@ -34,7 +34,7 @@ From the checkout on the controller, run `TARGET_HOST=bazzite make launch`. Sign
 
 [Agent prompt for launching Stean](specs/launch-prompt.md)
 
-Run `TARGET_HOST=bazzite make simulate-codex` to exercise four real Codex turns on the installed guests and retrieve their exact Langfuse traces. See [mock inference verification](specs/services.md#mock-inference-for-end-to-end-codex-tests).
+Run `TARGET_HOST=bazzite make simulate-codex` to replay four real Codex turns with fixture tool calls and retrieve their exact Langfuse traces. See [mock inference verification](specs/services.md#mock-inference-for-end-to-end-codex-tests).
 
 ## Customize the template
 

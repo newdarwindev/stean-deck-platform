@@ -1,16 +1,22 @@
-"""A loopback Responses API fixture with deterministic, tool-free replies."""
+"""Replay a tool call and its follow-up through the loopback Responses API."""
 
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
+import re
+import shlex
+import sys
 import uuid
 from urllib.parse import urlsplit
 
 ADDRESS = ("127.0.0.1", 17601)
 MODEL = "gpt-5.5"
-REPLIES = {
-    "ready": "STEAN_FIXTURE_READY",
-    "summary": "The isolated Stean fixture is ready.",
-}
+FIXTURE_PATH = Path(__file__).with_name("mock_fixtures.jsonl")
+with FIXTURE_PATH.open(encoding="utf-8") as corpus:
+    FIXTURES = {record["id"]: record for record in map(json.loads, corpus)}
+TOOL = "exec_command"
+MARKER = re.compile(r"\[stean:([a-z0-9-]+)\]")
 USAGE = {
     "input_tokens": 12,
     "input_tokens_details": {"cached_tokens": 0},
@@ -20,41 +26,97 @@ USAGE = {
 }
 
 
-def user_text(items):
-    if isinstance(items, str):
-        return items
-    for item in reversed(items or []):
-        if isinstance(item, dict) and item.get("role") == "user":
-            content = item.get("content", [])
-            if isinstance(content, str):
-                return content
-            return " ".join(
-                part["text"]
-                for part in content
-                if isinstance(part, dict) and isinstance(part.get("text"), str)
-            )
+def content_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(part["text"] for part in content if "text" in part)
     return ""
 
 
-def response(prompt):
-    scenario = "summary" if "[stean:summary]" in prompt else "ready"
-    part = {"type": "output_text", "text": REPLIES[scenario], "annotations": []}
-    message = {
-        "id": "msg_" + uuid.uuid4().hex,
-        "type": "message",
-        "role": "assistant",
-        "status": "completed",
-        "content": [part],
+def tool_arguments(fixture_id):
+    script = Path(__file__).with_name("mock_tool.py").resolve()
+    return {
+        "cmd": shlex.join((sys.executable, str(script), fixture_id)),
+        "yield_time_ms": 10000,
+        "max_output_tokens": 3000,
     }
+
+
+def tool_output(text):
+    # exec_command prefixes its stdout with exit status and timing information.
+    return re.split(r"\n(?:Final output|Output):\n", text, maxsplit=1)[-1].rstrip("\n")
+
+
+def turn_request(items):
+    # A resumed thread also sends the previous turn's calls and results.
+    if isinstance(items, str):
+        items = [{"role": "user", "content": items}]
+    prompt = ""
+    result = None
+    for item in items or []:
+        if item.get("role") == "user":
+            prompt = content_text(item.get("content"))
+            result = None
+        elif item.get("type") == "function_call_output":
+            result = item
+
+    marker = MARKER.search(prompt)
+    if not marker or marker[1] not in FIXTURES:
+        raise ValueError("Missing or unknown fixture marker")
+    fixture = FIXTURES[marker[1]]
+    call_id = "call_" + sha256(prompt.encode()).hexdigest()[:24]
+    if result is not None and (
+        result.get("call_id") != call_id
+        or tool_output(content_text(result.get("output"))) != fixture["tool_output"]
+    ):
+        raise ValueError("Fixture tool output or call ID does not match")
+    return fixture, call_id, "reply" if result is not None else "tool"
+
+
+def response(fixture, call_id, phase):
+    if phase == "tool":
+        arguments = json.dumps(tool_arguments(fixture["id"]))
+        item = {
+            "id": "fc_" + uuid.uuid4().hex,
+            "type": "function_call",
+            "name": TOOL,
+            "call_id": call_id,
+            "arguments": arguments,
+            "status": "completed",
+        }
+        at = {"item_id": item["id"], "output_index": 0}
+        initial = {**item, "status": "in_progress", "arguments": ""}
+        changes = [
+            ("response.function_call_arguments.delta", {**at, "delta": arguments}),
+            ("response.function_call_arguments.done", {**at, "arguments": arguments}),
+        ]
+    else:
+        part = {"type": "output_text", "text": fixture["reply"], "annotations": []}
+        item = {
+            "id": "msg_" + uuid.uuid4().hex,
+            "type": "message",
+            "role": "assistant",
+            "status": "completed",
+            "content": [part],
+        }
+        at = {"item_id": item["id"], "output_index": 0, "content_index": 0}
+        initial = {**item, "status": "in_progress", "content": []}
+        changes = [
+            ("response.content_part.added", {**at, "part": {**part, "text": ""}}),
+            ("response.output_text.delta", {**at, "delta": part["text"]}),
+            ("response.output_text.done", {**at, "text": part["text"]}),
+            ("response.content_part.done", {**at, "part": part}),
+        ]
+
     completed = {
         "id": "resp_" + uuid.uuid4().hex,
         "object": "response",
         "model": MODEL,
         "status": "completed",
-        "output": [message],
+        "output": [item],
         "usage": USAGE,
     }
-    at = {"item_id": message["id"], "output_index": 0, "content_index": 0}
     events = [
         (
             "response.created",
@@ -67,18 +129,9 @@ def response(prompt):
                 }
             },
         ),
-        (
-            "response.output_item.added",
-            {
-                "output_index": 0,
-                "item": {**message, "status": "in_progress", "content": []},
-            },
-        ),
-        ("response.content_part.added", {**at, "part": {**part, "text": ""}}),
-        ("response.output_text.delta", {**at, "delta": part["text"]}),
-        ("response.output_text.done", {**at, "text": part["text"]}),
-        ("response.content_part.done", {**at, "part": part}),
-        ("response.output_item.done", {"output_index": 0, "item": message}),
+        ("response.output_item.added", {"output_index": 0, "item": initial}),
+        *changes,
+        ("response.output_item.done", {"output_index": 0, "item": item}),
         ("response.completed", {"response": completed}),
     ]
     return completed, events
@@ -86,6 +139,22 @@ def response(prompt):
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
+    fixture_request = None
+
+    def log_request(self, code="-", size="-"):
+        if self.fixture_request is None:
+            super().log_request(code, size)
+            return
+        scenario, phase, call_id = self.fixture_request
+        self.log_message(
+            '"%s" %s %s fixture=%s phase=%s call=%s',
+            self.requestline,
+            code,
+            size,
+            scenario,
+            phase,
+            call_id,
+        )
 
     def reply(self, status, value, content_type="application/json"):
         data = (
@@ -128,15 +197,15 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 2 * 1024 * 1024:
                 raise ValueError("Invalid content length")
             payload = json.loads(self.rfile.read(length))
-            if not isinstance(payload, dict):
-                raise ValueError("Expected a JSON object")
-            if payload.get("model") != MODEL:
+            if not isinstance(payload, dict) or payload.get("model") != MODEL:
                 raise ValueError("Unsupported fixture model")
-            prompt = user_text(payload.get("input"))
-        except (ValueError, TypeError, UnicodeError):
-            self.reply(400, {"error": {"message": "Invalid fixture request"}})
+            fixture, call_id, phase = turn_request(payload.get("input"))
+        except (ValueError, TypeError, AttributeError, KeyError) as error:
+            message = str(error) if type(error) is ValueError else "Invalid fixture request"
+            self.reply(400, {"error": {"message": message}})
             return
-        completed, events = response(prompt)
+        self.fixture_request = (fixture["id"], phase, call_id)
+        completed, events = response(fixture, call_id, phase)
         if payload.get("stream") is True:
             stream = "".join(
                 f"event: {kind}\ndata: {json.dumps({'type': kind, 'sequence_number': index, **data})}\n\n"

@@ -11,7 +11,7 @@ import tempfile
 from urllib.request import urlopen
 import uuid
 
-from mock_llm import ADDRESS, MODEL, REPLIES
+from mock_llm import ADDRESS, FIXTURES, MODEL, USAGE, tool_arguments, tool_output, turn_request
 
 COLLECTOR = "http://127.0.0.1:17445/v1/traces"
 PLUGIN = "tracing@codex-observability-plugin"
@@ -22,7 +22,8 @@ TURN_TIMEOUT_SECONDS = 120
 
 
 def invoke(base, work, env, scenario, thread=None):
-    prompt = f"Stean workspace acceptance [{scenario}]. [stean:{scenario}]"
+    prompt = f"Read the exhibit card [stean:{scenario}]. Replay {uuid.uuid4().hex}."
+    fixture, call_id, _ = turn_request(prompt)
     prefix, options = base
     command = (
         [*prefix, "resume", *options, thread, prompt]
@@ -35,28 +36,39 @@ def invoke(base, work, env, scenario, thread=None):
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         text=True,
-        check=True,
         timeout=TURN_TIMEOUT_SECONDS,
         env=env,
     )
     events = [json.loads(line) for line in result.stdout.splitlines()]
+    if result.returncode:
+        errors = [event for event in events if event["type"] in ("error", "turn.failed")]
+        raise RuntimeError(f"Codex fixture {scenario} failed ({result.returncode}): {errors}")
     (thread_id,) = [
         event["thread_id"] for event in events if event["type"] == "thread.started"
     ]
     uuid.UUID(thread_id)
     assert thread is None or thread_id == thread
-    (reply,) = [
-        event["item"]["text"]
-        for event in events
-        if event["type"] == "item.completed"
-        and event["item"]["type"] == "agent_message"
-    ]
+    completed = [event["item"] for event in events if event["type"] == "item.completed"]
+    (tool,) = [item for item in completed if item["type"] == "command_execution"]
+    (reply,) = [item["text"] for item in completed if item["type"] == "agent_message"]
     (usage,) = [event["usage"] for event in events if event["type"] == "turn.completed"]
-    assert reply == REPLIES[scenario]
-    return {"thread": thread_id, "prompt": prompt, "reply": reply, "usage": usage}
+    assert tool["exit_code"] == 0 and tool["status"] == "completed"
+    output = tool_output(tool["aggregated_output"])
+    assert output == fixture["tool_output"], (scenario, "Codex CLI tool output")
+    assert reply == fixture["reply"], (scenario, "Codex CLI reply")
+    return {
+        "thread": thread_id,
+        "fixture": scenario,
+        "callId": call_id,
+        "prompt": prompt,
+        "reply": reply,
+        "toolArguments": tool_arguments(scenario),
+        "toolOutput": output,
+        "usage": usage,
+    }
 
 
-def run_turns(scenario):
+def run_turns(scenarios):
     host = socket.gethostname().split(".")[0]
     origin = f"http://{ADDRESS[0]}:{ADDRESS[1]}"
     with urlopen(origin + "/healthz", timeout=5) as health:
@@ -101,12 +113,11 @@ def run_turns(scenario):
         env["LANGFUSE_CODEX_METADATA"] = json.dumps(
             {"codex.host": host, "codex.directory": work}
         )
-        first = invoke(command, work, env, scenario)
-        follow_up = "ready" if scenario == "summary" else "summary"
-        second = invoke(command, work, env, follow_up, first["thread"])
-    for record, expected in ((first, (12, 4)), (second, (24, 8))):
-        usage = record["usage"]
-        assert (usage["input_tokens"], usage["output_tokens"]) == expected
+        first = invoke(command, work, env, scenarios[0])
+        second = invoke(command, work, env, scenarios[1], first["thread"])
+    for completions, record in ((2, first), (4, second)):
+        for key in ("input_tokens", "output_tokens"):
+            assert record["usage"][key] == completions * USAGE[key], (record["fixture"], record["usage"])
     usage = second["usage"]
     return {
         "guest": host,
@@ -119,5 +130,7 @@ def run_turns(scenario):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("scenario", choices=tuple(REPLIES), default="ready", nargs="?")
-    print(json.dumps(run_turns(parser.parse_args().scenario)))
+    parser.add_argument("first", choices=FIXTURES, default="pinball-arcade", nargs="?")
+    parser.add_argument("second", choices=FIXTURES, default="penguin-library", nargs="?")
+    args = parser.parse_args()
+    print(json.dumps(run_turns((args.first, args.second)), ensure_ascii=False))

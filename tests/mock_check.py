@@ -11,12 +11,13 @@ import sys
 PROBE = Path(__file__).with_name("guest_telemetry.py")
 RUNNER = PROBE.parents[1] / "modules/telemetry/mock_turn.py"
 SCENARIOS = {
-    "left": ("summary", "The isolated Stean fixture is ready."),
-    "right": ("ready", "STEAN_FIXTURE_READY"),
+    "left": ("pinball-arcade", "penguin-library"),
+    "right": ("starlight-pier", "bubble-greenhouse"),
 }
 MOCK_JOURNAL = "sudo journalctl -u stean-mock-llm --no-pager"
 RESPONSE_POST = re.compile(
     r'^127\.0\.0\.1 .* "POST /v1/responses HTTP/[\d.]+" (\d{3}) '
+    r'\S+ fixture=([a-z0-9-]+) phase=(tool|reply) call=(call_[0-9a-f]+)$'
 )
 
 
@@ -34,6 +35,9 @@ def mock_requests(guest, role, cursor):
                     "method": "POST",
                     "path": "/v1/responses",
                     "status": int(match[1]),
+                    "fixture": match[2],
+                    "phase": match[3],
+                    "callId": match[4],
                     "timestampUnixUs": int(record["__REALTIME_TIMESTAMP"]),
                 }
             )
@@ -45,7 +49,7 @@ def mock_llm(guest, progress=lambda message: None):
         guest("left", "sudo python3 - --mock-usage", PROBE.read_bytes())
     )
     turns = {}
-    for role, (scenario, expected) in SCENARIOS.items():
+    for role, scenarios in SCENARIOS.items():
         progress(f"{role}: running two Codex turns against the loopback Responses fixture")
         guest(
             role,
@@ -63,15 +67,25 @@ def mock_llm(guest, progress=lambda message: None):
             guest(
                 role,
                 "sudo -Hu operator env PYTHONPATH=/opt/stean/modules/telemetry "
-                "/usr/bin/python3 - " + scenario,
+                "/usr/bin/python3 - " + shlex.join(scenarios),
                 RUNNER.read_bytes(),
                 timeout=260,
             )
         )
-        assert turn["guest"] == role and turn["reply"] == expected
+        assert turn["guest"] == role
+        assert tuple(record["fixture"] for record in turn["turns"]) == scenarios
         requests = mock_requests(guest, role, cursor)
-        assert [request["status"] for request in requests] == [200, 200], (role, requests)
-        turn["mockRequests"] = requests
+        expected = [
+            (200, record["fixture"], phase, record["callId"])
+            for record in turn["turns"]
+            for phase in ("tool", "reply")
+        ]
+        assert [
+            (request["status"], request["fixture"], request["phase"], request["callId"])
+            for request in requests
+        ] == expected, (role, requests)
+        for record in turn["turns"]:
+            record["mockRequests"] = [r for r in requests if r["callId"] == record["callId"]]
         report = json.loads(
             guest(
                 role,
@@ -115,7 +129,7 @@ def main():
         return result.stdout.decode().strip()
 
     report = mock_llm(remote, lambda message: print(message, file=sys.stderr, flush=True))
-    print(json.dumps(report, indent=2))
+    print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

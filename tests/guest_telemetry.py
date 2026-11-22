@@ -3,6 +3,7 @@
 import base64
 from datetime import datetime
 import json
+import re
 import subprocess
 import sys
 import time
@@ -134,6 +135,45 @@ def mock_usage():
     return json.loads(subprocess.check_output(command))
 
 
+def unbox_object(value):
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def fixture_stdout(value):
+    return re.split(r"\n(?:Final output|Output):\n", value, maxsplit=1)[-1].rstrip("\n")
+
+
+def fixture_observations(record, root, rows):
+    trace_id = root["traceId"]
+    children = [row for row in rows if row["traceId"] == trace_id and row["id"] != root["id"]]
+    assert all(row["parentObservationId"] == root["id"] for row in children), trace_id
+    (tool,) = [row for row in children if row["name"] == "exec_command" and row["type"] == "TOOL"]
+    generations = sorted(
+        (row for row in children if row["name"] == "LLM" and row["type"] == "GENERATION"),
+        key=lambda row: int(row["metadata"]["codex.step_index"]),
+    )
+    first, last = generations
+    (call,) = unbox_object(first["output"])["tool_calls"]
+    assert call["name"] == "exec_command" and call["id"] == record["callId"], trace_id
+    assert tool["metadata"]["codex.call_id"] == record["callId"], trace_id
+    assert unbox_object(call["arguments"]) == unbox_object(tool["input"]) == record["toolArguments"], trace_id
+    assert fixture_stdout(tool["output"]) == record["toolOutput"], (trace_id, "Langfuse tool output")
+    assert unbox_object(last["output"]) == {"content": record["reply"]}, (trace_id, "Langfuse final reply")
+    tool_messages = [
+        message for message in unbox_object(last["input"])
+        if message["role"] == "tool" and message.get("tool_call_id") == record["callId"]
+    ]
+    assert any(fixture_stdout(message["content"]) == record["toolOutput"] for message in tool_messages), (
+        trace_id, "Langfuse final generation input"
+    )
+    usage = []
+    for generation in generations:
+        tokens = {key: generation["usageDetails"][key] for key in ("input", "output", "total")}
+        assert tokens == {"input": 12, "output": 4, "total": 16}, (trace_id, tokens)
+        usage.append({"observationId": generation["id"], "usage": tokens})
+    return tool["id"], usage
+
+
 def mock_turns(turns, previous):
     conversation = credential("otel-project")
     diagnostic = credential("otel-diagnostics")
@@ -157,9 +197,11 @@ def mock_turns(turns, previous):
                 and record["reply"] == root.get("output")
             ]
             generations = [row for row in chat if row["name"] == "LLM"]
+            tools = [row for row in chat if row["type"] == "TOOL"]
             if (
                 native
-                and len(roots) == len(matched) == len(generations) == len(turn["turns"])
+                and len(roots) == len(matched) == len(tools) == len(turn["turns"])
+                and len(generations) == 2 * len(turn["turns"])
             ):
                 break
             time.sleep(2)
@@ -167,42 +209,28 @@ def mock_turns(turns, previous):
             raise AssertionError(
                 f"{role} thread {turn['thread']} in Langfuse: "
                 f"{len(roots)} turn roots, {len(matched)} exact matches, "
-                f"{len(generations)} LLM generations, {len(native)} native observations"
+                f"{len(generations)} LLM generations, {len(tools)} tools, "
+                f"{len(native)} native observations"
             )
         trace_ids = [root["traceId"] for root in matched]
         assert len(set(trace_ids)) == len(roots) == 2
         evidence = []
-        for record, root, request in zip(
-            turn["turns"], matched, turn["mockRequests"], strict=True
-        ):
-            (generation,) = [
-                row for row in generations if row["traceId"] == root["traceId"]
-            ]
+        for record, root in zip(turn["turns"], matched, strict=True):
             metadata = root["metadata"]
-            assert root["isRootObservation"] and generation["type"] == "GENERATION"
-            assert generation["parentObservationId"] == root["id"]
-            assert json.loads(generation["output"]) == {"content": record["reply"]}
+            assert root["isRootObservation"]
             assert metadata["codex.host"] == role
             assert metadata["codex.thread_id"] == turn["thread"]
             assert metadata["codex.model_provider"] == "stean_fixture"
-            assert metadata["codex.tool_call_count"] == 0
-            tokens = generation["usageDetails"]
-            assert (tokens["input"], tokens["output"], tokens["total"]) == (12, 4, 16)
+            assert metadata["codex.tool_call_count"] == 1
+            tool_id, usage = fixture_observations(record, root, chat)
             start, end = (
                 datetime.fromisoformat(root[field]) for field in ("startTime", "endTime")
             )
-            request_time_ms = request["timestampUnixUs"] // 1000
-            assert (
-                round(start.timestamp() * 1000)
-                <= request_time_ms
-                <= round(end.timestamp() * 1000)
-            ), (
-                role,
-                root["traceId"],
-                start,
-                request,
-                end,
-            )
+            for request in record["mockRequests"]:
+                request_time_ms = request["timestampUnixUs"] // 1000
+                assert round(start.timestamp() * 1000) <= request_time_ms <= round(end.timestamp() * 1000), (
+                    role, root["traceId"], start, request, end
+                )
             assert not observations(diagnostic, root["traceId"])
             evidence.append(
                 {
@@ -210,23 +238,28 @@ def mock_turns(turns, previous):
                     "cliVersion": metadata["codex.cli_version"],
                     "prompt": record["prompt"],
                     "reply": record["reply"],
-                    "mockRequest": request,
+                    "fixture": record["fixture"],
+                    "mockRequests": record["mockRequests"],
                     "projectId": root["projectId"],
                     "traceId": root["traceId"],
                     "turnObservationId": root["id"],
-                    "generationObservationId": generation["id"],
-                    "generationUsage": {
-                        key: tokens[key] for key in ("input", "output", "total")
+                    "toolCall": {
+                        "id": record["callId"],
+                        "observationId": tool_id,
+                        "name": "exec_command",
+                        "arguments": record["toolArguments"],
+                        "output": record["toolOutput"],
                     },
+                    "generations": usage,
                 }
             )
         assert len({record["turnId"] for record in evidence}) == 2
         assert all(row["sessionId"] == turn["thread"] for row in [*chat, *native])
         assert all(row["name"] == "codex.operation" for row in native)
-        diagnostic_rows = json.dumps(native)
+        diagnostic_rows = json.dumps(native, ensure_ascii=False)
         for recorded in turn["turns"]:
-            assert recorded["prompt"] not in diagnostic_rows
-            assert recorded["reply"] not in diagnostic_rows
+            for key in ("prompt", "reply", "toolOutput"):
+                assert json.dumps(recorded[key], ensure_ascii=False)[1:-1] not in diagnostic_rows
         output[role] = {
             "threadId": turn["thread"],
             "officialConversationTraceIds": trace_ids,
