@@ -1,5 +1,6 @@
 """Open the VM display on the Bazzite desktop via its private Unix socket."""
 
+import argparse
 from pathlib import Path
 import socket
 import sys
@@ -14,10 +15,18 @@ from guest import STATE
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--shared",
+        action="store_true",
+        help="allow an additional viewer on the private socket",
+    )
+    args = parser.parse_args()
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     client.connect(str(STATE / "viewer/display.sock"))
     window = Gtk.Window(title="Stean Deck · Workstation")
     display = GtkVnc.Display()
+    display.set_shared_flag(args.shared)
     display.set_scaling(True)
     display.set_keyboard_grab(True)
     window.set_default_size(1160, 760)

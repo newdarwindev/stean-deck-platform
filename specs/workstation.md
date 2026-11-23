@@ -27,6 +27,12 @@ Bazzite application menu
 
 For a workarea of width W and height H, the dividers are floor(W/2) and floor(0.72H). A 1921×1201 workarea has top frames of 960×864 and 961×864, and a 1921×337 terminal below. The workarea origin applies to all three frames.
 
+## Guest B view-only RDP
+
+Start the optional, time-limited mirror from the owner console. The bridge
+keeps the private Stean topology in place and uses a separate WINPURR ingress.
+[Guest B setup and handoff](../modules/desktop/guest-b-rdp/README.md)
+
 ## Inside the targets
 
 | Role | Graphical session | Operator action |
