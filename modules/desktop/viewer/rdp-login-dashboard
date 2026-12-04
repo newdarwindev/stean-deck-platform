@@ -18,6 +18,7 @@ if [[ ! ${LEFT_CERT_SHA256:-} =~ $fingerprint_pattern ||
     exit 1
 fi
 
+mkdir -p "$HOME/.local/state"
 runtime_dir="${XDG_RUNTIME_DIR:?}/rdp-login-dashboard"
 install -d -m 700 "$runtime_dir"
 exec 9>"$runtime_dir/lock"
@@ -35,7 +36,7 @@ for _ in {1..45}; do
     sleep 1
 done
 if ! keyring_unlocked; then
-    notify-send 'RDP dashboard' 'Check the viewer keyring unlock service on Bazzite, then reopen this dashboard.' || true
+    notify-send 'RDP dashboard' 'Check the viewer keyring unlock service on the host, then reopen this dashboard.' || true
     exit 1
 fi
 for slot in rdp-left rdp-right; do
@@ -72,9 +73,36 @@ connect() {
         "/size:${rdp_width}x${rdp_height}" /smart-sizing -clipboard < <(printf '%s\n' "$password") 9>&-
 }
 
-connect rdp-left 127.0.0.1:13389 "$LEFT_RDP_USER" "$LEFT_CERT_SHA256" 'Left RDP' >"$runtime_dir/left.log" 2>&1 &
+supervise() {
+    local child=
+    trap 'if [[ -n "$child" ]]; then kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; fi; exit 0' TERM INT HUP
+    while true; do
+        if [[ "$1" == rdp-left ]] && ! ssh -S "$tunnel_socket" -O check rdp-left >/dev/null 2>&1; then
+            if ! ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 \
+                -M -S "$tunnel_socket" -fNT -o ExitOnForwardFailure=yes \
+                -o ServerAliveInterval=15 -o ServerAliveCountMax=2 \
+                -L 127.0.0.1:13389:127.0.0.1:3389 rdp-left 9>&-; then
+                sleep 12 &
+                child=$!
+                wait "$child" || true
+                child=
+                continue
+            fi
+        fi
+        connect "$@" &
+        child=$!
+        wait "$child" || true
+        child=
+        sleep 12 &
+        child=$!
+        wait "$child" || true
+        child=
+    done
+}
+
+supervise rdp-left 127.0.0.1:13389 "$LEFT_RDP_USER" "$LEFT_CERT_SHA256" 'Left RDP' >>"$HOME/.local/state/rdp-left.log" 2>&1 &
 left_pid=$!
-connect rdp-right "$RIGHT_RDP_HOST:3389" "$RIGHT_RDP_USER" "$RIGHT_CERT_SHA256" 'Right RDP' >"$runtime_dir/right.log" 2>&1 &
+supervise rdp-right "$RIGHT_RDP_HOST:3389" "$RIGHT_RDP_USER" "$RIGHT_CERT_SHA256" 'Right RDP' >>"$HOME/.local/state/rdp-right.log" 2>&1 &
 right_pid=$!
 
 last_layout=

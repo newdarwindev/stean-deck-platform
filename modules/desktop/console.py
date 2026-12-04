@@ -1,4 +1,4 @@
-"""Open the VM display on the Bazzite desktop via its private Unix socket."""
+"""Open the VM display on the host desktop via its private Unix socket."""
 
 from pathlib import Path
 import socket
@@ -17,6 +17,7 @@ def main():
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     client.connect(str(STATE / "viewer/display.sock"))
     window = Gtk.Window(title="Stean Deck · Workstation")
+    window.set_focus_on_map(False)
     display = GtkVnc.Display()
     display.set_scaling(True)
     display.set_keyboard_grab(True)

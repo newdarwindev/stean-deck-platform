@@ -56,3 +56,51 @@ The controller completed `TARGET_HOST=bazzite make target` at **2026-11-20 14:48
 **Running Tokscale image built on Bazzite** `sha256:3b4a3d9cb674137db944c90dad7e031af6facb1f447be144cbaff0caecc1780b`
 
 Keep the full receipt in host installation state. The [successor handoff](handoff.md) describes the remaining full-reference qualification cases.
+
+## Kali host deployment
+
+Use `make deploy-local` on kali-strix1. The host installation is configured in
+`~/.config/stean-deck-platform/installation.json`. It identifies the data mount
+by filesystem UUID and sets state, temporary and build-cache locations. Preserve
+this file and all qcow2 backing chains with the installation state.
+
+After every reboot, the Xfce viewer launcher waits until host uptime reaches
+900 seconds. **The Stean Deck workspace launches only after the 15-minute grace
+period.** An early desktop login waits for the remaining interval. A later login
+opens the viewer as soon as its socket is ready. Guests start during the interval.
+The viewer is maximized on the named Stean Deck workspace without changing focus.
+A disconnected viewer reconnects automatically.
+
+Guest units request ACPI shutdown before terminating QEMU. Serial and RDP logs
+append across invocations. Factory preparation retains cloud-init logs. Monitor
+physical thin-pool usage before staging and retain protected logs during cleanup.
+Host reboot qualification requires a coordinated reboot and a fresh runtime receipt.
+
+### Kali rollout evidence, 2026-12-04
+
+The four guests and private switch are enabled user services. The runtime gate
+passed both after initial deployment and after cold restarts of the right guest
+and viewer. The right node retained namespace UID
+`89c5ca73-2995-4e42-aecc-9ceb893a7ae6`. Both original serial-log prefixes were
+verified by SHA-256 after restart. Persistent MAC-selected `.link` files enforce
+`mgmt0` and `lab0` names on later boots, including Kali cloud images that disable
+the default network link policy.
+
+The host viewer occupies workspace index 3, named Stean Deck. The active desktop
+and focused window were observed unchanged through initial launch and viewer
+reconnection. A rendered viewer capture shows both RDP desktops and the two SSH
+panes. Evidence, build logs and captures are retained under `/srv/stean-deck/logs`.
+Successful runtime receipts are archived by digest under the installation state's
+`receipts` directory before replacing `acceptance.json`.
+
+Host reboot qualification remains pending a coordinated maintenance window.
+After reboot, verify `workspace-events.jsonl` records this boot's viewer mapping
+at uptime 900 seconds or later, verify one host viewer on Stean Deck, and run
+`make verify` again. Before the window, record both cluster namespace UIDs and
+save a receipt. Retain all earlier receipts and logs.
+
+To roll back the installation, disable the Stean desktop autostart entry, stop
+`sdp-workspace-session` if active, then stop `sdp-viewer`, `sdp-left`, `sdp-right`
+and `sdp-kiosk` before stopping `sdp-switch`. Disable the guest units and
+`sdp-unlock.timer` to stop automatic boot. Retain the dedicated volume, UUID
+configuration, complete backing chains, private keys and archived receipts.

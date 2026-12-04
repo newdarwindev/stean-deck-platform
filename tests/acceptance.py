@@ -1,6 +1,7 @@
-"""Bazzite release gate. Write a receipt only after every live check succeeds."""
+"""Host runtime release gate. Write a receipt only after every live check succeeds."""
 
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -44,8 +45,9 @@ def guest(role, command, data=None):
 
 
 def verify_host():
-    if "ID=bazzite" not in Path("/etc/os-release").read_text().splitlines():
-        raise ValueError("Bazzite runtime required")
+    release = Path("/etc/os-release").read_text().splitlines()
+    if not {"ID=bazzite", "ID=kali"}.intersection(release):
+        raise ValueError("A Bazzite or Kali runtime is required")
     running = subprocess.check_output(
         [
             "systemctl",
@@ -291,5 +293,16 @@ if __name__ == "__main__":
     path = STATE / "acceptance.json"
     tmp = path.with_suffix(".new")
     tmp.write_text(json.dumps(report, indent=2) + "\n")
+    history = STATE / "receipts"
+    history.mkdir(mode=0o700, exist_ok=True)
+    for data in ([path.read_bytes()] if path.exists() else []) + [tmp.read_bytes()]:
+        archive = history / (hashlib.sha256(data).hexdigest() + ".json")
+        try:
+            with archive.open("xb") as stream:
+                stream.write(data)
+        except FileExistsError:
+            pass
+        if archive.read_bytes() != data:
+            raise ValueError("Receipt archive digest mismatch")
     os.replace(tmp, path)
-    print("Bazzite deployment passed ·", path)
+    print("Stean Deck deployment passed ·", path)

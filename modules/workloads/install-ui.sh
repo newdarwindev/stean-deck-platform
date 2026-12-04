@@ -28,7 +28,7 @@ cat > "$appdir/stean-viewer.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Stean Deck Workstation
-Exec=/usr/bin/python3 "$base/modules/desktop/console.py"
+Exec=/usr/bin/python3 "$base/modules/desktop/workspace.py"
 Icon=computer
 Categories=System;RemoteAccess;
 Terminal=false
@@ -42,3 +42,6 @@ Icon=utilities-terminal
 Categories=System;TerminalEmulator;
 Terminal=false
 DESKTOP
+
+mkdir -p "$HOME/.config/autostart"
+cp "$appdir/stean-viewer.desktop" "$HOME/.config/autostart/stean-viewer.desktop"

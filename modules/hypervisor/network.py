@@ -18,6 +18,11 @@ def runtime_units(ip, port, subnet):
             "[Link]\nRequiredForOnline=no\n\n"
             f"[Network]\nAddress={address}\nDHCP=no\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n"
         )
+        files.append({
+            "path": f"/etc/systemd/network/05-stean-{name}.link",
+            "permissions": "0644",
+            "content": f"[Match]\nMACAddress={mac(port, index)}\n\n[Link]\nNamePolicy=\nName={name}\n",
+        })
         files.append(
             {
                 "path": f"/etc/systemd/network/05-stean-{name}.network",

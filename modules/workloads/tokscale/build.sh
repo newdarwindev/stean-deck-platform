@@ -2,6 +2,9 @@
 set -euo pipefail
 umask 077
 module=$(cd "$(dirname "$0")" && pwd)
+if [[ ${1:-} != --configured ]]; then
+    exec python3 "$module/../../../platform/run.py" bash "$0" --configured
+fi
 state=${SDP_STATE:-$HOME/.local/state/stean-deck-platform}/cache
 mkdir -p "$state"
 target="$state/tokscale-hub.tar"

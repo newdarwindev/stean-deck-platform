@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+import installation
+
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = (
     Path(os.environ.get("SDP_STATE", Path.home() / ".local/state/stean-deck-platform"))

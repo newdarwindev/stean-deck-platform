@@ -66,7 +66,7 @@ def build(osname):
         installer = ROOT / "modules/desktop" / (osname + "-packages.sh")
         with installer.open("rb") as source:
             ssh(port, "sudo bash -se", stdin=source)
-        ssh(port, "sudo cloud-init clean --logs --machine-id && sudo shutdown -h +0")
+        ssh(port, "sudo cloud-init clean --machine-id && sudo shutdown -h +0")
         for _ in range(120):
             if subprocess.run(
                 ["systemctl", "--user", "is-active", "--quiet", "sdp-" + name]

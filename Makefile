@@ -1,5 +1,18 @@
 PYTHON ?= python3
-STATE ?= $(HOME)/.local/state/stean-deck-platform
+CONFIG_STATE := $(shell $(PYTHON) modules/hypervisor/installation.py --get SDP_STATE)
+STATE ?= $(if $(CONFIG_STATE),$(CONFIG_STATE),$(HOME)/.local/state/stean-deck-platform)
+CONFIG_CONTAINERS_STORAGE_CONF := $(shell $(PYTHON) modules/hypervisor/installation.py --get CONTAINERS_STORAGE_CONF)
+ifneq ($(CONFIG_CONTAINERS_STORAGE_CONF),)
+export CONTAINERS_STORAGE_CONF := $(CONFIG_CONTAINERS_STORAGE_CONF)
+endif
+CONFIG_XDG_CACHE_HOME := $(shell $(PYTHON) modules/hypervisor/installation.py --get XDG_CACHE_HOME)
+ifneq ($(CONFIG_XDG_CACHE_HOME),)
+export XDG_CACHE_HOME := $(CONFIG_XDG_CACHE_HOME)
+endif
+CONFIG_TMPDIR := $(shell $(PYTHON) modules/hypervisor/installation.py --get TMPDIR)
+ifneq ($(CONFIG_TMPDIR),)
+export TMPDIR := $(CONFIG_TMPDIR)
+endif
 export SDP_STATE := $(STATE)
 .PHONY: preflight media render factories stage machines clusters workloads desktops verify deploy test
 preflight:
@@ -46,3 +59,7 @@ test:
 .PHONY: target
 target:
 	bash platform/target.sh
+
+.PHONY: deploy-local
+deploy-local:
+	$(PYTHON) platform/local.py

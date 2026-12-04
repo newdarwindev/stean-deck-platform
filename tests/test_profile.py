@@ -23,9 +23,12 @@ class Topology(unittest.TestCase):
 
     def test_persistent_units_bind_current_mac_and_use_the_profile_prefix(self):
         units = runtime_units("10.20.0.6", 32212, "10.20.0.0/27")
-        self.assertIn("MACAddress=52:54:00:44:d4:01", units[1]["content"])
-        self.assertIn("Address=10.20.0.6/27", units[1]["content"])
-        self.assertIn("Address=10.0.2.15/24", units[0]["content"])
+        files = {unit["path"].rsplit("/", 1)[-1]: unit["content"] for unit in units}
+        self.assertIn("MACAddress=52:54:00:44:d4:01", files["05-stean-lab0.network"])
+        self.assertIn("Address=10.20.0.6/27", files["05-stean-lab0.network"])
+        self.assertIn("Address=10.0.2.15/24", files["05-stean-mgmt0.network"])
+        self.assertIn("Name=lab0", files["05-stean-lab0.link"])
+        self.assertIn("MACAddress=52:54:00:44:d4:01", files["05-stean-lab0.link"])
         for unit in units:
             self.assertNotIn("Gateway=", unit["content"])
 

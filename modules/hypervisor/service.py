@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import installation
 
 
 def install(unit, args):
@@ -27,15 +29,28 @@ def install(unit, args):
         if unit == "sdp-switch"
         else "Requires=sdp-switch.service\nAfter=sdp-switch.service\n"
     )
+    stop = ""
+    if unit in {"sdp-viewer", "sdp-left", "sdp-right", "sdp-kiosk"}:
+        state = Path(os.environ.get(
+            "SDP_STATE", Path.home() / ".local/state/stean-deck-platform"
+        ))
+        stop_command = [
+            sys.executable,
+            Path(__file__).with_name("shutdown.py"),
+            state / unit[4:] / "qmp.sock",
+        ]
+        stop = "ExecStop=" + " ".join(quote(str(arg)) for arg in stop_command)
+        stop += "\nTimeoutStopSec=180\n"
     contents = (
         "[Unit]\nDescription=Stean Deck "
         + unit
         + "\n"
         + dependencies
         + "[Service]\nUMask=0077\n"
+        + "ExecStartPre=" + quote(sys.executable) + " " + quote(str(Path(__file__).with_name("installation.py"))) + "\n"
         + "ExecStart="
         + " ".join(map(quote, command))
-        + "\nRestart=always\nRestartSec=3\n"
+        + "\n" + stop + "Restart=always\nRestartSec=3\n"
         + "[Install]\nWantedBy=default.target\n"
     )
     if path.exists() and not path.read_text().startswith(

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import time
+import installation
 from lab_profile import load_profile
 from network import mac, runtime_units
 
@@ -162,13 +163,17 @@ def start(name, disk, seediso, port, memory, cpu, build=False):
         "-name",
         "sdp-" + name,
         "-no-reboot",
+        "-qmp",
+        f"unix:{path}/qmp.sock,server=on,wait=off",
         "-nodefaults",
         "-vga",
         "virtio",
         "-display",
         "none",
+        "-chardev",
+        "file,id=serial,path=" + str(path / "serial.log") + ",append=on",
         "-serial",
-        "file:" + str(path / "serial.log"),
+        "chardev:serial",
         "-device",
         "virtio-rng-pci",
         "-drive",
