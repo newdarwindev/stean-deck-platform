@@ -104,3 +104,10 @@ To roll back the installation, disable the Stean desktop autostart entry, stop
 and `sdp-kiosk` before stopping `sdp-switch`. Disable the guest units and
 `sdp-unlock.timer` to stop automatic boot. Retain the dedicated volume, UUID
 configuration, complete backing chains, private keys and archived receipts.
+
+The hostname reconciliation also updates cloud-init's Debian hosts template.
+This prevents later boots from removing peer names used by the right monitoring
+pane. Re-running cloud-init's `update_etc_hosts` module on the deployed right
+guest retained the `left` mapping and a successful session API query. The runtime
+gate now queries sessions from both targets directly so a broken peer lookup
+fails acceptance.

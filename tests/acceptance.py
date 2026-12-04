@@ -130,6 +130,8 @@ def network(role):
 
 
 def desktops():
+    for role in ("left", "right"):
+        guest(role, "sudo -Hu operator python3 -c \"import sys; sys.path.insert(0, '/opt/stean/modules/monitoring'); import sessions; sessions.main()\"")
     ssh_checks = "; ".join(
         f"ssh -o BatchMode=yes rdp-{n} 'test $(hostname) = {n}'"
         for n in ("left", "right")
