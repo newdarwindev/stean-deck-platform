@@ -20,6 +20,8 @@ def main():
     window.set_focus_on_map(False)
     display = GtkVnc.Display()
     display.set_scaling(True)
+    if hasattr(display, "set_allow_resize"):
+        display.set_allow_resize(True)
     display.set_keyboard_grab(True)
     window.set_default_size(1160, 760)
     window.add(display)

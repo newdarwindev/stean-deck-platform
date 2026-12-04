@@ -49,3 +49,7 @@ These are the detailed acceptance targets for the successor implementation. The 
 | Right placement | With 12 px margins and gap, reserve T=min(floor(H/12),68), V=H−T−12 and lower pane height floor(0.35(V−12)). Place Observe above Agents. | At 960×864 check outer frames (12,0,936,570) and (12,582,936,270). |
 | Right console | Sticky resource panel up to 480 px wide. A separate 1375 px repository panel fits a 1920 px display. | Render mixed runner, repository and runtime states. Withhold job attribution on ambiguous input. |
 | Terminals and login | Preserve observer windows, retry exited panes after 12 s, restore layout and shared terminal attachment on a new login. | Reconnect each target and attach the host terminal concurrently. Verify the corresponding sessions and pane identities. |
+
+## Guest workspace navigation
+
+Use the Xfce workspace switcher inside either RDP frame (or Ctrl+Alt+Right inside that guest). Right starts on Observe. Resources, Repositories and KPIs have dedicated scrollable windows. At widths of at least 1850 and heights of at least 840 they share the Resources workspace. Left opens on Monitor. Kiosk and Browsers occupy the next two workspaces. The browser pair uses separate cookie files and reloads the current page every 30 seconds. Below 1000 pixels wide the home and health panes stack vertically. Close a pane and its supervisor reopens it after 15 seconds.

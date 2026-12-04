@@ -70,7 +70,7 @@ connect() {
     password=$(secret-tool lookup application rdp-dashboard host "$slot")
     exec xfreerdp "/v:$endpoint" "/u:$account" /from-stdin:force \
         "/cert:fingerprint:sha256:$fingerprint" "/t:$title" "/wm-class:dashboard-$slot" \
-        "/size:${rdp_width}x${rdp_height}" /smart-sizing -clipboard < <(printf '%s\n' "$password") 9>&-
+        "/size:${rdp_width}x${rdp_height}" /dynamic-resolution -clipboard < <(printf '%s\n' "$password") 9>&-
 }
 
 supervise() {

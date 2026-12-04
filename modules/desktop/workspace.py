@@ -29,16 +29,11 @@ def main():
         from guest import STATE
         while not (STATE / "viewer/display.sock").is_socket():
             time.sleep(5)
-        names = output("xfconf-query", "-c", "xfwm4", "-p", "/general/workspace_names").splitlines()[2:]
-        names = [name for name in names if name]
-        if "Stean Deck" not in names:
-            names.append("Stean Deck")
-            command = ["xfconf-query", "-c", "xfwm4", "-p", "/general/workspace_names"]
-            for name in names:
-                command += ["-t", "string", "-s", name]
-            subprocess.run(command, check=True)
-            subprocess.run(["xfconf-query", "-c", "xfwm4", "-p", "/general/workspace_count", "-s", str(len(names))], check=True)
-        index = names.index("Stean Deck")
+        # The fourth host workspace is the deployment contract, including renamed workspaces.
+        index = 3
+        count = int(output("xfconf-query", "-c", "xfwm4", "-p", "/general/workspace_count"))
+        if count <= index:
+            subprocess.run(["wmctrl", "-n", str(index+1)], check=True)
         evidence = STATE / "workspace-events.jsonl"
         boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
         def record(event):
