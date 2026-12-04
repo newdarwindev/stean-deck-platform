@@ -39,3 +39,4 @@ systemctl restart "${forwards[@]}"
 for url in https://localhost:8443/api/public/ready https://localhost:8444/api/health/ready https://localhost:8445/healthz; do
     curl -fsS --retry 30 --retry-delay 2 --retry-all-errors --retry-max-time 100 --max-time 10 "$url" >/dev/null
 done
+python3 /opt/stean/modules/workloads/archive_project.py

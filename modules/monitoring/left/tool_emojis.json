@@ -1,0 +1,285 @@
+{
+  "add_comment_to_issue": "💬",
+  "apply_patch": "📝",
+  "attach_file": "📎",
+  "batch_update_document": "✏️",
+  "batch_update_presentation": "✏️",
+  "batch_update_spreadsheet": "✏️",
+  "browser_click": "🖱️",
+  "browser_drag": "🖱️",
+  "browser_evaluate": "🧭",
+  "browser_hover": "🖱️",
+  "browser_navigate": "🌐",
+  "browser_open": "🌐",
+  "browser_press_key": "⌨️",
+  "browser_run_code": "🧭",
+  "browser_screenshot": "📷",
+  "browser_snapshot": "🖥️",
+  "browser_tabs": "🖥️",
+  "browser_take_screenshot": "📷",
+  "browser_type": "⌨️",
+  "browser_view_image": "🖼️",
+  "cat": "📄",
+  "click": "🌐",
+  "clock__curr_time": "🕒",
+  "compare_commits": "🌿",
+  "createBrowserTab": "🔌",
+  "create_branch": "🌿",
+  "create_draft": "✉️",
+  "create_event": "📅",
+  "create_goal": "🎯",
+  "create_issue": "🎫",
+  "create_pull_request": "🔀",
+  "curr_time": "🕒",
+  "download_file": "📥",
+  "edit_file": "📝",
+  "exec": "💻",
+  "exec_command": "💻",
+  "export_file": "📥",
+  "fetch": "📥",
+  "fetch_commit": "🌿",
+  "fetch_file": "📄",
+  "fetch_issue": "🎫",
+  "fetch_pr": "🔀",
+  "finance": "💹",
+  "find_files": "🔎",
+  "find_text": "🔎",
+  "followup_task": "🤖",
+  "forward_emails": "✉️",
+  "getBrowser": "🔌",
+  "getState": "🖥️",
+  "getTab": "🖥️",
+  "get_availability": "📅",
+  "get_document": "📄",
+  "get_document_text": "📄",
+  "get_goal": "🎯",
+  "get_meeting_assets": "🎥",
+  "get_pr_diff": "🔀",
+  "get_recording_resource": "🎥",
+  "get_spreadsheet_cells": "📊",
+  "get_spreadsheet_range": "📊",
+  "grep": "🔎",
+  "image_gen__imagegen": "🎨",
+  "image_query": "🖼️",
+  "imagegen": "🎨",
+  "interrupt_agent": "🛑",
+  "js": "⚡",
+  "js_add_node_module_dir": "🔄",
+  "js_reset": "🔄",
+  "list_agents": "👥",
+  "list_calendars": "📅",
+  "list_directory": "📂",
+  "list_files": "📂",
+  "list_folder": "📂",
+  "list_mcp_resource_templates": "📚",
+  "list_mcp_resources": "📚",
+  "list_recordings": "🎥",
+  "literature_search_query": "📚",
+  "merge_pull_request": "🔀",
+  "open": "🌐",
+  "open_url": "🌐",
+  "read_attachment": "📄",
+  "read_contact": "👤",
+  "read_document": "📄",
+  "read_email": "📬",
+  "read_email_thread": "📬",
+  "read_file": "📄",
+  "read_thread": "💬",
+  "replace_in_file": "📝",
+  "request_user_input": "❓",
+  "request_user_input_async": "❓",
+  "rg": "🔎",
+  "screenshot": "📷",
+  "search": "🔎",
+  "search_contacts": "👤",
+  "search_emails": "📬",
+  "search_events": "📅",
+  "search_files": "🔎",
+  "search_issues": "🔎",
+  "search_meetings": "🔎",
+  "search_query": "🔎",
+  "search_repositories": "🔎",
+  "search_spreadsheet_rows": "📊",
+  "send_draft": "✉️",
+  "send_email": "✉️",
+  "send_message": "💬",
+  "send_message_to_user_async": "🗨️",
+  "skill:cloud-desktop": "🖥️",
+  "slack_send_message": "💬",
+  "sleep": "💤",
+  "spawn_agent": "🤖",
+  "sports": "🏅",
+  "time": "🕒",
+  "update_document": "📝",
+  "update_event": "📅",
+  "update_goal": "🎯",
+  "update_issue": "🎫",
+  "update_pull_request": "🔀",
+  "upload_file": "📎",
+  "view_image": "🖼️",
+  "wait": "⏳",
+  "wait_agent": "⏳",
+  "weather": "☁️",
+  "web.run": "🌐",
+  "web__image_query": "🖼️",
+  "web__run": "🌐",
+  "web__search_query": "🔎",
+  "write_file": "📝",
+  "write_stdin": "⌨️",
+  "tool_name_prefixes": {
+    "mcp__codex_apps__chatgpt_space__": "📑",
+    "mcp__codex_apps__codex_document_control__": "📄",
+    "mcp__codex_apps__github__": "🐙",
+    "mcp__codex_apps__gmail__": "📬",
+    "mcp__codex_apps__google_calendar__": "📅",
+    "mcp__codex_apps__google_contacts__": "👤",
+    "mcp__codex_apps__google_drive__": "📂",
+    "mcp__codex_apps__pets__": "🐾",
+    "mcp__codex_apps__plugin_management__": "🔌",
+    "mcp__codex_apps__sites__": "🌐",
+    "mcp__codex_apps__slack__": "💬",
+    "mcp__codex_apps__zoom__": "🎥",
+    "mcp__cua_repl__": "🖥️",
+    "mcp__node_repl__": "⚡",
+    "mcp__playwright__": "🌐",
+    "skill:": "📚"
+  },
+  "call_wrappers": {
+    "clock__curr_time": "🕒",
+    "exec_command": "▶️",
+    "image_gen__imagegen": "🎨",
+    "web__run": "🌐",
+    "write_stdin": "⌨️"
+  },
+  "preview_rules": [
+    {
+      "tools": [
+        "exec",
+        "wait"
+      ],
+      "results": {
+        "Script completed Wall time:": "✅",
+        "Script completed Wall time ": "✅",
+        "Script completed. Wall time:": "✅",
+        "Script completed. Wall time ": "✅",
+        "Script failed Wall time:": "❌",
+        "Script failed Wall time ": "❌",
+        "Script timed out Wall time:": "⏱️",
+        "Script timed out Wall time ": "⏱️",
+        "Script running with cell ID ": "⏳"
+      }
+    },
+    {
+      "tools": [
+        "exec"
+      ],
+      "calls": {
+        "// @exec:": "🎚️"
+      }
+    },
+    {
+      "tools": [
+        "wait"
+      ],
+      "calls": {
+        "{\"cell_id\":": "🆔",
+        "{\"terminate\":": "🛑",
+        "{\"yield_time_ms\":": "⏱️"
+      }
+    },
+    {
+      "tools": [
+        "exec",
+        "exec_command"
+      ],
+      "calls": {
+        "{\"cmd\":": "▶️",
+        "{\"command\":": "▶️",
+        "{\"workdir\":": "📁"
+      },
+      "results": {
+        "Chunk ID:": "🧱",
+        "Process exited with code ": "🚪",
+        "Final output:": "📤",
+        "Original token count:": "🔢",
+        "Output:": "📤",
+        "{\"chunk_id\":": "🧱",
+        "{\"output\":": "📤",
+        "{\"exit_code\":": "🚪",
+        "{\"session_id\":": "🆔"
+      }
+    },
+    {
+      "tools": [
+        "write_stdin"
+      ],
+      "calls": {
+        "{\"session_id\":": "🆔",
+        "{\"chars\":": "⌨️",
+        "{\"yield_time_ms\":": "⏱️"
+      }
+    },
+    {
+      "tools": [
+        "js",
+        "mcp__cua_repl__js",
+        "mcp__node_repl__js"
+      ],
+      "calls": {
+        "{\"code\":": "🧩",
+        "{\"completion_summary\":": "🏁",
+        "{\"timeout_ms\":": "⏱️"
+      }
+    },
+    {
+      "tools": [
+        "js",
+        "js_reset",
+        "sleep",
+        "exec_command",
+        "write_stdin",
+        "mcp__cua_repl__js",
+        "mcp__node_repl__js"
+      ],
+      "results": {
+        "Wall time:": "⏱️",
+        "Output:": "📤"
+      }
+    },
+    {
+      "tools": [
+        "sleep"
+      ],
+      "calls": {
+        "{\"duration_ms\":": "⏱️"
+      }
+    },
+    {
+      "tools": [
+        "list_agents"
+      ],
+      "results": {
+        "{\"agents\":": "📋"
+      }
+    },
+    {
+      "tools": [
+        "web.run",
+        "web__run"
+      ],
+      "calls": {
+        "{\"search_query\":": "🔎",
+        "{\"literature_search_query\":": "📚",
+        "{\"image_query\":": "🖼️",
+        "{\"open\":": "🌐",
+        "{\"find\":": "🔎",
+        "{\"click\":": "🖱️",
+        "{\"screenshot\":": "📷",
+        "{\"weather\":": "☁️",
+        "{\"finance\":": "💹",
+        "{\"sports\":": "🏅",
+        "{\"time\":": "🕒"
+      }
+    }
+  ]
+}

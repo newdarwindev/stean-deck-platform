@@ -155,7 +155,7 @@ def desktops():
     assert children.count("ssh") == 2, "Both panes must have live SSH children"
     roles = {
         "left": ("Langfuse Monitor", "Isolated kiosk", "Codex Agents"),
-        "right": ("STRIX OBSERVE", "Codex Agents"),
+        "right": ("STRIX OBSERVE", "Codex Agents", "Resources", "Repositories and Actions", "Engineering KPIs"),
     }
     for role, titles in roles.items():
         for attempt in range(30):
@@ -279,6 +279,16 @@ sudo -Hu operator env XDG_RUNTIME_DIR=/run/user/$(id -u operator) podman ps --fo
 sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
     )
     frames = desktops()
+    guest("right","sudo -Hu operator python3 -",(ROOT/"tests/dashboard_guest.py").read_bytes())
+    guest("left","sudo -Hu operator python3 /opt/stean/modules/telemetry/replay.py")
+    display = guest("left", """for id in $(loginctl list-sessions --no-legend | awk '$3=="operator" {print $1}'); do
+        if test "$(loginctl show-session "$id" -p Service --value)" = xrdp-sesman && test "$(loginctl show-session "$id" -p State --value)" = active; then
+            loginctl show-session "$id" -p Display --value; break
+        fi; done""")
+    if not __import__("re").fullmatch(r":\d+(?:\.\d+)?", display):
+        raise ValueError("Missing active left display")
+    guest("left",f"sudo -Hu operator env DISPLAY={display} python3 -",(ROOT/"tests/monitor_guest.py").read_bytes())
+
     return {
         "testedAt": datetime.now(timezone.utc).isoformat(),
         "sourceSHA256": fingerprint(ROOT),

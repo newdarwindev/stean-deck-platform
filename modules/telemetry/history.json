@@ -1,0 +1,11 @@
+{
+  "provenance": "Local synthetic historical replay",
+  "environment": "fixture-history",
+  "completedAt": "2025-11-03T12:00:00+00:00",
+  "trace": "403f552230654287a60b7ec8f52833a3",
+  "turn": "7230067efc735646",
+  "tool": "b6caf5aa52069e41",
+  "observations": 3,
+  "inputTokens": 12,
+  "outputTokens": 4
+}

@@ -9,8 +9,8 @@ from urllib.request import Request, urlopen
 
 
 class Project:
-    def __init__(self):
-        config = json.loads((Path.home() / ".config/stean/monitor.json").read_text())
+    def __init__(self, filename="monitor.json"):
+        config = json.loads((Path.home() / ".config/stean" / filename).read_text())
         self.origin = config["origin"]
         if urlsplit(self.origin).scheme != "https":
             raise ValueError("The monitoring origin requires TLS")
@@ -19,18 +19,44 @@ class Project:
             f"{config['public']}:{config['secret']}".encode()
         ).decode()
 
-    def get(self, path):
+    def page(self, path):
         request = Request(
             self.origin + path, headers={"Authorization": "Basic " + self.auth}
         )
         with urlopen(request, timeout=5) as response:
-            return json.load(response)["data"]
+            return json.load(response)
 
-    def observations(self, environment="codex-cli-direct", **filters):
+    def get(self,path):
+        return self.page(path)["data"]
+
+    def verify(self):
         if self.project not in {p["id"] for p in self.get("/api/public/projects")}:
             raise ValueError(
                 "The installed credentials do not identify the provisioned project"
             )
+    def inventory(self):
+        self.verify()
+        params = {"limit":1000,"fields":"core,basic","toStartTime":datetime.now(timezone.utc).isoformat()}
+        environments = {}
+        cursors = set()
+        while True:
+            page = self.page("/api/public/v2/observations?"+urlencode(params))
+            for row in page["data"]:
+                if row["projectId"]!=self.project:
+                    continue
+                entry = environments.setdefault(row["environment"], {"traces":set(),"latest":""})
+                entry["traces"].add(row["traceId"])
+                entry["latest"]=max(entry["latest"],row["startTime"])
+            cursor = page["meta"].get("cursor")
+            if not cursor:
+                return environments
+            if cursor in cursors:
+                raise ValueError("Repeated observation cursor")
+            params["cursor"]=cursor
+            cursors.add(cursor)
+
+    def observations(self, environment="codex-cli-direct", **filters):
+        self.verify()
         params = {
             "environment": environment,
             "limit": 60,

@@ -75,9 +75,10 @@ class Workloads(unittest.TestCase):
         payload = trace_payload(
             "right", "1" * 32, "2" * 16, "3" * 16, "Fixture", 20000000
         )
-        root, child = payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        root, generation, child = payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
         self.assertEqual(root["traceId"], child["traceId"])
-        self.assertEqual(child["parentSpanId"], root["spanId"])
+        self.assertEqual(child["parentSpanId"], generation["spanId"])
+        self.assertEqual(generation["parentSpanId"],root["spanId"])
         attrs = {a["key"]: a["value"]["stringValue"] for a in child["attributes"]}
         self.assertEqual(
             (attrs["session.id"], attrs["langfuse.observation.type"]),

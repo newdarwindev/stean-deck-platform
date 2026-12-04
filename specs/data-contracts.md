@@ -10,7 +10,7 @@ Display columns in declaration order. Keys prefixed with @ are derived by the UI
 | @user_message | User message | 200 |
 | @tool_calls | Tool calls | 142 |
 | @tool_results | Tool results | 156 |
-| @codex_context | Codex context | 104 |
+| @codex_context | Codex context | 204 |
 | @reply | Reply | 232 |
 | totalUsage | Tokens | 72 |
 | totalCost | Cost $ | 78 |
@@ -98,3 +98,7 @@ For right-hand slot status, expose three read-only interfaces on the isolated ta
 | A second viewer workspace launcher starts during a connected session | Reuse the tmux session, focus its terminal and retile existing clients. Exactly one tunnel and one managed RDP client per target remain. |
 
 Use new disposable volumes for the low-space case and inject test credentials and seeded records only into the isolated VMs. Verify monitor-visible state and retained fixture rows after a restart. The two target nodes remain independent during this test.
+
+The monitor enumerates the provisioned conversation and archive projects through separate scoped credentials. Each 15-second inventory follows observation cursors and counts distinct trace IDs within a project and environment. Select an environment to read up to 60 observations near its latest activity. Historical fixtures use the UTC timestamps and IDs in `modules/telemetry/history.json`. Replaying reconciles existing IDs before submission and verifies every parent, timestamp and token count through the local API.
+
+The right guest exposes the packaged repository replay on loopback port 17741. Read `/repositories`, `/jobs`, `/runners` or the consistent `/snapshot`. The dashboard labels the frozen scenario and checks job, run, attempt, repository, runner registration and observed systemd invocation against the reservation ledger. Slot 2 exercises a mismatched resource. KPI curves resolve to the individual workflow receipts listed below the chart. The fixture uses linear interpolation over comparable attempts. Durations absent from a report remain unknown.

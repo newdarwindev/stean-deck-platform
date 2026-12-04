@@ -37,12 +37,16 @@ def seed():
                 break
         except OSError:
             time.sleep(2)
+    stamp=Path("/var/lib/stean/linked-sample-v2.timestamp")
+    if not stamp.exists():
+        with stamp.open("x") as stream:
+            stream.write(str(time.time_ns()))
     for host in ("left", "right"):
-        trace = uuid5(NAMESPACE_URL, "stean/sample/" + host).hex
+        trace = uuid5(NAMESPACE_URL, "stean/linked-sample-v2/" + host).hex
         root = uuid5(NAMESPACE_URL, trace + "/turn").hex[:16]
         tool = uuid5(NAMESPACE_URL, trace + "/tool").hex[:16]
         data = trace_payload(
-            host, trace, root, tool, "Isolated smoke " + host, time.time_ns()
+            host, trace, root, tool, "Isolated smoke " + host, int(stamp.read_text())
         )
         result = request("/api/public/otel/v1/traces", data)
         if int(result.get("partialSuccess", {}).get("rejectedSpans", 0)):

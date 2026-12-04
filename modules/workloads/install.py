@@ -148,6 +148,7 @@ def apply():
         )
     ssh(port, "sudo bash /opt/stean/modules/workloads/apply.sh")
     ssh(port, "sudo python3 /opt/stean/modules/workloads/seed.py")
+    ssh(port, "sudo -Hu operator python3 /opt/stean/modules/telemetry/replay.py")
     ssh(port, "sudo python3 /opt/stean/modules/workloads/homarr.py")
 
 

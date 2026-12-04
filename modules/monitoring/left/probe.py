@@ -11,14 +11,15 @@ from observations_api import Project
 
 def verify(project, live_ids):
     for role in ("left", "right"):
-        trace = uuid5(NAMESPACE_URL, "stean/sample/" + role).hex
+        trace = uuid5(NAMESPACE_URL, "stean/linked-sample-v2/" + role).hex
         records = project.observations(traceId=trace)
         rows = {r["name"]: r for r in records if r["traceId"] == trace}
         root, child = rows["Codex Turn"], rows["fixture-read"]
         if not (
             root["sessionId"] == "session-" + role
             and root["traceName"] == "Isolated smoke " + role
-            and child["parentObservationId"] == root["id"]
+            and rows["Fixture generation"]["parentObservationId"] == root["id"]
+            and child["parentObservationId"] == rows["Fixture generation"]["id"]
         ):
             raise ValueError("Incomplete turn for " + role)
     for role, trace in zip(("left", "right"), live_ids):
