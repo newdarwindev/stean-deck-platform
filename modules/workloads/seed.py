@@ -37,7 +37,7 @@ def seed():
                 break
         except OSError:
             time.sleep(2)
-    stamp=Path("/var/lib/stean/linked-sample-v2.timestamp")
+    stamp = Path("/var/lib/stean/linked-sample-v2.timestamp")
     if not stamp.exists():
         with stamp.open("x") as stream:
             stream.write(str(time.time_ns()))
@@ -48,7 +48,14 @@ def seed():
         data = trace_payload(
             host, trace, root, tool, "Isolated smoke " + host, int(stamp.read_text())
         )
-        result = request("/api/public/otel/v1/traces", data)
+        for attempt in range(30):
+            try:
+                result = request("/api/public/otel/v1/traces", data)
+                break
+            except OSError:
+                if attempt == 29:
+                    raise
+                time.sleep(2)
         if int(result.get("partialSuccess", {}).get("rejectedSpans", 0)):
             raise RuntimeError("Langfuse rejected synthetic spans")
 

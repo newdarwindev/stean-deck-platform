@@ -39,7 +39,7 @@ def install(item):
             raise ValueError("Unexpected archive members for " + name)
         for role in (
             ["right", "left"]
-            if name == "k9s"
+            if name in ("k9s", "tokscale")
             else ["right"]
             if name == "lazydocker"
             else ["left"]

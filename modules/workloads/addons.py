@@ -91,7 +91,20 @@ def tls_proxy(name, port, upstream):
     if name == "tokscale-gateway":
         body += " respond /healthz 200\n @ui not path /healthz /api/submit /api/auth/token /api/auth/github/callback\n basic_auth @ui {\n owner {$PASSWORD_HASH}\n }\n"
         c["env"] = [env("PASSWORD_HASH", secret=("tokscale-auth", "gateway-hash"))]
-    cm = config(name, {"Caddyfile": body + " reverse_proxy " + upstream + "\n}\n"})
+    if name == "homarr-native-tls":
+        body += " handle /deck/overview.html {\n root * /srv\n file_server\n }\n"
+    cm = config(
+        name,
+        {
+            "Caddyfile": body
+            + (
+                " handle {\n reverse_proxy " + upstream + "\n }"
+                if name == "homarr-native-tls"
+                else " reverse_proxy " + upstream
+            )
+            + "\n}\n"
+        },
+    )
     return c, cm
 
 
@@ -103,6 +116,20 @@ def attach_tls(obj_):
     c, cm = tls_proxy(proxy, port, "127.0.0.1:" + ("3000" if port == 8443 else "7575"))
     volume(pod, c, "proxy-config", {"configMap": {"name": proxy}}, "/etc/stean")
     volume(pod, c, "proxy-cert", {"secret": {"secretName": "apps-tls"}}, "/tls")
+    if name == "homarr-workload":
+        volume(
+            pod,
+            c,
+            "deck-overview",
+            {
+                "hostPath": {
+                    "path": "/var/lib/stean-health/public",
+                    "type": "DirectoryOrCreate",
+                }
+            },
+            "/srv/deck",
+        )
+        c["volumeMounts"][-1]["readOnly"] = True
     pod["containers"].append(c)
     return [cm, service(proxy, obj_["spec"]["selector"]["matchLabels"], port)]
 
@@ -192,6 +219,13 @@ def extras():
     collector["args"] = ["--config=/stean/collector.yaml"]
     collector["env"] = [env("AUTHORIZATION", secret=("otel-project", "authorization"))]
     otel = deploy("codex-otel-collector", collector)
+    import hashlib
+
+    otel["spec"]["template"]["metadata"]["annotations"] = {
+        "stean.invalid/collector-config": hashlib.sha256(
+            Path(__file__).with_name("otel.yaml").read_bytes()
+        ).hexdigest()
+    }
     pod = otel["spec"]["template"]["spec"]
     volume(pod, collector, "config", {"configMap": {"name": "codex-otel"}}, "/stean")
     volume(

@@ -26,33 +26,40 @@ class Project:
         with urlopen(request, timeout=5) as response:
             return json.load(response)
 
-    def get(self,path):
+    def get(self, path):
         return self.page(path)["data"]
 
     def verify(self):
-        if self.project not in {p["id"] for p in self.get("/api/public/projects")}:
+        if {p["id"] for p in self.get("/api/public/projects")} != {self.project}:
             raise ValueError(
                 "The installed credentials do not identify the provisioned project"
             )
+
     def inventory(self):
         self.verify()
-        params = {"limit":1000,"fields":"core,basic","toStartTime":datetime.now(timezone.utc).isoformat()}
+        params = {
+            "limit": 1000,
+            "fields": "core,basic",
+            "toStartTime": datetime.now(timezone.utc).isoformat(),
+        }
         environments = {}
         cursors = set()
         while True:
-            page = self.page("/api/public/v2/observations?"+urlencode(params))
+            page = self.page("/api/public/v2/observations?" + urlencode(params))
             for row in page["data"]:
-                if row["projectId"]!=self.project:
+                if row["projectId"] != self.project:
                     continue
-                entry = environments.setdefault(row["environment"], {"traces":set(),"latest":""})
+                entry = environments.setdefault(
+                    row["environment"], {"traces": set(), "latest": ""}
+                )
                 entry["traces"].add(row["traceId"])
-                entry["latest"]=max(entry["latest"],row["startTime"])
+                entry["latest"] = max(entry["latest"], row["startTime"])
             cursor = page["meta"].get("cursor")
             if not cursor:
                 return environments
             if cursor in cursors:
                 raise ValueError("Repeated observation cursor")
-            params["cursor"]=cursor
+            params["cursor"] = cursor
             cursors.add(cursor)
 
     def observations(self, environment="codex-cli-direct", **filters):

@@ -1,6 +1,29 @@
 #!/bin/bash
 set -euo pipefail
 cd /var/lib/stean
+exec 9>/run/stean-claim-move.lock
+flock -x 9
+if [[ -e /var/lib/stean/claim-moves/langfuse-s3-all-in-one.json ]]; then
+    python3 - <<'PYTHON'
+import json, subprocess
+from pathlib import Path
+s=json.loads(Path("/var/lib/stean/claim-moves/langfuse-s3-all-in-one.json").read_text())
+if s["phase"] not in ("resumed","rolled-back"):
+    raise SystemExit("Retained claim migration is in progress")
+if s["phase"]=="resumed":
+    claim=json.loads(subprocess.check_output(["kubectl","-n","stean","get","pvc",s["target"],"-o","json"]))
+    if claim["metadata"]["uid"]!=s["targetUID"]:
+        raise SystemExit("Migrated claim identity changed")
+    path=Path("langfuse.json")
+    doc=json.loads(path.read_text())
+    deploy=next(o for o in doc["items"] if o["kind"]=="Deployment" and o["metadata"]["name"]==s["deployment"])
+    volume=next(v for v in deploy["spec"]["template"]["spec"]["volumes"] if v["name"]=="data")
+    volume["persistentVolumeClaim"]["claimName"]=s["target"]
+    tmp=path.with_suffix(".new")
+    tmp.write_text(json.dumps(doc))
+    tmp.replace(path)
+PYTHON
+fi
 kubectl apply --server-side -f /opt/stean/modules/workloads/foundation.yaml
 python3 /opt/stean/modules/workloads/bootstrap.py
 kubectl apply --server-side -f cert-manager.json

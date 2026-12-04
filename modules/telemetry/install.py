@@ -2,6 +2,7 @@
 
 import base64
 import json
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -121,6 +122,13 @@ def install():
                 {"name": "queue", "persistentVolumeClaim": {"claimName": "queue"}},
             ],
         }
+        # The original RollingUpdate default owns rollingUpdate on pre-upgrade Deployments.
+        # Clear it atomically before the disk-backed queue is reopened by a new process.
+        ssh(
+            port,
+            "if sudo kubectl -n stean-sources get deploy source -o name --ignore-not-found | grep -q .; then "
+            """sudo kubectl -n stean-sources patch deploy source --type=merge -p '{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}' >/dev/null; fi""",
+        )
         apply(
             port,
             resource(
@@ -130,13 +138,40 @@ def install():
                 spec={
                     "replicas": 1,
                     "selector": {"matchLabels": labels},
-                    "template": {"metadata": {"labels": labels}, "spec": pod},
+                    "strategy": {"type": "Recreate"},
+                    "template": {
+                        "metadata": {
+                            "labels": labels,
+                            "annotations": {
+                                "stean.invalid/collector-config": hashlib.sha256(
+                                    conf.encode()
+                                ).hexdigest()
+                            },
+                        },
+                        "spec": pod,
+                    },
                 },
             ),
         )
         ssh(port, "sudo bash /opt/stean/modules/telemetry/source.sh")
 
     ssh(left, "sudo bash /opt/stean/modules/telemetry/install-usage.sh")
+    right = PROFILE["roles"]["right"]["ssh"]
+    ssh(
+        right,
+        "sudo tee /usr/local/share/ca-certificates/stean-ca.crt >/dev/null && sudo update-ca-certificates >/dev/null",
+        input=ca.encode(),
+    )
+    token = ssh(
+        left, "sudo cat /var/lib/stean/usage-token", stdout=subprocess.PIPE
+    ).stdout
+    ssh(
+        right,
+        "sudo sh -ec 'umask 077; cat >/var/lib/stean/usage-token.new; mv /var/lib/stean/usage-token.new /var/lib/stean/usage-token'",
+        input=token,
+    )
+    ssh(right, "sudo bash /opt/stean/modules/telemetry/install-usage.sh")
+    ssh(left, "sudo bash /opt/stean/modules/monitoring/left/install-health.sh")
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@
 | Right source | HTTPS | `left:8443/api/public/otel/v1/traces` | Langfuse persists session, trace, root and child IDs. A guest-local read verifies the association. |
 | Central receiver | OTLP/HTTP | `left:17444` | Application-namespace collector with a separate persistent queue. |
 
-The left guest submits synthetic Codex token counts to its own Tokscale hub. The submit timer receives a generated credential from systemd. A dedicated local price catalog assigns illustrative rates to the fixture model. The acceptance test checks the private profile and its stored token count.
+Both target guests submit synthetic Codex token counts to the Tokscale hub on left. The submit timer receives a generated credential from systemd. A dedicated local price catalog assigns illustrative rates to the fixture model. The acceptance test checks the private profile, its stored token count and distinct contributing devices.
 
 ## Media and provisioning
 

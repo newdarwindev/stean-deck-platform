@@ -13,6 +13,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "modules/hypervisor"), str(ROOT / "platform")]
+from framebuffer import inspect as inspect_framebuffer
 from fingerprint import fingerprint
 from guest import PROFILE, STATE, ssh
 
@@ -134,7 +135,10 @@ def desktops():
     if "DPMS is Disabled" not in power or "timeout:  0" not in power:
         raise ValueError("The viewer console must keep its display output active")
     for role in ("left", "right"):
-        guest(role, "sudo -Hu operator python3 -c \"import sys; sys.path.insert(0, '/opt/stean/modules/monitoring'); import sessions; sessions.main()\"")
+        guest(
+            role,
+            "sudo -Hu operator python3 -c \"import sys; sys.path.insert(0, '/opt/stean/modules/monitoring'); import sessions; sessions.main()\"",
+        )
     ssh_checks = "; ".join(
         f"ssh -o BatchMode=yes rdp-{n} 'test $(hostname) = {n}'"
         for n in ("left", "right")
@@ -154,8 +158,21 @@ def desktops():
     ).split()
     assert children.count("ssh") == 2, "Both panes must have live SSH children"
     roles = {
-        "left": ("Langfuse Monitor", "Isolated kiosk", "Codex Agents"),
-        "right": ("STRIX OBSERVE", "Codex Agents", "Resources", "Repositories and Actions", "Engineering KPIs"),
+        "left": (
+            "Langfuse Monitor",
+            "Isolated kiosk",
+            "Codex Agents",
+            "Console resources",
+            "Deck home",
+            "Cluster monitor",
+        ),
+        "right": (
+            "STRIX OBSERVE",
+            "Codex Agents",
+            "Resources",
+            "Repositories and Actions",
+            "Engineering KPIs",
+        ),
     }
     for role, titles in roles.items():
         for attempt in range(30):
@@ -279,15 +296,48 @@ sudo -Hu operator env XDG_RUNTIME_DIR=/run/user/$(id -u operator) podman ps --fo
 sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
     )
     frames = desktops()
-    guest("right","sudo -Hu operator python3 -",(ROOT/"tests/dashboard_guest.py").read_bytes())
-    guest("left","sudo -Hu operator python3 /opt/stean/modules/telemetry/replay.py")
-    display = guest("left", """for id in $(loginctl list-sessions --no-legend | awk '$3=="operator" {print $1}'); do
+    frame_rectangles = json.loads(
+        guest(
+            "viewer",
+            "DISPLAY=:0 python3 - --viewer",
+            (ROOT / "tests/frames.py").read_bytes(),
+        )
+    )
+    guest("left", "sudo systemctl start stean-health.service")
+    health = json.loads(guest("left", "cat /var/lib/stean-health/health.json"))
+    assert (
+        health["cluster"] == clusters["left"]
+        and health["s3"] == "Verified signed object read"
+    )
+    assert health["volume"]["usedBytes"] > 0
+    assert all(
+        health[name]["capacityBytes"] == 64 * 1024**2
+        for name in ("ingestionQueue", "sourceQueue")
+    )
+    s3_digest = guest(
+        "left",
+        "sudo python3 -c \"import sys; sys.path.insert(0,'/opt/stean/modules/monitoring/left'); from health import object_digest; print(object_digest())\"",
+    )
+    guest(
+        "right",
+        "sudo -Hu operator python3 -",
+        (ROOT / "tests/dashboard_guest.py").read_bytes(),
+    )
+    guest("left", "sudo -Hu operator python3 /opt/stean/modules/telemetry/replay.py")
+    display = guest(
+        "left",
+        """for id in $(loginctl list-sessions --no-legend | awk '$3=="operator" {print $1}'); do
         if test "$(loginctl show-session "$id" -p Service --value)" = xrdp-sesman && test "$(loginctl show-session "$id" -p State --value)" = active; then
             loginctl show-session "$id" -p Display --value; break
-        fi; done""")
+        fi; done""",
+    )
     if not __import__("re").fullmatch(r":\d+(?:\.\d+)?", display):
         raise ValueError("Missing active left display")
-    guest("left",f"sudo -Hu operator env DISPLAY={display} python3 -",(ROOT/"tests/monitor_guest.py").read_bytes())
+    guest(
+        "left",
+        f"sudo -Hu operator env DISPLAY={display} python3 -",
+        (ROOT / "tests/monitor_guest.py").read_bytes(),
+    )
 
     return {
         "testedAt": datetime.now(timezone.utc).isoformat(),
@@ -300,6 +350,10 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
         "tokscaleImageID": actual_image,
         "successfulSlots": [0, 2],
         "viewerFrames": frames,
+        "viewerOuterRectangles": frame_rectangles,
+        "viewerFramebuffer": inspect_framebuffer(STATE, frame_rectangles),
+        "storageAndTelemetry": health,
+        "objectSHA256": s3_digest,
     }
 
 

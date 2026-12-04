@@ -118,3 +118,24 @@ hidden workspace. The runtime gate verifies disabled DPMS and a zero screensaver
 timeout. QMP framebuffer capture confirmed restored live pixels after waking the
 monitor; an X11 root-window capture alone cannot detect a powered-off virtual
 monitor.
+
+## Kali workstation port, December 4, 2026
+
+The baseline was `79cf8da`. Its receipt SHA-256 was `8d3e9488e97ffdca4f93823f129af46dff7f85f7071a47a20b9c7fba18c814e5`. The viewer was 1280×800, the SeaweedFS data directory used 552 KiB, host root had 32,730,185,728 bytes available, and the 579.16 GiB thin pool was 56.83% allocated. The full measurements and actual framebuffer are in `/srv/stean-deck/logs/port-79cf8da/baseline.txt` and `baseline.png`.
+
+| Increment | Deployed result | Evidence under `/srv/stean-deck/logs/port-79cf8da/` |
+|---|---|---|
+| `634231a` | Exact outer-frame tiling, named guest workspaces, stacked and side-by-side browser panes. At 1921×1201 the upper frames measure 960×864 and 961×864. | `layout-gate.log`, `wide-frames.txt`, `odd-viewer-stride.png`, `wide.png` |
+| `f4a2a7a` | Guest workload health, fixture repository and reservation views, engineering KPIs with evidence links. Right slot 2 suppresses the mismatched job. | `providers-gate.log`, `compact-repos.png`, `compact-kpi.png`, `final-faults.log` |
+| `53776b3` | Separate conversation and archive project views. Both contain the same historical IDs, three observations per project, and 12 input / 4 output tokens. Replay checks exact payloads and parentage. | `monitor-gate.log`, `final-faults.log` |
+| Storage and release | SeaweedFS requests 768 MiB with a 1 GiB limit. The node requests 3340 MiB in total and sets 8242 MiB of limits against 6433 MiB RAM. A signed object read and claim inventory survived restart. | `hardening.log`, `queue-drill.log`, `final-faults.log`, `final-restart-deploy.log` |
+
+The exporter retained 68,610 bytes through its restart, drained to zero and delivered all 30 submitted traces. The disposable claim rehearsal interrupted a copy with the original still mounted in the deployment specification. After retry and cutover, rollback restored the original content and hard-link inventory. The production PVC remained at 10 GiB. Local snapshots of memory pressure, mount capacity, the two Tokscale devices and preserved serial-log prefixes accompany the acceptance evidence.
+
+A capture at 988.508 seconds of viewer idle time is in `idle-16min.png`. The host resize and reopen checks kept the original active window on host workspace one and the viewer on workspace four. `restarted-operator-stride.png` records the QEMU output after restarting the viewer and targets. QEMU's PPM writer can pad each RGB row to four-byte alignment. The framebuffer gate measures the stride and samples colors separately in all three frames.
+
+The 88 audit decisions are in [reference-inputs.md](reference-inputs.md). The real host reboot and the 900-second launch measurement are reserved for the December 5 maintenance window. The comparison UIDs are `d227febc-e2a4-42ba-941b-11e1d31a8f2f` on left and `89c5ca73-2995-4e42-aecc-9ceb893a7ae6` on right.
+
+The host launcher records active workspace and focus before and after mapping. After the final pre-reboot receipt, arm the one-time check with `python3 platform/verify_boot.py --arm`. On the first mapping after the host boot ID changes, the check verifies the launch evidence, runs live acceptance and compares cluster identities against the pinned receipt. The durable result is `/srv/stean-deck/state/next-boot-result.json` and the execution log is `boot-verification.log`. Arming the check leaves reboot timing with the operator.
+
+The post-restart deployment passed at 2026-12-04T20:20:10.295169+00:00. The archived receipt SHA-256 is `3edbe6523ae0808ac6c35a9f44a01c79fcdbac3e453a2b2810061d04d360aa53` and the source fingerprint is `e2d743dc3d0a3d2e2c76c6a21cb160f8bf8628583a286cbf18746b21870bf77f`. All 24 unit tests passed, all 106 packaged module hashes matched on each of the four guests, and the signed-in 1910×1044 QEMU capture is in `final-workstation.png`.

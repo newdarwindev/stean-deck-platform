@@ -2,6 +2,8 @@
 
 import json
 import os
+from pathlib import Path
+import time
 import subprocess
 import sys
 
@@ -27,15 +29,42 @@ def inventory(command, key):
 
 def pool_status():
     try:
-        report = inventory(
-            ["/usr/bin/sudo", "-n", "/usr/sbin/lvs", "--reportformat", "json",
-             "-o", "data_percent,metadata_percent", "pve/data"], "report"
+        sample = json.loads(
+            Path("/var/lib/stean-host-capacity/sample.json").read_text()
         )
-        pool = report[0]["lv"][0]
-        data, meta = float(pool["data_percent"]), float(pool["metadata_percent"])
-        return tint(f"Pool {data:.1f}% data · {meta:.1f}% meta", "muted")
-    except (subprocess.SubprocessError, OSError, ValueError, KeyError, IndexError, TypeError):
-        return tint("Pool ?", "warning")
+        if not 0 <= time.time() - sample["checked"] <= 90:
+            return tint("Host capacity stale", "warning")
+        root = sample["rootFreeBytes"] / 1024**3
+        alert = sample["latch"]
+        severity = (
+            "urgent"
+            if alert["urgent"]["active"]
+            else "warning"
+            if alert["warning"]["active"]
+            else "normal"
+        )
+        return (
+            tint(
+                f"Host pool {sample['poolDataPercent']:.1f}% · meta {sample['poolMetadataPercent']:.1f}%",
+                "muted",
+            )
+            + "\n"
+            + tint(
+                f"Host root {root:.1f}G free",
+                "error" if root < 30 else "warning" if root <= 35 else "good",
+            )
+            + " · "
+            + tint(
+                "Data capacity " + severity,
+                {"urgent": "error", "warning": "warning", "normal": "good"}[severity],
+            )
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return tint("Host capacity unavailable", "warning")
+
+
+def capacity_tone(percent):
+    return "error" if percent >= 95 else "warning" if percent >= 90 else "good"
 
 
 def size(amount):
@@ -50,7 +79,7 @@ def cell(label, detail, width=COLUMN_WIDTH - 2):
     label = " ".join(label.split())
     limit = width - len(detail) - 1
     if len(label) > limit:
-        label = label[:limit - 1] + "…"
+        label = label[: limit - 1] + "…"
     return f"{label} {detail}"
 
 
@@ -79,48 +108,73 @@ def mounted_cell(target):
         free = f"{gib:.1f}G"
     detail = f"{free} {percent}%"
     width = COLUMN_WIDTH - BAR_WIDTH - 3
-    tone = "error" if percent >= 90 else "warning" if percent >= 75 else "good"
+    tone = capacity_tone(percent)
     reading = literal(cell(label, detail, width).ljust(width))
-    if target == "/":
-        tone = "error" if gib < 30 else "warning" if gib <= 35 else "good"
-        reading = reading.replace(free, tint(free, tone), 1)
     bar = usage_bar(percent)
     filled = bar.rstrip("▁")
     return (
-        reading + " "
-        + tint(filled, tone) + tint(bar[len(filled):], "track")
+        reading
+        + " "
+        + tint(filled, tone)
+        + tint(bar[len(filled) :], "track")
         + " " * (COLUMN_WIDTH - width - 1 - BAR_WIDTH)
     )
 
 
 def storage_cells():
     devices = inventory(
-        ["/usr/bin/lsblk", "--bytes", "--list", "--json",
-         "--output", "NAME,MAJ:MIN,TYPE,SIZE,FSTYPE,LABEL"],
+        [
+            "/usr/bin/lsblk",
+            "--bytes",
+            "--list",
+            "--json",
+            "--output",
+            "NAME,MAJ:MIN,TYPE,SIZE,FSTYPE,LABEL",
+        ],
         "blockdevices",
     )
     mounts = inventory(
-        ["/usr/bin/findmnt", "--kernel", "--list", "--json",
-         "--output", "MAJ:MIN,TARGET,SOURCE,FSROOT"],
+        [
+            "/usr/bin/findmnt",
+            "--kernel",
+            "--list",
+            "--json",
+            "--output",
+            "MAJ:MIN,TARGET,SOURCE,FSROOT",
+        ],
         "filesystems",
     )
     mounted = {}
     # Prefer the whole filesystem over bind aliases and put root first.
-    for mount in sorted(mounts, key=lambda m: (
-        m["target"] != "/", m["fsroot"] != "/", m["target"].count("/"), m["target"]
-    )):
+    for mount in sorted(
+        mounts,
+        key=lambda m: (
+            m["target"] != "/",
+            m["fsroot"] != "/",
+            m["target"].count("/"),
+            m["target"],
+        ),
+    ):
         if mount["source"].startswith("/dev/"):
             mounted.setdefault(mount["maj:min"], mount["target"])
 
     disks = [
-        tint(cell(device["name"], f"{size(device['size'])} disk").ljust(COLUMN_WIDTH), "accent")
-        for device in devices if device["type"] == "disk"
+        tint(
+            cell(device["name"], f"{size(device['size'])} disk").ljust(COLUMN_WIDTH),
+            "accent",
+        )
+        for device in devices
+        if device["type"] == "disk"
     ]
     volumes = [mounted_cell(target) for target in mounted.values()]
     for device in devices:
         filesystem = device["fstype"]
-        if (device["maj:min"] in mounted or device["type"] in ("disk", "loop")
-                or not filesystem or filesystem in ("LVM2_member", "linux_raid_member")):
+        if (
+            device["maj:min"] in mounted
+            or device["type"] in ("disk", "loop")
+            or not filesystem
+            or filesystem in ("LVM2_member", "linux_raid_member")
+        ):
             continue
         name = device["name"]
         label = device["label"] or DEVICE_LABELS.get(name, name)
@@ -140,5 +194,5 @@ if __name__ == "__main__":
         print(badge("Storage inventory unavailable", "warning"))
     else:
         for start in range(0, len(entries), 2):
-            row = entries[start:start + 2]
+            row = entries[start : start + 2]
             print("".join(row).rstrip())

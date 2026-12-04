@@ -1,21 +1,32 @@
 """Display project-qualified Langfuse observations in the local Xfce session."""
+
 import sys
 import json
 from pathlib import Path
-from datetime import datetime,timezone,timedelta
+from datetime import datetime, timezone, timedelta
 from threading import Thread
 from urllib.parse import quote
 import gi
-gi.require_version("Gtk","3.0")
-from gi.repository import Gtk, GLib, Pango
-from observation_table import TIMESTAMPS,TOKENS,fields,observation_cells,observation_tools,tools_by_parent,tool_details
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from observations_api import Project
 
-RDP_SCALE=.8
-CELL_XPAD=4
-DESKTOP_COLUMN_WIDTHS={}
-STYLE = b'''
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib, Pango
+from observation_table import (
+    TIMESTAMPS,
+    TOKENS,
+    fields,
+    observation_cells,
+    observation_tools,
+    tools_by_parent,
+    tool_details,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from observations_api import Project
+from browsers import open_managed
+
+RDP_SCALE = 0.8
+CELL_XPAD = 4
+STYLE = b"""
 #monitor { background: #111a24; color: #e5edf5; font: 10pt Cantarell, sans-serif; }
 #monitor label { color: #e5edf5; }
 #monitor .title { font-size: 17pt; font-weight: 700; letter-spacing: -0.4px; color: #f5f9fd; }
@@ -61,41 +72,7 @@ STYLE = b'''
 }
 #monitor.rdp-compact button.environment { padding: 2px 6px; }
 #monitor.rdp-compact treeview header button { padding: 3px 2px; }
-'''
-
-
-def label(value='', style=''):
-    widget = Gtk.Label(label=value, xalign=0)
-    if style:
-        widget.get_style_context().add_class(style)
-    return widget
-
-
-class EnvironmentButton(Gtk.Button):
-    def __init__(self, environment):
-        super().__init__()
-        self.environment = environment
-        self.get_style_context().add_class('environment')
-        content = Gtk.Box(spacing=6)
-        name = label(environment, 'environment-name')
-        name.set_ellipsize(Pango.EllipsizeMode.END)
-        name.set_single_line_mode(True)
-        content.pack_start(name, True, True, 0)
-        self.total = label(style='environment-total')
-        self.total.set_no_show_all(True)
-        content.pack_start(self.total, False, False, 0)
-        self.unread = label(style='environment-unread')
-        self.unread.set_no_show_all(True)
-        content.pack_start(self.unread, False, False, 0)
-        self.add(content)
-        content.show_all()
-
-    def set_counts(self, total, unread):
-        self.total.set_text(f'{total:,}' if total is not None else '')
-        self.total.set_visible(total is not None)
-        self.unread.set_text(f'🔔 {unread:,}' if unread else '')
-        self.unread.set_visible(unread > 0)
-
+"""
 
 
 class Pane(Gtk.Window):
@@ -104,153 +81,179 @@ class Pane(Gtk.Window):
         self.set_focus_on_map(False)
         self.set_name("monitor")
         self.get_style_context().add_class("rdp-compact")
-        css=Gtk.CssProvider()
+        css = Gtk.CssProvider()
         css.load_from_data(STYLE)
-        Gtk.StyleContext.add_provider_for_screen(self.get_screen(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        clients=[Project()]
-        if (Path.home()/".config/stean/archive.json").exists():
+        Gtk.StyleContext.add_provider_for_screen(
+            self.get_screen(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        clients = [Project()]
+        if (Path.home() / ".config/stean/archive.json").exists():
             clients.append(Project("archive.json"))
-        self.projects={p.project:p for p in clients}
-        self.selected=(clients[0].project,"codex-cli-direct")
-        self.generation=0
-        self.inflight=set()
-        self.discovering=False
-        self.inventory={}
-        self.read={}
-        self.cache={}
-        self.last_rows=[]
-        self.columns=None
-        self.column_widgets={}
-        self.restore_offset_source=None
-        self.table_offset=None
-        self.beside_conky=False
-        box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4)
+        self.projects = {p.project: p for p in clients}
+        self.selected = (clients[0].project, "codex-cli-direct")
+        self.generation = 0
+        self.inflight = set()
+        self.discovering = False
+        self.inventory = {}
+        self.read = {}
+        self.cache = {}
+        self.last_rows = []
+        self.columns = None
+        self.column_widgets = {}
+        self.restore_offset_source = None
+        self.table_offset = None
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.set_border_width(5)
         self.add(box)
-        self.status=Gtk.Label(label="Connecting")
-        box.pack_start(self.status,False,False,0)
-        strip=Gtk.ScrolledWindow()
-        strip.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.NEVER)
-        self.buttons=Gtk.Box(spacing=3)
+        self.status = Gtk.Label(label="Connecting")
+        box.pack_start(self.status, False, False, 0)
+        strip = Gtk.ScrolledWindow()
+        strip.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self.buttons = Gtk.Box(spacing=3)
         strip.add(self.buttons)
-        box.pack_start(strip,False,False,0)
-        self.sheet=Gtk.ScrolledWindow()
-        self.table=Gtk.TreeView()
-        self.table.connect("row-activated",self.show_observation)
+        box.pack_start(strip, False, False, 0)
+        self.sheet = Gtk.ScrolledWindow()
+        self.table = Gtk.TreeView()
+        self.table.connect("row-activated", self.show_observation)
         self.sheet.add(self.table)
-        box.pack_start(self.sheet,True,True,0)
-        box.pack_start(Gtk.LinkButton.new_with_label((Path.home()/".local/state/stean/report.html").as_uri(),"Full monitor"),False,False,0)
-        self.connect("destroy",Gtk.main_quit)
+        box.pack_start(self.sheet, True, True, 0)
+        report_link = Gtk.LinkButton.new_with_label(
+            (Path.home() / ".local/state/stean/report.html").as_uri(), "Full monitor"
+        )
+        report_link.connect("activate-link", open_managed, "health")
+        box.pack_start(report_link, False, False, 0)
+        self.connect("destroy", Gtk.main_quit)
         self.show_all()
         self.refresh()
         self.discover()
-        GLib.timeout_add_seconds(5,self.refresh)
-        GLib.timeout_add_seconds(15,self.discover)
+        GLib.timeout_add_seconds(5, self.refresh)
+        GLib.timeout_add_seconds(15, self.discover)
 
     def discover(self):
         if self.discovering:
             return True
-        self.discovering=True
+        self.discovering = True
+
         def collect():
-            found={}
-            for pid,client in self.projects.items():
+            found = {}
+            for pid, client in self.projects.items():
                 try:
-                    found[pid]=client.inventory()
-                except (OSError,ValueError,KeyError):
+                    found[pid] = client.inventory()
+                except (OSError, ValueError, KeyError):
                     continue
-            GLib.idle_add(self.catalog,found)
-        Thread(target=collect,daemon=True).start()
+            GLib.idle_add(self.catalog, found)
+
+        Thread(target=collect, daemon=True).start()
         return True
 
-    def catalog(self,found):
-        self.discovering=False
-        for pid,environments in found.items():
+    def catalog(self, found):
+        self.discovering = False
+        for pid, environments in found.items():
             for key in list(self.inventory):
-                if key[0]==pid:
+                if key[0] == pid:
                     del self.inventory[key]
-            self.inventory.update({(pid,env):item for env,item in environments.items()})
+            self.inventory.update(
+                {(pid, env): item for env, item in environments.items()}
+            )
         self.draw_buttons()
 
     def draw_buttons(self):
         for b in self.buttons.get_children():
             b.destroy()
-        for key,item in sorted(self.inventory.items(),key=lambda pair:pair[1]["latest"],reverse=True):
-            read=self.read.setdefault(key,set())
-            if key==self.selected and self.get_mapped():
+        for key, item in sorted(
+            self.inventory.items(), key=lambda pair: pair[1]["latest"], reverse=True
+        ):
+            read = self.read.setdefault(key, set())
+            if key == self.selected and self.get_mapped():
                 read.update(item["traces"])
-            caption=f"{key[0]} / {key[1]} · {len(item['traces'])} traces"
-            if unread:=len(item["traces"]-read):
-                caption+=f" · {unread} unread"
-            b=Gtk.Button(label=caption)
+            caption = f"{key[0]} / {key[1]} · {len(item['traces'])} traces"
+            if unread := len(item["traces"] - read):
+                caption += f" · {unread} unread"
+            b = Gtk.Button(label=caption)
+            b.get_style_context().add_class("environment")
+            if key == self.selected:
+                b.get_style_context().add_class("selected")
             b.set_tooltip_text(f"{key[0]} / {key[1]}")
-            b.connect("clicked",lambda _,selected=key:self.select(selected))
-            self.buttons.pack_start(b,False,False,0)
+            b.connect("clicked", lambda _, selected=key: self.select(selected))
+            self.buttons.pack_start(b, False, False, 0)
         self.buttons.show_all()
 
-    def select(self,key):
-        if key!=self.selected:
-            self.generation+=1
-            self.selected=key
-            rows,stamp=self.cache.get(key,([],None))
+    def select(self, key):
+        if key != self.selected:
+            self.generation += 1
+            self.selected = key
+            rows, stamp = self.cache.get(key, ([], None))
             self.populate(rows)
             self.status.set_text(f"{key[0]} · {stamp or 'Connecting'}")
             self.draw_buttons()
             self.refresh()
 
     def refresh(self):
-        key=self.selected
-        token=self.generation
+        key = self.selected
+        token = self.generation
         if token in self.inflight:
             return True
         self.inflight.add(token)
-        latest=self.inventory.get(key,{}).get("latest")
+        latest = self.inventory.get(key, {}).get("latest")
+
         def collect():
             try:
-                kwargs={}
+                kwargs = {}
                 if latest:
-                    start=datetime.fromisoformat(latest)-timedelta(days=30)
-                    kwargs["fromStartTime"]=start.isoformat()
-                client=self.projects[key[0]]
-                rows=client.observations(key[1],**kwargs)
+                    start = datetime.fromisoformat(latest) - timedelta(days=30)
+                    kwargs["fromStartTime"] = start.isoformat()
+                client = self.projects[key[0]]
+                rows = client.observations(key[1], **kwargs)
                 for r in rows:
-                    r["_trace_url"]=f"{client.origin}/project/{quote(key[0],safe='')}/traces/{quote(r['traceId'],safe='')}"
-            except (KeyError,ValueError,OSError):
-                rows=None
-            GLib.idle_add(self.display,key,token,rows)
-        Thread(target=collect,daemon=True).start()
+                    r["_trace_url"] = (
+                        f"{client.origin}/project/{quote(key[0], safe='')}/traces/{quote(r['traceId'], safe='')}"
+                    )
+            except (KeyError, ValueError, OSError):
+                rows = None
+            GLib.idle_add(self.display, key, token, rows)
+
+        Thread(target=collect, daemon=True).start()
         return True
 
-    def display(self,key,token,rows):
+    def display(self, key, token, rows):
         self.inflight.discard(token)
-        if token!=self.generation or key!=self.selected:
+        if token != self.generation or key != self.selected:
             return
         if rows is None:
-            prior=self.cache.get(key)
-            self.status.set_text(f"{key[0]} · STALE · {prior[1]}" if prior else f"{key[0]} · OFFLINE")
+            prior = self.cache.get(key)
+            self.status.set_text(
+                f"{key[0]} · STALE · {prior[1]}" if prior else f"{key[0]} · OFFLINE"
+            )
             return
-        stamp=datetime.now(timezone.utc).strftime("%H:%M:%SZ")
-        self.cache[key]=rows,stamp
+        stamp = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
+        self.cache[key] = rows, stamp
         self.status.set_text(f"{key[0]} · LIVE · {stamp} · {len(rows)} observations")
-        if rows!=self.last_rows or self.columns is None:
+        if rows != self.last_rows or self.columns is None:
             self.populate(rows)
 
     def populate(self, rows):
         offset = self.viewport_offset()
         columns = fields(rows)
         if columns != self.columns:
-            scale = 1 if self.beside_conky else RDP_SCALE
-            widths = DESKTOP_COLUMN_WIDTHS.copy() if self.beside_conky else {}
-            widths.update((key, column.get_fixed_width()) for key, column in self.column_widgets.items())
+            scale = RDP_SCALE
+            widths = {}
+            widths.update(
+                (key, column.get_fixed_width())
+                for key, column in self.column_widgets.items()
+            )
             for column in self.table.get_columns():
                 self.table.remove_column(column)
             self.column_widgets.clear()
             for index, (key, title, width) in enumerate(columns):
                 renderer = Gtk.CellRendererText(
-                    ellipsize=Pango.EllipsizeMode.END, xpad=round(CELL_XPAD * scale), ypad=round(3 * scale))
+                    ellipsize=Pango.EllipsizeMode.END,
+                    xpad=round(CELL_XPAD * scale),
+                    ypad=round(3 * scale),
+                )
                 if key in TIMESTAMPS or key in TOKENS:
-                    renderer.set_property('family', 'Fira Code')
-                if key == 'startTime' and self.beside_conky:
-                    renderer.set_property('xalign', 1.0)
+                    renderer.set_property("family", "Fira Code")
+                if key == "startTime":
+                    renderer.set_property("xalign", 1.0)
                 column = Gtk.TreeViewColumn(title, renderer, text=index)
                 column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
                 default_width = width if key in TIMESTAMPS else round(width * scale)
@@ -267,8 +270,10 @@ class Pane(Gtk.Window):
         selection = None
         self.tool_groups = tools_by_parent(rows)
         for row in rows:
-            values = observation_cells(row, columns, observation_tools(row, self.tool_groups))
-            key = row.get('_key', row.get('id', ''))
+            values = observation_cells(
+                row, columns, observation_tools(row, self.tool_groups)
+            )
+            key = row.get("_key", row.get("id", ""))
             it = store.append([*values, key])
             if key == selected:
                 selection = it
@@ -279,25 +284,33 @@ class Pane(Gtk.Window):
 
         self.table_offset = offset
         if self.restore_offset_source is None:
-            self.restore_offset_source = GLib.idle_add(self.restore_viewport_offset, priority=GLib.PRIORITY_LOW)
+            self.restore_offset_source = GLib.idle_add(
+                self.restore_viewport_offset, priority=GLib.PRIORITY_LOW
+            )
 
     def viewport_offset(self):
         if self.table.get_model() is None or self.restore_offset_source is not None:
             return self.table_offset
-        return self.sheet.get_hadjustment().get_value(), self.sheet.get_vadjustment().get_value()
+        return (
+            self.sheet.get_hadjustment().get_value(),
+            self.sheet.get_vadjustment().get_value(),
+        )
 
     def restore_viewport_offset(self):
         self.restore_offset_source = None
         if self.table.get_model() is not None:
             if self.table_offset is None:
                 # Keep the trailing seconds in view at startup. Scrolling left reveals the full timestamp.
-                seconds = self.table.create_pango_layout('00')
+                seconds = self.table.create_pango_layout("00")
                 font = seconds.get_context().get_font_description().copy()
-                font.set_family('Fira Code')
+                font.set_family("Fira Code")
                 seconds.set_font_description(font)
                 seconds_width, _ = seconds.get_pixel_size()
-                started_width = self.column_widgets['startTime'].get_width()
-                self.table_offset = (max(0, started_width - seconds_width - CELL_XPAD - 1), 0)
+                started_width = self.column_widgets["startTime"].get_width()
+                self.table_offset = (
+                    max(0, started_width - seconds_width - CELL_XPAD - 1),
+                    0,
+                )
             horizontal, vertical = self.table_offset
             self.sheet.get_hadjustment().set_value(horizontal)
             self.sheet.get_vadjustment().set_value(vertical)
@@ -305,22 +318,40 @@ class Pane(Gtk.Window):
 
     def show_observation(self, table, path, _column):
         observation_id = table.get_model()[path][-1]
-        row = next((row for row in self.last_rows if row.get('_key', row.get('id')) == observation_id), None)
+        row = next(
+            (
+                row
+                for row in self.last_rows
+                if row.get("_key", row.get("id")) == observation_id
+            ),
+            None,
+        )
         if row is None:
             return
-        dialog = Gtk.Dialog(title=f'{row.get("name") or row.get("type") or "Observation"} · Langfuse',
-                            transient_for=self, modal=True)
-        dialog.set_default_size(min(760,self.get_screen().get_width()-48), min(570,self.get_screen().get_height()-64))
-        dialog.add_button('Close', Gtk.ResponseType.CLOSE)
+        dialog = Gtk.Dialog(
+            title=f"{row.get('name') or row.get('type') or 'Observation'} · Langfuse",
+            transient_for=self,
+            modal=True,
+        )
+        dialog.set_default_size(
+            min(760, self.get_screen().get_width() - 48),
+            min(570, self.get_screen().get_height() - 64),
+        )
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
         box = dialog.get_content_area()
         box.set_border_width(12)
-        trace_link = Gtk.LinkButton(uri=row['_trace_url'], label='Open in Langfuse ↗')
+        trace_link = Gtk.LinkButton(uri=row["_trace_url"], label="Open in Langfuse ↗")
+        trace_link.connect("activate-link", open_managed, "home")
         box.pack_start(trace_link, False, False, 0)
         scroll = Gtk.ScrolledWindow()
-        text = Gtk.TextView(editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR)
-        details = {key: value for key, value in row.items() if not key.startswith('_')}
-        if row.get('type') != 'TOOL' and (tools := observation_tools(row, self.tool_groups)):
-            details = {'sampledToolActivity': tool_details(tools), **details}
+        text = Gtk.TextView(
+            editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR
+        )
+        details = {key: value for key, value in row.items() if not key.startswith("_")}
+        if row.get("type") != "TOOL" and (
+            tools := observation_tools(row, self.tool_groups)
+        ):
+            details = {"sampledToolActivity": tool_details(tools), **details}
         text.get_buffer().set_text(json.dumps(details, ensure_ascii=False, indent=2))
         scroll.add(text)
         box.pack_start(scroll, True, True, 0)
@@ -329,6 +360,6 @@ class Pane(Gtk.Window):
         dialog.destroy()
 
 
-if __name__=="__main__":
-    pane=Pane()
+if __name__ == "__main__":
+    pane = Pane()
     Gtk.main()

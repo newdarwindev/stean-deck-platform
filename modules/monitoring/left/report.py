@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from html import escape
 import os
+import json
 from pathlib import Path
 import subprocess
 import time
@@ -25,10 +26,57 @@ def collect():
         response = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
         value = response.stdout or "Unavailable"
         sections.append("<h2>" + heading + "</h2><pre>" + escape(value) + "</pre>")
+    try:
+        data = json.loads(Path("/var/lib/stean-health/health.json").read_text())
+        stamp = datetime.fromisoformat(data["checked"])
+        stale = (datetime.now(timezone.utc) - stamp).total_seconds() > 120
+        title = "Last sample · STALE" if stale else "Sample"
+
+        def section(name, value):
+            sections.insert(0, "<h2>" + name + "</h2><pre>" + escape(value) + "</pre>")
+
+        for key, label in (
+            ("volume", "SeaweedFS volume"),
+            ("oom", "Retained SeaweedFS OOM incidents"),
+            ("ingestionQueue", "Ingestion exporter"),
+            ("sourceQueue", "Source exporter"),
+        ):
+            value = data.get(key)
+            if value == []:
+                content = "No recorded incidents"
+            elif isinstance(value, dict):
+                content = "\n".join(
+                    f"{field}   {reading if reading is not None else 'Unknown'}"
+                    for field, reading in value.items()
+                )
+            else:
+                content = (
+                    json.dumps(value, indent=2) if value is not None else "Unknown"
+                )
+            section(label, content)
+        activity = Path("/var/lib/stean-health/public/overview.html")
+        if activity.is_file():
+            sections.append(
+                "<p><a href='https://localhost:8444/deck/overview.html'>Project activity and device usage</a></p>"
+            )
+        for sample in ("ingestionQueue", "sourceQueue"):
+            if (data.get(sample) or {}).get("warning"):
+                section(
+                    "Queue occupancy warning",
+                    f"{sample} is at {data[sample]['percent']:.1f}% of capacity",
+                )
+        section(
+            "Cluster and object storage",
+            f"{title}   {data['checked']}\nCluster   {data['cluster']}\nS3   {data.get('s3') or 'Unknown'}",
+        )
+    except (OSError, ValueError, KeyError):
+        sections.insert(
+            0, "<h2>Storage and telemetry</h2><p>Unknown · awaiting health sample</p>"
+        )
     target = dest / "report.html"
     tmp = target.with_suffix(".new")
     tmp.write_text(
-        "<meta charset=utf-8><title>Cluster monitor</title><style>body{background:#101923;color:#edf3fc;font:16px sans-serif;padding:24px}h2{color:#67dfff}</style><h1>Cluster monitor</h1>"
+        "<meta charset=utf-8><title>Cluster monitor</title><style>body{background:#101923;color:#edf3fc;font:16px sans-serif;padding:24px}h2{color:#67dfff}</style><h1>Cluster monitor</h1><p><a href='home.html'>Deck home</a> · <a href='https://localhost:8443'>Langfuse</a> · <a href='https://localhost:8445'>Usage</a></p>"
         + datetime.now(timezone.utc).isoformat()
         + "".join(sections)
     )

@@ -27,6 +27,11 @@ def main():
     window.add(display)
     window.connect("destroy", Gtk.main_quit)
     display.connect("vnc-disconnected", lambda *_: window.destroy())
+    display.set_force_size(False)
+    window.realize()
+    gdk_window = window.get_window()
+    if hasattr(gdk_window, "move_to_desktop"):
+        gdk_window.move_to_desktop(3)
     window.show_all()
     display.open_fd(client.detach())
     Gtk.main()

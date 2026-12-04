@@ -70,6 +70,11 @@ def chart(obj):
                 "requests": {"memory": "128Mi", "cpu": "75m"},
                 "limits": {"memory": "512Mi"},
             }
+            if name == "langfuse-s3-all-in-one" and c["name"] == "seaweedfs":
+                c["resources"]["requests"]["memory"] = "768Mi"
+                c["resources"]["limits"]["memory"] = "1Gi"
+                c["env"] = [e for e in c.get("env", []) if e["name"] != "GOMEMLIMIT"]
+                c["env"].append({"name": "GOMEMLIMIT", "value": "800MiB"})
             if name.startswith("langfuse-") and name in (
                 "langfuse-web",
                 "langfuse-worker",

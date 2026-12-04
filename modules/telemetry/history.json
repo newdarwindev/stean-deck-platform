@@ -7,5 +7,9 @@
   "tool": "b6caf5aa52069e41",
   "observations": 3,
   "inputTokens": 12,
-  "outputTokens": 4
+  "outputTokens": 4,
+  "payloadSHA256": {
+    "conversations": "7a99503ff0a58589bc391d0fdd248ce577fbad29e5825a77f393f0fc0a8ac575",
+    "archive": "05a97af2d4eb2a6c3a2d8c78a91b2b137742db9bbb8f61ee5d3739f94f6a8354"
+  }
 }

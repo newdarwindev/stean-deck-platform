@@ -12,7 +12,9 @@ from observations_api import Project
 def verify(project, live_ids):
     for role in ("left", "right"):
         trace = uuid5(NAMESPACE_URL, "stean/linked-sample-v2/" + role).hex
-        records = project.observations(traceId=trace)
+        records = project.observations(
+            traceId=trace, fromStartTime="1970-01-01T00:00:00Z"
+        )
         rows = {r["name"]: r for r in records if r["traceId"] == trace}
         root, child = rows["Codex Turn"], rows["fixture-read"]
         if not (

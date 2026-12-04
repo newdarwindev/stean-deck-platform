@@ -53,3 +53,5 @@ These are the detailed acceptance targets for the successor implementation. The 
 ## Guest workspace navigation
 
 Use the Xfce workspace switcher inside either RDP frame (or Ctrl+Alt+Right inside that guest). Right starts on Observe. Resources, Repositories and KPIs have dedicated scrollable windows. At widths of at least 1850 and heights of at least 840 they share the Resources workspace. Left opens on Monitor. Kiosk and Browsers occupy the next two workspaces. The browser pair uses separate cookie files and reloads the current page every 30 seconds. Below 1000 pixels wide the home and health panes stack vertically. Close a pane and its supervisor reopens it after 15 seconds.
+
+Left workspace four, Console, provides a scrollable resource panel with an auto/compact/expanded selector. Auto uses the active guest display dimensions. The viewer follows its host console allocation through virtio on Kali. The host launcher places its window on workspace index 3 before showing it and maximizes it once when opened.

@@ -20,6 +20,21 @@ OnUnitInactiveSec=10s
 [Install]
 WantedBy=timers.target
 UNIT
+if [[ $(python3 "$base/modules/hypervisor/installation.py" --get SDP_STATE) == /srv/stean-deck/state ]]; then
+    cat > "$unitdir/sdp-capacity.service" <<UNIT
+[Unit]
+Description=Publish measured Deck host capacity to the guest dashboard
+After=sdp-right.service
+[Service]
+ExecStart=/usr/bin/python3 "$base/platform/capacity.py"
+Restart=on-failure
+RestartSec=10
+[Install]
+WantedBy=default.target
+UNIT
+    systemctl --user daemon-reload
+    systemctl --user enable --now sdp-capacity.service
+fi
 systemctl --user daemon-reload
 systemctl --user enable --now sdp-unlock.timer
 appdir="$HOME/.local/share/applications"

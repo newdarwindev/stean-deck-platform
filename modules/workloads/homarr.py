@@ -144,6 +144,54 @@ def initialize():
         dict(id=(STATE / "board-id").read_text(), visibility="public"),
     )
 
+    # The pinned Homarr schema represents each widget and its layout rows separately.
+    # Add to the generated board in one transaction, preserving operator placements.
+    import sqlite3
+    import sys
+    from uuid import NAMESPACE_URL, uuid5
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "monitoring/left"))
+    from health import pvc_path
+
+    board = (STATE / "board-id").read_text()
+    widget = uuid5(NAMESPACE_URL, "stean/overview/" + board).hex[:24]
+    with sqlite3.connect(
+        (pvc_path("homarr-database") / "db.sqlite").as_uri() + "?mode=rw",
+        uri=True,
+        timeout=8,
+    ) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        options = json.dumps(
+            {
+                "json": {
+                    "embedUrl": ORIGIN + "/deck/overview.html",
+                    "allowScrolling": True,
+                }
+            }
+        )
+        db.execute(
+            "INSERT OR IGNORE INTO item(id,board_id,kind,options) VALUES(?,?,'iframe',?)",
+            (widget, board, options),
+        )
+        for layout, width in db.execute(
+            "SELECT id,column_count FROM layout WHERE board_id=?", (board,)
+        ):
+            section = db.execute(
+                """SELECT il.section_id FROM item_layout il JOIN item i ON i.id=il.item_id
+                                  WHERE il.layout_id=? AND i.board_id=? ORDER BY y_offset,x_offset LIMIT 1""",
+                (layout, board),
+            ).fetchone()
+            if section:
+                y = db.execute(
+                    "SELECT coalesce(max(y_offset+height),0) FROM item_layout WHERE section_id=? AND layout_id=?",
+                    (section[0], layout),
+                ).fetchone()[0]
+                db.execute(
+                    "INSERT OR IGNORE INTO item_layout(item_id,section_id,layout_id,x_offset,y_offset,width,height) VALUES(?,?,?,0,?,?,5)",
+                    (widget, section[0], layout, y, width),
+                )
+
 
 if __name__ == "__main__":
     initialize()

@@ -19,8 +19,39 @@ def kube(*args):
 assert json.loads(get("https://localhost:8443/api/public/ready"))
 board = get("https://localhost:8444/boards/Stean-status").decode()
 assert all(
-    label in board for label in ("Stean-status", "Conversations", "Sessions", "Usage")
+    label in board
+    for label in (
+        "Stean-status",
+        "Conversations",
+        "Sessions",
+        "Usage",
+        "/deck/overview.html",
+    )
 )
+overview = get("https://localhost:8444/deck/overview.html").decode()
+assert all(
+    label in overview
+    for label in (
+        "fixture-history",
+        "archive",
+        "Tokscale",
+        "local fixture",
+        "deck-runner-0",
+    )
+)
+devices = int(
+    kube(
+        "exec",
+        "sts/tokscale-postgres",
+        "--",
+        "psql",
+        "-U",
+        "tokscale",
+        "-Atc",
+        "select count(distinct b.submitted_device_id) from daily_breakdown b join submitted_devices d on d.id=b.submitted_device_id join users u on u.id=d.user_id where u.username='stean-fixture' and b.tokens>0",
+    )
+)
+assert devices >= 2, "Both fixture devices must submit usage"
 gateway = "https://localhost:8445/"
 try:
     get(gateway)
@@ -66,6 +97,7 @@ print(
         {
             "homarrBoard": "Stean-status",
             "usageTables": int(tables),
+            "usageDevices": devices,
             "persistedUsageTokens": tokens,
             "boundClaims": len(claims),
         }

@@ -31,19 +31,9 @@ keyring_unlocked() {
         org.freedesktop.Secret.Collection Locked 2>/dev/null) == 'b false' ]]
 }
 
-for _ in {1..45}; do
-    if keyring_unlocked; then break; fi
-    sleep 1
-done
-if ! keyring_unlocked; then
-    notify-send 'RDP dashboard' 'Check the viewer keyring unlock service on the host, then reopen this dashboard.' || true
-    exit 1
-fi
-for slot in rdp-left rdp-right; do
-    if ! secret-tool lookup application rdp-dashboard host "$slot" >/dev/null; then
-        notify-send 'RDP dashboard' 'Enroll both RDP passwords in the login keyring.' || true
-        exit 1
-    fi
+until keyring_unlocked && secret-tool lookup application rdp-dashboard host rdp-left >/dev/null &&
+    secret-tool lookup application rdp-dashboard host rdp-right >/dev/null; do
+    sleep 3
 done
 
 read -r display_width display_height < <(xdotool getdisplaygeometry)
@@ -51,9 +41,6 @@ rdp_width=$((display_width / 2 - 4))
 rdp_height=$((display_height * 72 / 100 - 4))
 
 tunnel_socket="$runtime_dir/left.ssh"
-ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 \
-    -M -S "$tunnel_socket" -fNT -o ExitOnForwardFailure=yes \
-    -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -L 127.0.0.1:13389:127.0.0.1:3389 rdp-left 9>&-
 left_pid=
 right_pid=
 cleanup() {

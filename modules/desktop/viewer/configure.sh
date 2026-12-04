@@ -23,4 +23,9 @@ user-session=xfce
 CONF
 systemctl enable lightdm
 systemctl set-default graphical.target
-systemctl restart lightdm
+session=$(loginctl show-seat seat0 -p ActiveSession --value 2>/dev/null || true)
+if [[ -z $session || $(loginctl show-session "$session" -p Name --value) != deck ]]; then
+    systemctl restart lightdm
+else
+    systemctl start lightdm
+fi
