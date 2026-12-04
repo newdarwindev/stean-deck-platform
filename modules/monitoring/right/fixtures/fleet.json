@@ -1,0 +1,113 @@
+{
+  "provenance": "Packaged local fixture; elapsed times replay a fixed scenario",
+  "capacity": 3,
+  "repositories": [
+    {
+      "name": "runspindle",
+      "pushed": "2026-12-04T12:04Z",
+      "checked": true,
+      "prs": 2,
+      "issues": 1,
+      "branch": "main",
+      "sha": "1111111111111111111111111111111111111111",
+      "committed": "12-04 12:00Z",
+      "subject": "Validate checkpoint recovery"
+    },
+    {
+      "name": "meeting-camera-lab",
+      "pushed": "2026-12-03T12:04Z",
+      "checked": true,
+      "prs": 3,
+      "issues": 2,
+      "branch": "main",
+      "sha": "2222222222222222222222222222222222222222",
+      "committed": "12-03 12:00Z",
+      "subject": "Report native coverage"
+    },
+    {
+      "name": "offline-repository",
+      "pushed": "2026-12-02T12:04Z",
+      "checked": false,
+      "prs": 4,
+      "issues": 3,
+      "branch": "main",
+      "sha": "3333333333333333333333333333333333333333",
+      "committed": "12-02 12:00Z",
+      "subject": ""
+    }
+  ],
+  "jobs": [
+    {
+      "id": 101,
+      "repository": "runspindle",
+      "name": "Validation",
+      "run_id": 601,
+      "run_attempt": 2,
+      "status": "in_progress",
+      "conclusion": null,
+      "step": "Native tests",
+      "sample_age": 4,
+      "elapsed": 85,
+      "timeout": 600,
+      "runner_id": 201,
+      "runner_name": "deck-runner-0"
+    },
+    {
+      "id": 102,
+      "repository": "meeting-camera-lab",
+      "name": "Camera CI",
+      "run_id": 602,
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "step": "Publish coverage",
+      "sample_age": 0,
+      "elapsed": 30,
+      "timeout": 600,
+      "runner_id": 202,
+      "runner_name": "deck-runner-1"
+    },
+    {
+      "id": 103,
+      "repository": "runspindle",
+      "name": "Integration",
+      "run_id": 601,
+      "run_attempt": 2,
+      "status": "in_progress",
+      "conclusion": null,
+      "step": "Verify readback",
+      "sample_age": 190,
+      "elapsed": 570,
+      "timeout": 600,
+      "runner_id": 203,
+      "runner_name": "deck-runner-2"
+    }
+  ],
+  "runners": [
+    {
+      "id": 201,
+      "name": "deck-runner-0",
+      "status": "busy"
+    },
+    {
+      "id": 202,
+      "name": "deck-runner-1",
+      "status": "idle"
+    },
+    {
+      "id": 203,
+      "name": "deck-runner-2",
+      "status": "busy"
+    },
+    {
+      "id": 204,
+      "name": "deck-runner-3",
+      "status": "offline"
+    },
+    {
+      "id": 205,
+      "name": "deck-runner-4",
+      "status": "unregistered"
+    }
+  ]
+}

@@ -62,12 +62,18 @@ def pod_summary(lines):
     try:
         pods = json.loads("\n".join(lines))["items"]
         affected = []
+        system = 0
+        names = []
         total = 0
         for pod in pods:
             meta, status = pod["metadata"], pod.get("status", {})
             if meta.get("deletionTimestamp") or status.get("phase") in ("Failed", "Succeeded"):
                 continue
             total += 1
+            if meta["namespace"] == "kube-system":
+                system += 1
+            else:
+                names.append(meta["name"])
             if not any(c["type"] == "Ready" and c["status"] == "True"
                        for c in status.get("conditions", [])):
                 affected.append((meta["namespace"], meta["name"]))
@@ -76,27 +82,30 @@ def pod_summary(lines):
 
     if not total:
         return badge("K8s 0 pods", "muted", "✦"), None
-    label = f"K8s {total - len(affected)}/{total} ready"
+    label = f"K8s {total - len(affected)}/{total} ready · {system} system"
     if not affected:
-        return badge(label, "good", "✦"), None
+        return badge(label, "good", "✦"), names_preview(names)
     namespace, name = min(affected, key=lambda p: (p[0] == "kube-system", p))
     suffix = f" +{len(affected) - 1} more" if len(affected) > 1 else ""
     preview = f"{namespace}/{name}"
     limit = 55 - len(suffix)
     if len(preview) > limit:
         preview = preview[:limit - 1] + "…"
-    return badge(label, "warning", "✦"), preview + suffix
+    return badge(label, "warning", "✦"), "unready: " + preview + suffix
 
 
 def container_summary():
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         docker = pool.submit(query, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock",
                              "ps", "--format", "{{.Names}}")
         kube = pool.submit(query, "kubectl", "--context=local",
                            "--request-timeout=2s", "get", "pods", "--all-namespaces",
                            "-o", "json")
+        podman = pool.submit(query, "podman", "ps", "--format", "{{.Names}}")
         containers, pods = docker.result(), kube.result()
 
+    rootless = podman.result()
+    print("Podman unavailable" if rootless is None else f"Podman {len(rootless)} · {literal(names_preview(rootless))}")
     if containers is None:
         docker_status = badge("Docker unavailable", "warning")
     else:
@@ -106,7 +115,7 @@ def container_summary():
     if containers:
         print(f"  {tint('Containers', 'accent')} · {literal(names_preview(containers))}")
     if affected:
-        print(f"  {tint('Unready', 'warning')} · {literal(affected)}")
+        print(f"  {tint('Pod preview', 'accent')} · {literal(affected)}")
 
 
 if __name__ == "__main__":

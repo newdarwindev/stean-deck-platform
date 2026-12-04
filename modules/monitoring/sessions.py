@@ -9,7 +9,7 @@ def main():
         key = row.get("sessionId")
         if key:
             sessions.setdefault(key, row)
-    print("CODEX SESSIONS · isolated project")
+    print("Observed sessions · isolated project")
     for key, row in sessions.items():
         print(key, row["startTime"], row.get("traceName", ""))
     if not sessions:

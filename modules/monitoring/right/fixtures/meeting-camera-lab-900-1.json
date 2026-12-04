@@ -1,0 +1,152 @@
+{
+  "repository": "meeting-camera-lab",
+  "run_id": 900,
+  "attempt": 1,
+  "checked_out_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb00",
+  "status": "success",
+  "event": "push",
+  "elapsed_seconds": 60,
+  "job_span_seconds": 50,
+  "submission_to_terminal_seconds": 65,
+  "submission_to_last_job_seconds": 60,
+  "started_at": "2026-12-01T12:00:00Z",
+  "workflow_path": ".github/workflows/ci.yml",
+  "workflow_blob": "cccccccccccccccccccccccccccccccccccccccc",
+  "cache": "warm",
+  "evidence_url": "meeting-camera-lab-900-1.json",
+  "jobs": [
+    {
+      "job_key": "checks",
+      "runner_class": "fixture",
+      "wait_seconds": 3,
+      "runner_seconds": 47,
+      "steps": [
+        {
+          "phase": "checkout",
+          "seconds": 3
+        },
+        {
+          "phase": "dependency_setup",
+          "seconds": null
+        },
+        {
+          "phase": "tests",
+          "seconds": 40
+        }
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "suite": "native",
+      "shard": "1",
+      "case_id": "test-0",
+      "discovered": true,
+      "started": true,
+      "outcome": "passed"
+    },
+    {
+      "suite": "native",
+      "shard": "1",
+      "case_id": "test-1",
+      "discovered": true,
+      "started": true,
+      "outcome": "passed"
+    },
+    {
+      "suite": "native",
+      "shard": "1",
+      "case_id": "test-2",
+      "discovered": true,
+      "started": true,
+      "outcome": "passed"
+    },
+    {
+      "suite": "native",
+      "shard": "1",
+      "case_id": "test-3",
+      "discovered": true,
+      "started": true,
+      "outcome": "passed"
+    }
+  ],
+  "coverage": {
+    "tool": "fixture",
+    "version": "1",
+    "scope_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "files": {
+      "sample.py": {
+        "eligible": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "covered": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    }
+  },
+  "pull_requests": [
+    {
+      "pr": 100,
+      "pr_head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb00",
+      "merge_base": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "totals": {
+        "product": {
+          "added": 4,
+          "removed": 0,
+          "files": 1,
+          "unavailable": 0
+        },
+        "tooling": {
+          "added": 4,
+          "removed": 0,
+          "files": 1,
+          "unavailable": 0
+        },
+        "tests": {
+          "added": 4,
+          "removed": 0,
+          "files": 1,
+          "unavailable": 0
+        },
+        "docs": {
+          "added": 4,
+          "removed": 0,
+          "files": 1,
+          "unavailable": 0
+        },
+        "review": {
+          "added": 4,
+          "removed": 0,
+          "files": 1,
+          "unavailable": 0
+        },
+        "excluded": {
+          "added": 4,
+          "removed": 0,
+          "files": 1,
+          "unavailable": 0
+        }
+      }
+    }
+  ],
+  "latency": {
+    "scope": "synthetic",
+    "seconds": 6.0,
+    "verdict": "synthetic fixture"
+  },
+  "provenance": "Local synthetic workflow report"
+}

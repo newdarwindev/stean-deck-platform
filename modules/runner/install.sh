@@ -80,3 +80,4 @@ spec:
           imagePullPolicy: Never
           command: [/bin/busybox, sleep, "2147483647"]
 YAML
+bash /opt/stean/modules/runner/provider.sh
