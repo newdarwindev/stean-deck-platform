@@ -130,6 +130,9 @@ def network(role):
 
 
 def desktops():
+    power = guest("viewer", "DISPLAY=:0 LC_ALL=C xset q")
+    if "DPMS is Disabled" not in power or "timeout:  0" not in power:
+        raise ValueError("The viewer console must keep its display output active")
     for role in ("left", "right"):
         guest(role, "sudo -Hu operator python3 -c \"import sys; sys.path.insert(0, '/opt/stean/modules/monitoring'); import sessions; sessions.main()\"")
     ssh_checks = "; ".join(

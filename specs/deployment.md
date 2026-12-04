@@ -111,3 +111,10 @@ pane. Re-running cloud-init's `update_etc_hosts` module on the deployed right
 guest retained the `left` mapping and a successful session API query. The runtime
 gate now queries sessions from both targets directly so a broken peer lookup
 fails acceptance.
+
+Viewer login preferences disable X11 screen blanking, DPMS, and Xfce idle screen
+saving. The virtual monitor must remain active while the host window is on a
+hidden workspace. The runtime gate verifies disabled DPMS and a zero screensaver
+timeout. QMP framebuffer capture confirmed restored live pixels after waking the
+monitor; an X11 root-window capture alone cannot detect a powered-off virtual
+monitor.

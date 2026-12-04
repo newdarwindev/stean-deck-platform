@@ -16,6 +16,14 @@ dark_rgba() {
         -t double -s 0.078431373 -t double -s 1
 }
 
+# This VM is a persistent console, including when its host workspace is hidden.
+xset s off
+xset s noblank
+xset -dpms
+set_pref xfce4-power-manager /xfce4-power-manager/dpms-enabled bool false
+set_pref xfce4-screensaver /saver/enabled bool false
+set_pref xfce4-screensaver /saver/idle-activation/enabled bool false
+
 set_pref xsettings /Net/ThemeName string Adwaita-dark
 set_pref xsettings /Gtk/DecorationLayout string ':'
 set_pref xfwm4 /general/title_font string 'Sans 1'
