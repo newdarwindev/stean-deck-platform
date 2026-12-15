@@ -113,14 +113,19 @@ PERIOD = 6
 
 
 def cluster():
-    # A single, server-printed Table query. Never pass manifests, Secrets or
-    # container arguments through a display or write them to the sample.
+    # Discard completed and failed Job history from *current* readiness. Keep
+    # pending pods and waiting reasons, including restarts and image failures.
     table = run(
         "kubectl",
         "--request-timeout=4s",
         "get",
         "nodes,pods",
         "-A",
+        "-o",
+        "custom-columns=KIND:.kind,NAME:.metadata.name,PHASE:.status.phase,"
+        "READY:.status.conditions[?(@.type=='Ready')].status,"
+        "CONTAINERS:.status.containerStatuses[*].ready,DESIRED:.spec.containers[*].name,"
+        "WAITING:.status.containerStatuses[*].state.waiting.reason",
         "--no-headers",
         timeout=6,
     )
@@ -128,18 +133,24 @@ def cluster():
     pods = []
     for line in (table or "").splitlines():
         fields = line.split()
-        if len(fields) >= 2 and fields[0].startswith("node/"):
+        if len(fields) != 7:
+            raise ValueError("Incomplete cluster projection")
+        kind, name, phase, ready, containers, desired, reason = fields
+        if kind == "Node":
             if node is not None:
                 raise ValueError("Unexpected second cluster node")
-            node = fields[0][5:] + " " + fields[1].split(",")[0]
-        elif (
-            len(fields) >= 4
-            and fields[1].startswith("pod/")
-            and re.fullmatch(r"\d+/\d+", fields[2])
-            and fields[3] != "Completed"
-        ):
-            name = re.sub(r"-[a-z0-9]{8,10}-[a-z0-9]{5}$", "", fields[1][4:])
-            pods.append([name, fields[2], fields[3]])
+            node = name + " " + ("Ready" if ready == "True" else "NotReady")
+        elif kind == "Pod" and phase not in ("Succeeded", "Failed"):
+            name = re.sub(r"-[a-z0-9]{8,10}-[a-z0-9]{5}$", "", name)
+            count = containers.split(",").count("true")
+            status = (
+                reason
+                if reason != "<none>"
+                else "NotReady"
+                if phase == "Running" and ready != "True"
+                else phase
+            )
+            pods.append([name, f"{count}/{len(desired.split(','))}", status])
     return node, pods
 
 

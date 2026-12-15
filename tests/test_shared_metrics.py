@@ -16,11 +16,12 @@ sys.path[:0] = [
 import metrics
 import workbench_monitor as monitor
 
-TABLE = """node/right Ready,SchedulingDisabled control-plane 1d v1
-default pod/runner-observer-fixture-86d9565794-mqs8z 1/1 Running 2 1d
-kube-system pod/metrics-server-6dc596dfb8-9gbzt 0/1 Running 0 1d
-default pod/old 0/1 Completed 0 1h
-default pod/error 1/1 CrashLoopBackOff 5 1m
+TABLE = """Node right <none> True <none> <none> <none>
+Pod runner-observer-fixture-86d9565794-mqs8z Running True true fixture <none>
+Pod metrics-server-6dc596dfb8-9gbzt Running False false metrics-server <none>
+Pod old Succeeded False false hook <none>
+Pod archive-init-abc Failed False false archive <none>
+Pod error Running False true,false reader,web CrashLoopBackOff
 """
 
 
@@ -32,12 +33,16 @@ class SharedMetricsTests(unittest.TestCase):
             self.assertIn("nodes,pods", run.call_args.args)
             self.assertEqual(node, "right Ready")
             self.assertEqual(len(rows), 3)
+            self.assertEqual(rows[2], ["error", "1/2", "CrashLoopBackOff"])
             self.assertEqual(rows[0], ["runner-observer-fixture", "1/1", "Running"])
             self.assertEqual(list(map(metrics.is_ready, rows)), [True, False, False])
         with patch("metrics.run", return_value=None):
             self.assertEqual(metrics.cluster(), (None, []))
             self.assertIsNone(metrics.engine("podman"))
-        with patch("metrics.run", return_value=TABLE + "node/left NotReady"):
+        with patch(
+            "metrics.run",
+            return_value=TABLE + "Node left <none> False <none> <none> <none>",
+        ):
             with self.assertRaises(ValueError):
                 metrics.cluster()
 
