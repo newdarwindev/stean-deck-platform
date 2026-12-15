@@ -1,0 +1,122 @@
+{
+  "summary": {
+    "title": "Show repository identity",
+    "body": "gh repo view \"$repo\" --json nameWithOwner,description,url,visibility"
+  },
+  "branch": {
+    "title": "Identify the default branch",
+    "body": "gh repo view \"$repo\" --json defaultBranchRef --jq '.defaultBranchRef.name // \"empty\"'"
+  },
+  "license": {
+    "title": "Report the detected license",
+    "body": "gh repo view \"$repo\" --json licenseInfo --jq '.licenseInfo.spdxId // \"unclassified\"'"
+  },
+  "origin": {
+    "title": "Check fork and template ancestry",
+    "body": "gh repo view \"$repo\" --json isFork,parent,templateRepository"
+  },
+  "languages": {
+    "title": "Compare repository languages",
+    "body": "gh api \"repos/$repo/languages\" --jq 'to_entries | sort_by(-.value)[] | [.key,.value] | @tsv'"
+  },
+  "topics": {
+    "title": "Show repository topics",
+    "body": "gh api \"repos/$repo/topics\" --jq '.names[]'"
+  },
+  "features": {
+    "title": "List enabled collaboration features",
+    "body": "gh repo view \"$repo\" --json hasIssuesEnabled,hasProjectsEnabled,hasWikiEnabled,hasDiscussionsEnabled"
+  },
+  "merge": {
+    "title": "Inspect allowed merge methods",
+    "body": "gh repo view \"$repo\" --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,deleteBranchOnMerge"
+  },
+  "activity": {
+    "title": "Check creation and push times",
+    "body": "gh repo view \"$repo\" --json createdAt,pushedAt,updatedAt,archivedAt"
+  },
+  "size": {
+    "title": "Report stored repository size",
+    "body": "gh repo view \"$repo\" --json diskUsage --jq '\"\\(.diskUsage) KiB\"'"
+  },
+  "stars": {
+    "title": "Compare stars and forks",
+    "body": "gh repo view \"$repo\" --json stargazerCount,forkCount,watchers"
+  },
+  "branches": {
+    "title": "List branch heads",
+    "body": "gh api \"repos/$repo/branches?per_page=50\" --jq '.[] | [.name,.commit.sha[0:12]] | @tsv'"
+  },
+  "tags": {
+    "title": "List tag targets",
+    "body": "gh api \"repos/$repo/tags?per_page=30\" --jq '.[] | [.name,.commit.sha] | @tsv'"
+  },
+  "commits": {
+    "title": "Recent commit subjects",
+    "body": "gh api \"repos/$repo/commits?per_page=20\" --jq '.[] | [.sha[0:12],(.commit.message|split(\"\\n\")[0])] | @tsv'"
+  },
+  "tree": {
+    "title": "Inspect top-level paths",
+    "body": "gh api \"repos/$repo/contents\" --jq '.[] | [.type,.name,.size] | @tsv'"
+  },
+  "readme": {
+    "title": "Locate the repository README",
+    "body": "gh api \"repos/$repo/readme\" --jq '[.path,.size,.html_url] | @tsv'"
+  },
+  "labels": {
+    "title": "List issue labels and colors",
+    "body": "gh label list --repo \"$repo\" --limit 60 --json name,color,description"
+  },
+  "milestones": {
+    "title": "Compare milestone progress",
+    "body": "gh api \"repos/$repo/milestones?state=all\" --jq '.[] | [.title,.state,.closed_issues,.open_issues] | @tsv'"
+  },
+  "issues": {
+    "title": "List open issues",
+    "body": "gh issue list --repo \"$repo\" --state open --limit 25 --json number,title,updatedAt"
+  },
+  "resolved": {
+    "title": "List recently closed issues",
+    "body": "gh issue list --repo \"$repo\" --state closed --limit 25 --json number,stateReason,closedAt"
+  },
+  "unassigned": {
+    "title": "Find open unassigned issues",
+    "body": "gh issue list --repo \"$repo\" --search 'no:assignee' --limit 30 --json number,title,url"
+  },
+  "triage": {
+    "title": "Find issues without a label",
+    "body": "gh issue list --repo \"$repo\" --search 'no:label' --limit 30 --json number,createdAt,title"
+  },
+  "pulls": {
+    "title": "Find open pull requests",
+    "body": "gh pr list --repo \"$repo\" --state open --limit 30 --json number,title,headRefName,baseRefName"
+  },
+  "review": {
+    "title": "Show review decisions",
+    "body": "gh pr list --repo \"$repo\" --state open --limit 30 --json number,isDraft,reviewDecision"
+  },
+  "changes": {
+    "title": "Compare pull request sizes",
+    "body": "gh pr list --repo \"$repo\" --limit 30 --json number,changedFiles,additions,deletions"
+  },
+  "merged": {
+    "title": "Show recent merges",
+    "body": "gh pr list --repo \"$repo\" --state merged --limit 20 --json number,mergedAt,mergeCommit"
+  },
+  "releases": {
+    "title": "List published releases",
+    "body": "gh release list --repo \"$repo\" --limit 20 --exclude-drafts --json tagName,publishedAt,isLatest"
+  },
+  "assets": {
+    "title": "Count release asset downloads",
+    "body": "gh api \"repos/$repo/releases?per_page=10\" --jq '.[] | [.tag_name,([.assets[].download_count]|add // 0)] | @tsv'"
+  },
+  "forks": {
+    "title": "Recent forks by update time",
+    "body": "gh api \"repos/$repo/forks?sort=newest&per_page=20\" --jq '.[]|[.full_name,.pushed_at]|@tsv'"
+  },
+  "templates": {
+    "title": "Inspect issue and PR templates",
+    "body": "gh repo view \"$repo\" --json issueTemplates,pullRequestTemplates --jq '{issues:(.issueTemplates|length),pulls:(.pullRequestTemplates|length)}'"
+  }
+}

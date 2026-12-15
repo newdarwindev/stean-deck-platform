@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 import shlex
+import subprocess
+import yaml
 import sys
 import unittest
 from unittest.mock import patch
@@ -47,6 +49,39 @@ class TestDirectory(unittest.TestCase):
         self.assertEqual(
             turn_request(".card starlight-pier"), turn_request("[stean:starlight-pier]")
         )
+
+    def test_syntax_and_scope_of_every_diagnostic_and_repo_example(self):
+        from mock_sources import entries, source
+
+        for family in ("sh", "gh", "gha"):
+            bodies = set()
+            for name in entries(family):
+                with self.subTest(family=family, name=name):
+                    lang, _, body = source(family, name)
+                    self.assertIn(body.rstrip(), reply(f".{family} {name}"))
+                    if family == "gha":
+                        self.assertEqual(lang, "yaml")
+                        workflow = yaml.load(body, Loader=yaml.BaseLoader)
+                        self.assertEqual(workflow["permissions"], {"contents": "read"})
+                        self.assertEqual(list(workflow["on"]), ["workflow_dispatch"])
+                        steps = workflow["jobs"]["check"]["steps"]
+                        for step in steps:
+                            if "uses" in step:
+                                self.assertRegex(
+                                    step["uses"], r"^actions/[a-z-]+@[a-f0-9]{40}$"
+                                )
+                        script = next(s["run"] for s in steps if s.get("name"))
+                    else:
+                        script = body
+                        self.assertNotRegex(body, r"(?m)^(sudo|eval|rm|kill|ssh) ")
+                        if family == "sh":
+                            self.assertIn('cd "$HOME"', body)
+                        else:
+                            self.assertNotIn("--method", body)
+                            self.assertIn("repo=", body)
+                    subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+                    bodies.add(script)
+            self.assertEqual(len(bodies), 30)
 
     def test_unknowns_and_special_characters_never_trigger_an_action(self):
         for prompt in (

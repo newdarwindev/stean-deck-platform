@@ -1,0 +1,122 @@
+{
+  "links": {
+    "title": "Private interface state",
+    "body": "for nic in mgmt0 lab0; do\n  p=/sys/class/net/$nic\n  [[ -d $p ]] || { echo \"$nic unavailable\"; continue; }\n  printf '%s  carrier=%s  state=%s\\n' \"$nic\" \"$(<\"$p/carrier\")\" \"$(<\"$p/operstate\")\"\ndone"
+  },
+  "drops": {
+    "title": "Receive and transmit drops",
+    "body": "for nic in mgmt0 lab0; do\n  p=/sys/class/net/$nic\n  [[ -d $p ]] || { echo \"$nic unavailable\"; continue; }\n  printf '%s  rx=%s  tx=%s\\n' \"$nic\" \"$(<\"$p/statistics/rx_dropped\")\" \"$(<\"$p/statistics/tx_dropped\")\"\ndone"
+  },
+  "mtu": {
+    "title": "Configured link MTUs",
+    "body": "for nic in mgmt0 lab0; do\n  p=/sys/class/net/$nic\n  [[ -d $p ]] || { echo \"$nic unavailable\"; continue; }\n  printf '%s  %s bytes\\n' \"$nic\" \"$(<\"$p/mtu\")\"\ndone"
+  },
+  "traffic": {
+    "title": "Link traffic per second",
+    "body": "for nic in mgmt0 lab0; do\n  p=/sys/class/net/$nic\n  [[ -d $p ]] || { echo \"$nic unavailable\"; continue; }\n  a=$(<\"$p/statistics/rx_bytes\")\n  b=$(<\"$p/statistics/tx_bytes\")\n  start=$(awk '{print $1}' /proc/uptime)\n  sleep 1\n  awk -v nic=\"$nic\" -v start=\"$start\" -v rx=\"$(($(<\"$p/statistics/rx_bytes\")-a))\" -v tx=\"$(($(<\"$p/statistics/tx_bytes\")-b))\" '\n    $1>start && rx>=0 && tx>=0 {printf \"%s rx=%.1f KiB/s tx=%.1f KiB/s\\n\",nic,rx/1024/($1-start),tx/1024/($1-start)}' /proc/uptime\ndone"
+  },
+  "queues": {
+    "title": "Softnet drops and time squeezes",
+    "body": "python3 - <<'PY'\nfrom pathlib import Path\nrows = [line.split() for line in Path(\"/proc/net/softnet_stat\").read_text().splitlines()]\nfor n, label in enumerate((\"processed\", \"dropped\", \"time_squeeze\")):\n    print(label, sum(int(row[n], 16) for row in rows))\nPY"
+  },
+  "tcp": {
+    "title": "Tcp traffic and errors",
+    "body": "awk '/^Tcp:/ {\n  if (!seen++) {for(i=2;i<=NF;i++) key[i]=$i}\n  else for(i=2;i<=NF;i++) if(key[i] ~ /OutSegs|InSegs|RetransSegs|InErrs|EstabResets/) print key[i],$i\n}' /proc/net/snmp"
+  },
+  "udp": {
+    "title": "Udp traffic and errors",
+    "body": "awk '/^Udp:/ {\n  if (!seen++) {for(i=2;i<=NF;i++) key[i]=$i}\n  else for(i=2;i<=NF;i++) if(key[i] ~ /InDatagrams|OutDatagrams|InErrors|RcvbufErrors|SndbufErrors/) print key[i],$i\n}' /proc/net/snmp"
+  },
+  "sockets": {
+    "title": "Socket allocation and buffers",
+    "body": "cat /proc/net/sockstat /proc/net/sockstat6"
+  },
+  "loopback": {
+    "title": "Loopback fixture health",
+    "body": "curl --noproxy '*' --fail --silent --show-error --max-time 4 http://127.0.0.1:17601/healthz | jq -e '{status,fixture}'"
+  },
+  "model": {
+    "title": "Local fixture model IDs",
+    "body": "curl --noproxy '*' --fail --silent --show-error --max-time 4 http://127.0.0.1:17601/v1/models | jq -er '.data[].id'"
+  },
+  "ready": {
+    "title": "Private Langfuse readiness",
+    "body": "curl --noproxy '*' --fail --silent --show-error --max-time 6 https://left:8443/api/public/ready | jq -er .status"
+  },
+  "resolver": {
+    "title": "Resolve the configured left endpoint",
+    "body": "if timeout 4 getent ahostsv4 left >/dev/null; then echo 'left resolves'; else echo 'left unavailable'; exit 1; fi"
+  },
+  "pressure": {
+    "title": "CPU, memory and I/O stalls",
+    "body": "for resource in cpu memory io; do\n  echo \"$resource\"\n  cat \"/proc/pressure/$resource\"\ndone"
+  },
+  "docker": {
+    "title": "Docker sample status",
+    "body": "if ! timeout 6 docker inspect --type container stean-sample >/dev/null 2>&1; then\n  echo 'Docker sample unavailable on this guest'\n  exit 0\nfi\ntimeout 10 docker ps -a --filter name=stean-sample --format '{{.Names}} {{.Status}}'"
+  },
+  "docker-load": {
+    "title": "Docker CPU and memory",
+    "body": "if ! timeout 6 docker inspect --type container stean-sample >/dev/null 2>&1; then\n  echo 'Docker sample unavailable on this guest'\n  exit 0\nfi\ntimeout 10 docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' stean-sample"
+  },
+  "docker-health": {
+    "title": "Docker exit and restart counts",
+    "body": "if ! timeout 6 docker inspect --type container stean-sample >/dev/null 2>&1; then\n  echo 'Docker sample unavailable on this guest'\n  exit 0\nfi\ntimeout 10 docker inspect --format 'state={{.State.Status}} exit={{.State.ExitCode}} restarts={{.RestartCount}}' stean-sample"
+  },
+  "docker-space": {
+    "title": "Docker storage by type",
+    "body": "if ! timeout 6 docker inspect --type container stean-sample >/dev/null 2>&1; then\n  echo 'Docker sample unavailable on this guest'\n  exit 0\nfi\ntimeout 10 docker system df --format '{{.Type}} {{.Size}}'"
+  },
+  "podman": {
+    "title": "Rootless Podman sample status",
+    "body": "if ! timeout 6 podman inspect --type container stean-sample >/dev/null 2>&1; then\n  echo 'Rootless Podman sample unavailable on this guest'\n  exit 0\nfi\ntimeout 10 podman ps -a --filter name=stean-sample --format '{{.Names}} {{.Status}}'"
+  },
+  "podman-load": {
+    "title": "Rootless Podman CPU and memory",
+    "body": "if ! timeout 6 podman inspect --type container stean-sample >/dev/null 2>&1; then\n  echo 'Rootless Podman sample unavailable on this guest'\n  exit 0\nfi\ntimeout 10 podman stats --no-stream --format '{{.Name}} {{.CPU}} {{.MemUsage}}' stean-sample"
+  },
+  "podman-health": {
+    "title": "Rootless Podman exit and restart counts",
+    "body": "if ! timeout 6 podman inspect --type container stean-sample >/dev/null 2>&1; then\n  echo 'Rootless Podman sample unavailable on this guest'\n  exit 0\nfi\ntimeout 10 podman inspect --format 'state={{.State.Status}} exit={{.State.ExitCode}} restarts={{.RestartCount}}' stean-sample"
+  },
+  "podman-space": {
+    "title": "Rootless Podman storage by type",
+    "body": "if ! timeout 6 podman inspect --type container stean-sample >/dev/null 2>&1; then\n  echo 'Rootless Podman sample unavailable on this guest'\n  exit 0\nfi\ntimeout 10 podman system df --format '{{.Type}} {{.Size}}'"
+  },
+  "nodes": {
+    "title": "K3s node readiness",
+    "body": "export KUBECONFIG=\"$HOME/.kube/config\" K3S_CONFIG_FILE=/dev/null\nkubectl --request-timeout=6s get nodes -o json | jq -r '.items[] | [.metadata.name, (.status.conditions[] | select(.type==\"Ready\").status)] | @tsv'"
+  },
+  "pods": {
+    "title": "Active pod readiness per namespace",
+    "body": "export KUBECONFIG=\"$HOME/.kube/config\" K3S_CONFIG_FILE=/dev/null\nkubectl --request-timeout=6s get pods -A -o json | jq -r '\n  [.items[] | select(.status.phase==\"Running\" or .status.phase==\"Pending\")]\n  | group_by(.metadata.namespace)[] | [.[0].metadata.namespace,\n    (map(select(any(.status.conditions[]?; .type==\"Ready\" and .status==\"True\"))) | length), length] | @tsv'"
+  },
+  "restarts": {
+    "title": "Container restarts by namespace",
+    "body": "export KUBECONFIG=\"$HOME/.kube/config\" K3S_CONFIG_FILE=/dev/null\nkubectl --request-timeout=6s get pods -A -o json | jq -r '.items | group_by(.metadata.namespace)[] | [.[0].metadata.namespace, ([.[].status.containerStatuses[]?.restartCount] | add // 0)] | @tsv'"
+  },
+  "claims": {
+    "title": "Bound PVCs and capacity",
+    "body": "export KUBECONFIG=\"$HOME/.kube/config\" K3S_CONFIG_FILE=/dev/null\nkubectl --request-timeout=6s get pvc -A -o custom-columns='NS:.metadata.namespace,CLAIM:.metadata.name,STATE:.status.phase,SIZE:.status.capacity.storage'"
+  },
+  "queue": {
+    "title": "Source queue claim",
+    "body": "export KUBECONFIG=\"$HOME/.kube/config\" K3S_CONFIG_FILE=/dev/null\nkubectl --request-timeout=6s -n stean-sources get pvc queue -o json | jq -er '[.status.phase,.status.capacity.storage]|@tsv'"
+  },
+  "source": {
+    "title": "OTel source deployment",
+    "body": "export KUBECONFIG=\"$HOME/.kube/config\" K3S_CONFIG_FILE=/dev/null\nkubectl --request-timeout=6s -n stean-sources get deployment source -o json | jq -e '{ready:(.status.readyReplicas // 0), desired:.spec.replicas, updated:(.status.updatedReplicas // 0)}'"
+  },
+  "k3s": {
+    "title": "Kubernetes API readiness",
+    "body": "export KUBECONFIG=\"$HOME/.kube/config\" K3S_CONFIG_FILE=/dev/null\nkubectl --request-timeout=6s get --raw=/readyz\nprintf '\\n'"
+  },
+  "slots": {
+    "title": "Nested QEMU job services",
+    "body": "for slot in 0 2; do\n  state=$(systemctl show \"sdp-slot@$slot.service\" -p ActiveState --value)\n  printf 'Slot %s  %s\\n' \"$slot\" \"$state\"\ndone"
+  },
+  "services": {
+    "title": "Guest collection services",
+    "body": "for unit in k3s stean-source-forward stean-mock-llm stean-usage.timer; do\n  systemctl show -p Id -p LoadState -p ActiveState -p NRestarts \"$unit\"\ndone"
+  }
+}

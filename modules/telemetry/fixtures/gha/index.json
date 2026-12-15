@@ -1,0 +1,126 @@
+{
+  "test": {
+    "title": "Run the complete test suite",
+    "body": "make test",
+    "matrix": true
+  },
+  "mac": {
+    "title": "Test the Mac controller",
+    "body": "python3 -m unittest discover -s tests -p 'test_profile.py'\npython3 -m unittest discover -s tests -p 'test_strix.py'\npython3 -m unittest discover -s tests -p 'test_source_delivery.py'",
+    "runner": "macos-latest"
+  },
+  "python": {
+    "title": "Compile Python entry points",
+    "body": "python3 -m compileall -q -f modules platform tests"
+  },
+  "shell": {
+    "title": "Check Bash scripts",
+    "body": "git ls-files -z '*.sh' | xargs -0 -n 1 bash -n"
+  },
+  "json": {
+    "title": "Validate JSON configuration",
+    "body": "git ls-files -z '*.json' | xargs -0 -n 1 python3 -m json.tool >/dev/null"
+  },
+  "jsonl": {
+    "title": "Validate recorded exhibit IDs",
+    "body": "python3 - <<'PY'\nimport json\nfrom pathlib import Path\nrows = [json.loads(s) for s in Path(\"modules/telemetry/mock_fixtures.jsonl\").read_text().splitlines()]\nassert len(rows) == len({r[\"id\"] for r in rows}) == 96\nassert all(r[\"reply\"] and r[\"tool_output\"] for r in rows)\nPY"
+  },
+  "profiles": {
+    "title": "Validate both host profiles",
+    "body": "python3 -m unittest discover -s tests -p 'test_profile.py'\npython3 -m unittest discover -s tests -p 'test_kali_host.py'"
+  },
+  "receipt": {
+    "title": "Summarize the source fingerprint",
+    "body": "printf 'Source SHA-256  %s\\n' \"$(python3 platform/fingerprint.py)\" >> \"$GITHUB_STEP_SUMMARY\""
+  },
+  "source": {
+    "title": "Test reproducible source export",
+    "body": "stage=$(mktemp -d)\ngit archive HEAD | tar xf - -C \"$stage\"\ntest \"$(python3 platform/fingerprint.py)\" = \"$(python3 \"$stage/platform/fingerprint.py\")\""
+  },
+  "diff": {
+    "title": "Check latest commit whitespace",
+    "body": "git show --check HEAD"
+  },
+  "history": {
+    "title": "Summarize recent source changes",
+    "body": "git log -10 --format='%h %cs' --stat",
+    "full": true
+  },
+  "inventory": {
+    "title": "Count tracked files by component",
+    "body": "git ls-files | awk -F/ 'NF > 1 {n[$1]++} END {for (k in n) print k, n[k]}' | sort"
+  },
+  "collisions": {
+    "title": "Detect case-insensitive path collisions",
+    "body": "python3 - <<'PY'\nimport subprocess, unicodedata\npaths = subprocess.check_output([\"git\",\"ls-files\",\"-z\"]).decode().split(\"\\0\")[:-1]\nassert len({unicodedata.normalize(\"NFC\",p).casefold() for p in paths}) == len(paths)\nPY"
+  },
+  "size": {
+    "title": "Reject oversized source blobs",
+    "body": "git ls-tree -rl HEAD | awk '$4+0 > 5000000 {print $5; bad=1} END {exit bad+0}'"
+  },
+  "manifests": {
+    "title": "Verify packaged UI pins",
+    "body": "python3 -m unittest discover -s tests -p 'test_ui_packages.py'\npython3 -m unittest discover -s tests -p 'test_packaged_monitor.py'"
+  },
+  "display": {
+    "title": "Verify layout and odd display sizes",
+    "body": "python3 -m unittest discover -s tests -p 'test_dashboard.py'\npython3 -m unittest discover -s tests -p 'test_display_check.py'\npython3 -m unittest discover -s tests -p 'test_panels.py'\npython3 -m unittest discover -s tests -p 'test_placement.py'"
+  },
+  "workbench": {
+    "title": "Check terminal layout and persistence",
+    "body": "python3 -m unittest discover -s tests -p 'test_workbench.py'\npython3 -m unittest discover -s tests -p 'test_shell_server.py'"
+  },
+  "inputs": {
+    "title": "Check the interactive viewer seat",
+    "body": "python3 -m unittest discover -s tests -p 'test_input_seat.py'\npython3 -m unittest discover -s tests -p 'test_inner_desktop.py'"
+  },
+  "codex": {
+    "title": "Validate both Codex launch paths",
+    "body": "python3 -m unittest discover -s tests -p 'test_codex_cli.py'\npython3 -m unittest discover -s tests -p 'test_statusline.py'"
+  },
+  "mock": {
+    "title": "Exercise the fixture protocol",
+    "body": "python3 -m unittest discover -s tests -p 'test_mock_fixture.py'\npython3 -m unittest discover -s tests -p 'test_mock_prompts.py'"
+  },
+  "metrics": {
+    "title": "Check shared sampler and thresholds",
+    "body": "python3 -m unittest discover -s tests -p 'test_shared_metrics.py'\npython3 -m unittest discover -s tests -p 'test_observers.py'"
+  },
+  "health": {
+    "title": "Test service readiness and history",
+    "body": "python3 -m unittest discover -s tests -p 'test_health.py'\npython3 -m unittest discover -s tests -p 'test_health_monitor.py'"
+  },
+  "storage": {
+    "title": "Check private log retention",
+    "body": "python3 -m unittest discover -s tests -p 'test_private_logs.py'"
+  },
+  "recovery": {
+    "title": "Test keyring and supervisor policy",
+    "body": "python3 -m unittest discover -s tests -p 'test_keyring.py'\npython3 -m unittest discover -s tests -p 'test_shell_server.py'"
+  },
+  "deploy": {
+    "title": "Run retained deployment regressions",
+    "body": "python3 -m unittest discover -s tests -p 'test_strix.py'\npython3 -m unittest discover -s tests -p 'test_source_delivery.py'"
+  },
+  "workloads": {
+    "title": "Inspect workload templates",
+    "body": "python3 -m unittest discover -s tests -p 'test_templates.py'\npython3 -m unittest discover -s tests -p 'test_workloads.py'"
+  },
+  "runners": {
+    "title": "Verify private runner attribution",
+    "body": "python3 -m unittest discover -s tests -p 'test_runner.py'\npython3 -m unittest discover -s tests -p 'test_resources.py'"
+  },
+  "observability": {
+    "title": "Test observation summaries",
+    "body": "python3 -m unittest discover -s tests -p 'test_reports.py'\npython3 -m unittest discover -s tests -p 'test_activity.py'"
+  },
+  "fixture-docs": {
+    "title": "Write the fixture directory to the job summary",
+    "body": "python3 - <<'PY' >> \"$GITHUB_STEP_SUMMARY\"\nimport sys\nsys.path.insert(0, \"modules/telemetry\")\nfrom mock_llm import turn_request\nprint(turn_request(\"..\")[0][\"reply\"])\nPY"
+  },
+  "digest": {
+    "title": "Upload the public source digest",
+    "body": "python3 platform/fingerprint.py > source.sha256",
+    "artifact": true
+  }
+}
