@@ -71,6 +71,13 @@ def reply(data, folder):
     tmp.replace(folder / "result")
 
 
+def tune_output(fd):
+    # A 64 KiB pipe reports 341 ms of sink latency to GStreamer. WebKit
+    # drops short cues as late before they ever reach pw-play. One frame
+    # packet provides 21.3 ms at stereo 48 kHz without changing volume.
+    return fcntl.fcntl(fd, fcntl.F_SETPIPE_SZ, 4096)
+
+
 def stream(proc, output, folder):
     cmd = folder / "requests"
     if not cmd.is_fifo():
@@ -81,6 +88,7 @@ def stream(proc, output, folder):
     control = os.open(cmd, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
     sound = os.open(output, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
+        tune_output(sound)
         with selectors.DefaultSelector() as watch:
             for fd in (0, control, sound):
                 watch.register(fd, selectors.EVENT_READ)

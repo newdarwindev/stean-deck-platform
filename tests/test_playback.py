@@ -178,6 +178,28 @@ class TestPlayback(unittest.TestCase):
                 channel.request(None, invalid)
             worker.assert_not_called()
 
+    def test_one_audio_packet_of_backpressure_for_short_webkit_cues(self):
+        flags = guest_audio.fcntl
+        if not hasattr(flags, "F_SETPIPE_SZ"):
+            with (
+                patch.object(flags, "F_SETPIPE_SZ", 1, create=True),
+                patch.object(flags, "fcntl", return_value=4096) as f,
+            ):
+                self.assertEqual(guest_audio.tune_output(11), 4096)
+                f.assert_called_once_with(11, 1, 4096)
+            return
+        r, w = os.pipe()
+        try:
+            self.assertEqual(guest_audio.tune_output(r), 4096)
+            self.assertLess(
+                flags.fcntl(r, flags.F_GETPIPE_SZ) / guest_audio.AUDIO, 0.025
+            )
+            self.assertEqual(os.write(w, bytes(4096)), 4096)
+            self.assertEqual(len(os.read(r, 4096)), 4096)
+        finally:
+            os.close(r)
+            os.close(w)
+
     def test_guest_output_is_private_and_has_no_input_source(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
