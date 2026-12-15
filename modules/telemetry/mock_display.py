@@ -158,6 +158,8 @@ def emacs(page):
         "-nw",
         "--load",
         "/game.el",
+        "--eval",
+        f"(with-current-buffer (window-buffer) (setq-local stean-{page.stem}-standalone t))",
     ]
 
 

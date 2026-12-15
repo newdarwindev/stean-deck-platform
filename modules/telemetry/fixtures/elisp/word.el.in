@@ -1,0 +1,36 @@
+(defun sd-shift (letter d)
+  (+ ?A (mod (+ (- letter ?A) d) 26)))
+
+(defun sd-rotate (i &optional back)
+  (let* ((v (sd-v :letters)) (n (length v)) (d (if back -1 1))
+         (next (mod (1+ i) n)))
+    (pcase sd-variant
+      (0 (cl-rotatef (aref v i) (aref v next)))
+      (1 (dotimes (j (/ (1+ i) 2)) (cl-rotatef (aref v j) (aref v (- i j)))))
+      (2 (cl-rotatef (aref v i) (aref v (mod (+ i 2) n))))
+      (3 (aset v i (sd-shift (aref v i) d)))
+      (4 (aset v i (sd-shift (aref v i) d))
+         (aset v next (sd-shift (aref v next) (- d)))))))
+
+(defun sd-init ()
+  (setf (sd-v :letters) (vconcat sd-config))
+  (while (equal (sd-v :letters) (vconcat sd-config))
+    (dotimes (_ 6) (sd-rotate (random (length sd-config)) t))))
+
+(defun sd-play (key)
+  (pcase key
+    ('act (sd-rotate (sd-v :cursor)))
+    ('mark (sd-rotate (sd-v :cursor) t))
+    (_ (sd-motion key (length sd-config) (length sd-config))))
+  (when (equal (sd-v :letters) (vconcat sd-config)) (sd-end)))
+
+(defun sd-board ()
+  (let ((v (sd-v :letters)))
+    (sd-line (sd-dim "L E T T E R S"))
+    (sd-line (mapconcat
+              (lambda (i) (sd-cell (format " %c " (aref v i)) i
+                                   (= (aref v i) (aref sd-config i))))
+              (number-sequence 0 (1- (length v))) " "))
+    (sd-line (sd-dim (format "%d of %d in place"
+                             (cl-count t (cl-map 'list #'= v sd-config)) (length v))))
+    (sd-line (if (> sd-variant 2) "Space forwards    x backwards" "Space applies the move"))))

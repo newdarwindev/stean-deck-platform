@@ -1,0 +1,45 @@
+(defun sd-value (items)
+  (pcase sd-variant
+    (0 (apply #'+ items))
+    (1 (apply #'* items))
+    (2 (cl-loop for x in items for i from 0 sum (if (cl-oddp i) (- x) x)))
+    (3 (apply #'logxor (cons 0 items)))
+    (4 (cl-reduce (lambda (n x) (+ (* 10 n) x)) items :initial-value 0))))
+
+(defun sd-binary (value)
+  (if (= sd-variant 3)
+      (mapconcat (lambda (n) (if (zerop (logand value (ash 1 n))) "0" "1")) '(3 2 1 0) "")
+    (number-to-string value)))
+
+(defun sd-init ()
+  (let* ((size (if (memq sd-variant '(1 3)) 3 4))
+         (tiles (sd-shuffle (number-sequence 1 9))))
+    (setf (sd-v :size) size
+          (sd-v :tiles) tiles
+          (sd-v :target) (sd-value (cl-subseq (sd-shuffle tiles) 0 size))
+          (sd-v :path) nil)))
+
+(defun sd-play (key)
+  (if (eq key 'act)
+      (let* ((n (nth (sd-v :cursor) (sd-v :tiles)))
+             (path (if (= (length (sd-v :path)) (sd-v :size)) nil (sd-v :path))))
+        (unless (memq n path)
+          (setq path (append path (list n)))
+          (setf (sd-v :path) path (sd-v :note) nil)
+          (when (= (length path) (sd-v :size))
+            (if (= (sd-value path) (sd-v :target)) (sd-end)
+              (setf (sd-v :note) "Space to start a fresh set.  u to undo.")))))
+    (sd-motion key 3 9)))
+
+(defun sd-board ()
+  (sd-line (concat (sd-dim "TARGET   ") (sd-b (sd-binary (sd-v :target)))
+                   (sd-dim "       CURRENT   ") (sd-a (sd-binary (sd-value (sd-v :path))))))
+  (dotimes (r 3)
+    (sd-line (mapconcat
+              (lambda (i)
+                (let ((n (nth i (sd-v :tiles))))
+                  (sd-cell (format " %4s " (sd-binary n)) i (memq n (sd-v :path)))))
+              (number-sequence (* r 3) (+ 2 (* r 3))) " ")))
+  (sd-line (concat "Chosen     "
+                   (mapconcat #'sd-binary (sd-v :path) "  ")
+                   (sd-dim (format "     %d/%d" (length (sd-v :path)) (sd-v :size))))))

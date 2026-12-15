@@ -151,8 +151,38 @@ def one_page(name, item):
     return page
 
 
+def emacs_game(name, item):
+    # Each export has a private symbol prefix. Multiple different games can
+    # coexist in a normal Emacs session without replacing each other's commands.
+    base = ROOT / "elisp"
+
+    def literal(value):
+        if isinstance(value, list):
+            return "(" + " ".join(map(literal, value)) + ")"
+        return "nil" if value is None else json.dumps(value, ensure_ascii=False)
+
+    page = (base / "game.el.in").read_text(encoding="utf-8")
+    page = page.replace(
+        "@ENGINE@",
+        (base / (item["engine"] + ".el.in")).read_text(encoding="utf-8").strip(),
+    )
+    page = page.replace("sd-", "stean-" + name + "-")
+    for key, value in {
+        "NAME": name,
+        "NUMBER": f"{list(entries('elisp')).index(name) + 1:02}",
+        "MODE": str(item["mode"]),
+        "RULES": item["body"],
+        "DATA": literal(item.get("data")),
+        "TITLE": item["title"],
+    }.items():
+        page = page.replace("@" + key + "@", value)
+    return page
+
+
 def source(family, name):
     record = entries(family)[name]
+    if family == "elisp":
+        return "emacs-lisp", record["body"], emacs_game(name, record)
     if family == "js":
         return "html", record["body"], one_page(name, record)
     if family in ("ss", "game"):

@@ -1,0 +1,294 @@
+{
+  "press": {
+    "title": "Letterpress",
+    "body": "Swap neighboring letters until you have the name of a flower.",
+    "engine": "word",
+    "mode": 0,
+    "data": "ORCHID"
+  },
+  "prefix": {
+    "title": "Front page",
+    "body": "Reverse the letters up to the cursor. Find a winter sport.",
+    "engine": "word",
+    "mode": 1,
+    "data": "SKIING"
+  },
+  "seam": {
+    "title": "Bookbinder",
+    "body": "Exchange the selected letter with the one two places ahead. Find a type of fabric.",
+    "engine": "word",
+    "mode": 2,
+    "data": "VELVET"
+  },
+  "wheels": {
+    "title": "Alphabet wheels",
+    "body": "Advance each letter one step. Find a citrus fruit.",
+    "engine": "word",
+    "mode": 3,
+    "data": "LEMON"
+  },
+  "duet": {
+    "title": "Duet",
+    "body": "Raise the current letter and lower its neighbor. Find a musical instrument.",
+    "engine": "word",
+    "mode": 4,
+    "data": "PIANO"
+  },
+  "tea": {
+    "title": "Tea garden",
+    "body": "Fill, empty or pour between two pots to measure 4 cups.",
+    "engine": "pour",
+    "mode": 0,
+    "data": [
+      3,
+      5,
+      4
+    ]
+  },
+  "ink": {
+    "title": "Ink workshop",
+    "body": "Measure 5 units of ink with two different bottles.",
+    "engine": "pour",
+    "mode": 1,
+    "data": [
+      4,
+      7,
+      5
+    ]
+  },
+  "dye": {
+    "title": "Indigo studio",
+    "body": "Measure 7 liters of dye. A pour stops at the brim.",
+    "engine": "pour",
+    "mode": 2,
+    "data": [
+      5,
+      9,
+      7
+    ]
+  },
+  "oasis": {
+    "title": "Oasis",
+    "body": "Divide 8 liters in two. No refills or drains.",
+    "engine": "pour",
+    "mode": 3,
+    "data": [
+      8,
+      5,
+      3,
+      4
+    ]
+  },
+  "mill": {
+    "title": "Watermill",
+    "body": "Divide 12 liters in two. Keep every drop.",
+    "engine": "pour",
+    "mode": 4,
+    "data": [
+      12,
+      7,
+      5,
+      6
+    ]
+  },
+  "sum": {
+    "title": "Market day",
+    "body": "Pick four prices that add up to the total.",
+    "engine": "pick",
+    "mode": 0
+  },
+  "product": {
+    "title": "Factor farm",
+    "body": "Pick three factors whose product matches the goal.",
+    "engine": "pick",
+    "mode": 1
+  },
+  "balance": {
+    "title": "Balance beam",
+    "body": "Pick four weights. Alternate between adding and subtracting.",
+    "engine": "pick",
+    "mode": 2
+  },
+  "bits": {
+    "title": "Little circuits",
+    "body": "Pick three 4-bit switches. XOR their values to make the target.",
+    "engine": "pick",
+    "mode": 3
+  },
+  "digits": {
+    "title": "Four digits",
+    "body": "Build the target number from left to right. Use each tile once.",
+    "engine": "pick",
+    "mode": 4
+  },
+  "kite": {
+    "title": "Kite paper",
+    "body": "Weave a five-row flag. The numbers show runs of filled blocks.",
+    "engine": "weave",
+    "mode": 0,
+    "data": [
+      "00100",
+      "01110",
+      "11111",
+      "01110",
+      "00100"
+    ]
+  },
+  "pine": {
+    "title": "Evergreen",
+    "body": "Weave a tree using the counts along both edges.",
+    "engine": "weave",
+    "mode": 1,
+    "data": [
+      "00100",
+      "01110",
+      "11111",
+      "00100",
+      "00100"
+    ]
+  },
+  "hearth": {
+    "title": "Hearth",
+    "body": "Weave a cottage roof and doorway, one stitch at a time.",
+    "engine": "weave",
+    "mode": 2,
+    "data": [
+      "00100",
+      "01110",
+      "11111",
+      "11011",
+      "11011"
+    ]
+  },
+  "arc": {
+    "title": "Rising arch",
+    "body": "Weave a curved arch. Separate groups with blank squares.",
+    "engine": "weave",
+    "mode": 3,
+    "data": [
+      "01110",
+      "11011",
+      "10001",
+      "10001",
+      "11011"
+    ]
+  },
+  "note": {
+    "title": "Bass note",
+    "body": "Weave a musical note using the row and column clues.",
+    "engine": "weave",
+    "mode": 4,
+    "data": [
+      "00111",
+      "00100",
+      "00100",
+      "11100",
+      "11100"
+    ]
+  },
+  "stones": {
+    "title": "Pebble duel",
+    "body": "Take one to three stones. Take the last one to win.",
+    "engine": "duel",
+    "mode": 0,
+    "data": [
+      19,
+      [
+        1,
+        2,
+        3
+      ],
+      0
+    ]
+  },
+  "reverse": {
+    "title": "Last lantern",
+    "body": "Blow out one to three lights. Leave the last one for your rival.",
+    "engine": "duel",
+    "mode": 1,
+    "data": [
+      20,
+      [
+        1,
+        2,
+        3
+      ],
+      1
+    ]
+  },
+  "hops": {
+    "title": "Orchard hops",
+    "body": "Move 1, 3 or 5 steps. Be the first to reach the gate.",
+    "engine": "duel",
+    "mode": 2,
+    "data": [
+      17,
+      [
+        1,
+        3,
+        5
+      ],
+      0
+    ]
+  },
+  "squares": {
+    "title": "Square market",
+    "body": "Buy 1, 4 or 9 units. The last purchase wins.",
+    "engine": "duel",
+    "mode": 3,
+    "data": [
+      18,
+      [
+        1,
+        4,
+        9
+      ],
+      0
+    ]
+  },
+  "copper": {
+    "title": "Copper coins",
+    "body": "Take 1, 2 or 5 coins. Whoever takes the final coin loses.",
+    "engine": "duel",
+    "mode": 4,
+    "data": [
+      21,
+      [
+        1,
+        2,
+        5
+      ],
+      1
+    ]
+  },
+  "snake": {
+    "title": "Blue ribbon",
+    "body": "Steer a growing ribbon through five stars. You can wrap around the edges.",
+    "engine": "trails",
+    "mode": 0
+  },
+  "caves": {
+    "title": "Ink caves",
+    "body": "Collect five crystals among stone pillars. Keep off the walls.",
+    "engine": "trails",
+    "mode": 1
+  },
+  "keys": {
+    "title": "Library run",
+    "body": "Collect pages 1 through 5 in order. Shelves block your path.",
+    "engine": "trails",
+    "mode": 2
+  },
+  "echo": {
+    "title": "Firefly echo",
+    "body": "Catch five lights. After every catch, you control the other end of the trail.",
+    "engine": "trails",
+    "mode": 3
+  },
+  "portal": {
+    "title": "Door to door",
+    "body": "Gather five parcels. The two gates marked O are linked.",
+    "engine": "trails",
+    "mode": 4
+  }
+}
