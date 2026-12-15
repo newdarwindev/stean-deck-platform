@@ -25,6 +25,39 @@ def parse(prompt):
     return {"id": "tts-" + name, "speech": (name, text)}
 
 
+def send(folder, message):
+    """Send exactly one short, atomic message through the private guest channel."""
+    try:
+        meta = folder.lstat()
+        if (
+            not stat.S_ISDIR(meta.st_mode)
+            or meta.st_uid != os.getuid()
+            or meta.st_mode & 0o077
+        ):
+            return False
+        fifo = folder / "requests"
+        if not stat.S_ISFIFO(fifo.lstat().st_mode):
+            return False
+        fd = os.open(fifo, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            mode = os.fstat(fd)
+            if (
+                not stat.S_ISFIFO(mode.st_mode)
+                or mode.st_uid != os.getuid()
+                or mode.st_mode & 0o077
+            ):
+                return False
+            if len(message) > os.fpathconf(fd, "PC_PIPE_BUF") or os.write(
+                fd, message
+            ) != len(message):
+                return False
+        finally:
+            os.close(fd)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def request(name, text, folder=FOLDER, seconds=95):
     if (
         name not in entries("tts")
@@ -39,31 +72,8 @@ def request(name, text, folder=FOLDER, seconds=95):
         + b"\n"
     )
     try:
-        meta = folder.lstat()
-        if (
-            not stat.S_ISDIR(meta.st_mode)
-            or meta.st_uid != os.getuid()
-            or meta.st_mode & 0o077
-        ):
+        if not send(folder, message):
             return UNAVAILABLE
-        fifo = folder / "requests"
-        if not stat.S_ISFIFO(fifo.lstat().st_mode):
-            return UNAVAILABLE
-        fd = os.open(fifo, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        try:
-            mode = os.fstat(fd)
-            if (
-                not stat.S_ISFIFO(mode.st_mode)
-                or mode.st_uid != os.getuid()
-                or mode.st_mode & 0o077
-            ):
-                return UNAVAILABLE
-            if len(message) > os.fpathconf(fd, "PC_PIPE_BUF") or os.write(
-                fd, message
-            ) != len(message):
-                return UNAVAILABLE
-        finally:
-            os.close(fd)
         until = time.monotonic() + seconds
         while time.monotonic() < until:
             time.sleep(0.14)

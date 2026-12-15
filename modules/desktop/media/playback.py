@@ -3,6 +3,8 @@
 import json
 import os
 import re
+from secrets import randbelow
+import shlex
 import select
 import shutil
 import struct
@@ -11,6 +13,7 @@ import threading
 import time
 
 from . import speech, acquire
+import mock_sites
 
 GUEST = (
     "sudo -n install -d -m 0700 -o operator -g operator /run/stean-media && "
@@ -72,6 +75,38 @@ def close(proc):
         proc.wait()
 
 
+def pages_command(ssh_command, guest_port, site, tag, port):
+    if not mock_sites.valid(site, tag) or not 40200 <= port <= 59800:
+        raise ValueError("Unregistered site or port")
+    remote = shlex.join(
+        [
+            "exec",
+            "sudo",
+            "-nHu",
+            "operator",
+            "python3",
+            "-B",
+            "/opt/stean/modules/telemetry/mock_sites.py",
+            "--visit",
+            site,
+            tag,
+            str(port),
+        ]
+    )
+    argv = ssh_command(guest_port, remote)
+    argv[1:1] = [
+        "-R",
+        f"127.0.0.1:{port}:{mock_sites.HOST}:443",
+        "-o",
+        "ExitOnForwardFailure=yes",
+        "-o",
+        "ServerAliveInterval=10",
+        "-o",
+        "ServerAliveCountMax=2",
+    ]
+    return argv
+
+
 class Stream:
     def __init__(self, role, cache, reserve, runtime):
         self.role = role
@@ -79,6 +114,7 @@ class Stream:
         self.reserve = reserve
         self.marker = runtime / f"stean-{role}-audio.json"
         self.active = threading.Lock()
+        self.pages = threading.Lock()
         self.transfers = threading.BoundedSemaphore(2)
         self.frames = 0
         self.voiced = 0
@@ -140,10 +176,40 @@ class Stream:
         finally:
             self.transfers.release()
 
+    def visit(self, site, tag):
+        from guest import ssh_command, PROFILE
+
+        try:
+            guest_port = PROFILE["roles"][self.role]["ssh"]
+            cmd = pages_command(
+                ssh_command, guest_port, site, tag, 40200 + randbelow(19601)
+            )
+            # The SSH channel lasts exactly as long as the guest's WebKit window.
+            # Keep stdin open as a liveness signal even with no keyboard input.
+            with subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            ) as transport:
+                transport.wait()
+        except ERRORS:
+            pass
+        finally:
+            self.pages.release()
+
     def request(self, link, data):
         try:
             ask = json.loads(data)
         except ValueError:
+            return
+        if isinstance(ask, dict) and set(ask) == {"site", "tag"}:
+            if mock_sites.valid(ask["site"], ask["tag"]) and self.pages.acquire(
+                blocking=False
+            ):
+                threading.Thread(
+                    target=self.visit, args=(ask["site"], ask["tag"]), daemon=True
+                ).start()
             return
         if isinstance(ask, dict) and set(ask) == {"ticket", "name", "groups", "family"}:
             if self.transfers.acquire(blocking=False):

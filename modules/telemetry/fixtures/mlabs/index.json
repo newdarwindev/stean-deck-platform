@@ -1,0 +1,130 @@
+{
+  "home": {
+    "title": "Meeting Lab · technical walkthrough",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/index.html?view=terminal"
+  },
+  "call": {
+    "title": "Two AI participants in one call",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/index.html?view=terminal#two-agent-call"
+  },
+  "release": {
+    "title": "Release check and independent evidence",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/index.html?view=terminal#scenario"
+  },
+  "workspaces": {
+    "title": "Lima and Stean workspaces",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/index.html?view=terminal#workspaces"
+  },
+  "cases": {
+    "title": "Rehearsal and live support",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/index.html?view=terminal#use-cases"
+  },
+  "teach": {
+    "title": "Teach-back exercise",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/index.html?view=terminal#teach-back-title"
+  },
+  "stack": {
+    "title": "Proposed components and constraints",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/index.html?view=terminal#capabilities"
+  },
+  "status": {
+    "title": "Component evidence",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/index.html?view=terminal#status-title"
+  },
+  "pilot": {
+    "title": "Early access and pilot fit",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/index.html?view=terminal#early-access"
+  },
+  "teams": {
+    "title": "Meeting Lab for teams",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/business.html"
+  },
+  "scenarios": {
+    "title": "Four business scenarios",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/business.html#scenarios"
+  },
+  "signoff": {
+    "title": "Release sign-off",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/business.html#case-release"
+  },
+  "training": {
+    "title": "Training and operations",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/business.html#case-training"
+  },
+  "support": {
+    "title": "Multilingual support",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/business.html#case-support"
+  },
+  "demo": {
+    "title": "Customer demonstrations",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/business.html#case-demo"
+  },
+  "scope": {
+    "title": "Controls and access boundaries",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/business.html#scope-title"
+  },
+  "proof": {
+    "title": "Readiness and limits",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/business.html#proof"
+  },
+  "fit": {
+    "title": "Selecting a pilot procedure",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/business.html#early-access"
+  },
+  "details": {
+    "title": "Product drill-down",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/drill-down.html"
+  },
+  "example": {
+    "title": "Worked example",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/drill-down.html#worked-example"
+  },
+  "verified": {
+    "title": "Verified capabilities",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/drill-down.html#verified"
+  },
+  "next": {
+    "title": "Planned work",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/drill-down.html#next"
+  },
+  "sources": {
+    "title": "Sources and references",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/drill-down.html#sources"
+  },
+  "handoff": {
+    "title": "Release handoff with Runspindle",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/index.html"
+  },
+  "sequence": {
+    "title": "Observe, approve and reconcile",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/index.html#sequence"
+  },
+  "evidence": {
+    "title": "Recorded component evidence",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/index.html#evidence"
+  },
+  "rehearse": {
+    "title": "Release rehearsal for teams",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/business.html"
+  },
+  "steps": {
+    "title": "How the rehearsal works",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/business.html#sequence"
+  },
+  "results": {
+    "title": "Demonstrated results",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/business.html#evidence"
+  },
+  "lima": {
+    "title": "Lima Workbench · published view",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/assets/01-lima-workbench.webp"
+  },
+  "stean": {
+    "title": "Stean observability · published view",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/assets/02-stean-deck-observability.webp"
+  },
+  "studio": {
+    "title": "Independent feeds · published view",
+    "body": "https://newdarwindev.github.io/meeting-lab-demo/assets/05-studio-independent-feeds.webp"
+  }
+}

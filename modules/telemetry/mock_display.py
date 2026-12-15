@@ -13,13 +13,14 @@ import threading
 import time
 import uuid
 
+import mock_sites
 from mock_dash import local_display
 from mock_sources import ROOT, entries, render, source
 from fixtures import arcade
 
 GUIDES = {"pdf": "PDF", "html": "HTML", "both": "PDF and HTML"}
 GUIDE_ROOT = Path("/opt/stean/guide")
-FAMILIES = ("game", "ss", "js", "elisp", "img", "guide")
+FAMILIES = ("game", "ss", "js", "elisp", "img", "guide", *mock_sites.SITES)
 
 
 def parse(key):
@@ -60,6 +61,13 @@ def message(key, role, output):
         status = "Could not confirm launch. Check the desktop and try again."
     else:
         status = feedback[state[0]]
+    if family in mock_sites.SITES:
+        if (
+            state[0] == "preparing"
+            and output.strip() == f"STEAN-APP {key} {role} preparing"
+        ):
+            status = "Waiting for the published page on " + role.upper()
+        return f"**{title(key)}**  \n{status}\n\n{entries(family)[name]['body']}\n\nAlt+F4 closes the guest browser."
     if family in ("game", "ss", "js", "elisp"):
         return status + "\n\n" + render(family, name)
     if family == "img":
@@ -272,6 +280,13 @@ def launch(key, ticket):
         tmp = notice.with_suffix(".tmp")
         tmp.write_text(state)
         tmp.replace(notice)
+
+    if family in mock_sites.SITES:
+        try:
+            receipt(mock_sites.request(key, ticket, base))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            receipt("failed")
+        return
 
     for old in base.iterdir():
         if re.fullmatch("[0-9a-f]{32}", old.name):

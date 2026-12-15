@@ -25,6 +25,8 @@ SYNOPSIS = {
     "game": "Open-source Linux games and emulators paired with homebrew ROMs.",
     "ss": "Windowed screensaver collections. No idle or lock settings change.",
     "tts": "Speak one line on Strix with .tts voice text. CPU and CUDA voices.",
+    "spindle": "Runspindle sites, fullscreen in this guest. Type .spindle for home.",
+    "mlabs": "Meeting Lab sites, fullscreen in this guest. .mlab also works.",
     "card": "Exhibit cards with a verified read-only Codex tool call.",
 }
 
@@ -113,6 +115,9 @@ def direct_reply(prompts, cards):
     if variant and variant[1].lower() in catalog().get("ss", {}):
         key = "ss-" + variant[1].lower() + "-" + variant[2]
         return {"id": key, "display": key}
+    prompt = re.sub(r"^\.mlab(?=[ \t]|$)", ".mlabs", prompt, flags=re.I | re.ASCII)
+    if prompt.lower() in (".spindle", ".mlabs"):
+        prompt += " home"
     if prompt == "..":
         return {"id": "directory", "reply": directory(contents(cards))}
     if not prompt.startswith("."):
@@ -142,7 +147,7 @@ def direct_reply(prompts, cards):
         return {**item, "reply": book[name]}
     if family == "card":
         return {"card": name}
-    if family in {"game", "ss", "js", "elisp", "img"}:
+    if family in {"game", "ss", "js", "elisp", "img", "spindle", "mlabs"}:
         return {**item, "display": item["id"]}
     if family in {"dash", "langfuse"}:
         return {**item, family: name}

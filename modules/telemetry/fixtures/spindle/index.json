@@ -1,0 +1,130 @@
+{
+  "home": {
+    "title": "Runspindle · execution trace",
+    "body": "https://newdarwindev.github.io/runspindle-demo/index.html"
+  },
+  "workflow": {
+    "title": "Using an existing workflow",
+    "body": "https://newdarwindev.github.io/runspindle-demo/index.html#existing-workflow"
+  },
+  "evidence": {
+    "title": "Evidence and receipts",
+    "body": "https://newdarwindev.github.io/runspindle-demo/index.html#evidence"
+  },
+  "business": {
+    "title": "Repeated work for teams",
+    "body": "https://newdarwindev.github.io/runspindle-demo/business.html"
+  },
+  "examples": {
+    "title": "Business examples",
+    "body": "https://newdarwindev.github.io/runspindle-demo/business.html#examples"
+  },
+  "details": {
+    "title": "Product drill-down",
+    "body": "https://newdarwindev.github.io/runspindle-demo/drill-down.html"
+  },
+  "example": {
+    "title": "Worked example",
+    "body": "https://newdarwindev.github.io/runspindle-demo/drill-down.html#worked-example"
+  },
+  "verified": {
+    "title": "Verified capabilities",
+    "body": "https://newdarwindev.github.io/runspindle-demo/drill-down.html#verified"
+  },
+  "next": {
+    "title": "Planned work",
+    "body": "https://newdarwindev.github.io/runspindle-demo/drill-down.html#next"
+  },
+  "sources": {
+    "title": "Sources and references",
+    "body": "https://newdarwindev.github.io/runspindle-demo/drill-down.html#sources"
+  },
+  "portfolio": {
+    "title": "Seven recorded workflows",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html"
+  },
+  "workflows": {
+    "title": "Workflow index",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html#workflows"
+  },
+  "bakery": {
+    "title": "Bakery preparation",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html#bakery-prep"
+  },
+  "bookkeeper": {
+    "title": "Bookkeeper deposit",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html#bookkeeper-deposit"
+  },
+  "invoices": {
+    "title": "Subcontractor invoices",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html#subcontractor-invoices"
+  },
+  "staffing": {
+    "title": "Staffing and billing",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html#staffing-billing"
+  },
+  "returns": {
+    "title": "Vintage returns",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html#vintage-returns"
+  },
+  "produce": {
+    "title": "Produce packing",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html#produce-packing"
+  },
+  "contract": {
+    "title": "Consultancy contract",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html#consultancy-contract"
+  },
+  "provenance": {
+    "title": "Portfolio sources and methods",
+    "body": "https://newdarwindev.github.io/runspindle-demo-suite/portfolio/index.html#provenance"
+  },
+  "bloomberg": {
+    "title": "Workflow concept for Bloomberg",
+    "body": "https://newdarwindev.github.io/runspindle_for_bloomberg/index.html"
+  },
+  "research": {
+    "title": "Research status",
+    "body": "https://newdarwindev.github.io/runspindle_for_bloomberg/index.html#research-status"
+  },
+  "method": {
+    "title": "Verification method",
+    "body": "https://newdarwindev.github.io/runspindle_for_bloomberg/index.html#method"
+  },
+  "case": {
+    "title": "Synthetic console case",
+    "body": "https://newdarwindev.github.io/runspindle_for_bloomberg/index.html#case-example"
+  },
+  "search": {
+    "title": "Search 40 examples",
+    "body": "https://newdarwindev.github.io/runspindle_for_bloomberg/index.html#workflows"
+  },
+  "gallery": {
+    "title": "Concept gallery",
+    "body": "https://newdarwindev.github.io/runspindle_for_bloomberg/index.html#gallery"
+  },
+  "assets": {
+    "title": "Research assets",
+    "body": "https://newdarwindev.github.io/runspindle_for_bloomberg/index.html#sources"
+  },
+  "prototype": {
+    "title": "Interactive synthetic console",
+    "body": "https://newdarwindev.github.io/runspindle_for_bloomberg/prototype.html"
+  },
+  "handoff": {
+    "title": "Release handoff with Meeting Lab",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/index.html"
+  },
+  "sequence": {
+    "title": "Release handoff sequence",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/index.html#sequence"
+  },
+  "proof": {
+    "title": "Recorded evidence",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/index.html#evidence"
+  },
+  "teams": {
+    "title": "Business rehearsal",
+    "body": "https://newdarwindev.github.io/meeting-runspindle-demo/business.html"
+  }
+}
