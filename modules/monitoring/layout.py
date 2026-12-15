@@ -29,16 +29,24 @@ def positions(role, w, h):
         else:
             frames.update({name: (i, 0, 0, w, h) for i, name in enumerate(panels, 1)})
         return frames
-    lower = min(224, round(h * 0.22))
+    frames = target_frames("left", (0, 0, w, h))
+    _, y, width, height = frames["Langfuse Monitor"]
+    frames.update(
+        {
+            "Deck controls": (width + 16, y, max(1, w - width - 24), height),
+        }
+    )
     return {
+        **{name: (0, *rect) for name, rect in frames.items()},
         "Console resources": (3, 0, 0, w, h),
-        "Langfuse Monitor": (0, 8, 8, min(w - 16, round(w * 0.76)), h - lower - 48),
-        "Codex Agents": (0, 24, h - lower - 12, w - 48, lower),
+        "Isolated kiosk": (1, 0, 0, w, h),
     }
 
 
 def output(*args):
-    return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL)
+    return subprocess.check_output(
+        args, text=True, stderr=subprocess.DEVNULL, timeout=4
+    )
 
 
 def workarea():
@@ -62,6 +70,9 @@ def place(wid, origin, frame):
         "_NET_WM_STATE",
     )
     match = re.search(r"EXTENTS\(CARDINAL\) = (\d+), (\d+), (\d+), (\d+)", props)
+    if "_NET_WM_STATE_FULLSCREEN" in props:
+        # F11 is a deliberate operator request, including small native TUIs.
+        return True
     if "_NET_WM_STATE_MAXIMIZED_" in props:
         subprocess.run(
             ["wmctrl", "-ir", wid, "-b", "remove,maximized_vert,maximized_horz"],
@@ -208,13 +219,13 @@ def main():
             x, y, w, h = workarea()
             frames = positions(socket.gethostname().split(".")[0], w, h)
             seen = {}
-            for line in output("wmctrl", "-l").splitlines():
-                parts = line.split(None, 3)
-                if len(parts) < 4 or parts[3] not in frames:
+            for line in output("wmctrl", "-lG").splitlines():
+                parts = line.split(None, 7)
+                if len(parts) < 8 or parts[7] not in frames:
                     continue
-                wid, _, _, title = parts
+                wid, title = parts[0], parts[7]
                 frame = frames[title]
-                sig = (x, y, frame)
+                sig = (x, y, frame, tuple(parts[1:6]))
                 if last.get(wid) == sig or place(wid, (x, y), frame):
                     seen[wid] = sig
             last = seen
@@ -225,6 +236,7 @@ def main():
 
 if __name__ == "__main__":
     import sys
+
     if len(sys.argv) == 2:
         monitor(sys.argv[1])
     else:

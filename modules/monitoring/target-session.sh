@@ -1,39 +1,19 @@
 #!/bin/bash
-set -eu
-export K3S_CONFIG_FILE=/dev/null KUBECONFIG="$HOME/.kube/config"
-role=$(hostname -s)
-[[ $role != kiosk ]] || exec sh /opt/stean/modules/monitoring/kiosk/start.sh
+set -euo pipefail
 base=/opt/stean/modules/monitoring
 if [[ ! -e /opt/stean/.persistent-workstation ]]; then
     exec bash "$base/console-desktop.sh"
 fi
-agents() {
-    while xset q >/dev/null 2>&1; do
-        xfce4-terminal --disable-server --title='Codex Agents' --hide-menubar --hide-toolbar --hide-scrollbar \
-        -x env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus" tmux new-session -A -s codex-agents "watch -tn 5 /opt/stean/modules/monitoring/agents.sh"
-        sleep 12
-    done
-}
-if [[ $role == right ]]; then
-    names=("Observe" "Resources" "Repositories" "KPIs")
-else
-    names=("Monitor" "Kiosk" "Browsers" "Console")
-fi
-props=()
-for name in "${names[@]}"; do props+=(-t string -s "$name"); done
-xfconf-query -c xfwm4 -p /general/workspace_count -s 4
-xfconf-query -c xfwm4 -p /general/workspace_names -n -a "${props[@]}"
-agents &
-if [[ $role == right ]]; then
-    urxvt -name strix-observe -title 'STRIX OBSERVE' +sb -bg '#101923' -fg '#e2e8f0' -e bash "$base/right/observe.sh" &
-    for title in Resources 'Repositories and Actions' 'Engineering KPIs'; do
-        python3 "$base/right/panel.py" "$title" &
-    done
-else
-    python3 "$base/left/report.py" &
-    bash /opt/stean/modules/desktop/start-kiosk.sh &
-    python3 "$base/left/observations.py" &
-    python3 "$base/left/browsers.py" 2 &
-    python3 "$base/right/panel.py" "Console resources" &
-fi
-exec python3 "$base/layout.py"
+
+# Xfce in xrdp uses a private session bus. Import only this login's display
+# information into the dedicated unit, leaving the user manager bus alone.
+umask 077
+runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+[[ $DISPLAY =~ ^:[0-9]+(\.[0-9]+)?$ ]]
+[[ $(id -un) == operator ]]
+tmp=$(mktemp "$runtime/stean-ui.XXXXXX")
+printf 'DISPLAY=%s\nXAUTHORITY=%s\nDBUS_SESSION_BUS_ADDRESS=%s\nXDG_CACHE_HOME=%s\n' \
+    "$DISPLAY" "${XAUTHORITY:-$HOME/.Xauthority}" "$DBUS_SESSION_BUS_ADDRESS" \
+    "${XDG_CACHE_HOME:-$HOME/.cache}" > "$tmp"
+mv "$tmp" "$runtime/stean-ui.env"
+DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" systemctl --user restart stean-ui.service
