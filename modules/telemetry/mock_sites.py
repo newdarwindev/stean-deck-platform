@@ -53,6 +53,17 @@ def valid(key, tag):
 def browser(env, folder, url):
     hosts = folder / "hosts"
     hosts.write_text("127.0.0.1 localhost " + HOST + "\n")
+    # Directly published visual references use WebKit's image document.
+    # Center those only. Leave the actual apps and their own CSS untouched.
+    style = folder / "published.css"
+    style.write_text(
+        "body:has(>img:only-child[src*='/meeting-lab-demo/assets/'][src$='.webp']) {"
+        "margin:0!important; height:100vh!important; display:grid!important;"
+        "place-items:center!important; background:#0c121c!important}"
+        "body>img:only-child[src*='/meeting-lab-demo/assets/'][src$='.webp'] {"
+        "width:100vw!important; height:100vh!important; object-fit:contain!important;"
+        "margin:0!important; max-height:none!important; max-width:none!important}"
+    )
     private = {
         **env,
         "HOME": str(folder),
@@ -105,7 +116,9 @@ def browser(env, folder, url):
         "-d",
         "-g",
         "-n",
-        "-m",
+        "-M",
+        "-C",
+        str(style),
         "-S",
         url,
     ]

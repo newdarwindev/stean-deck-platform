@@ -88,6 +88,11 @@ class Published(unittest.TestCase):
             for flag in ("--die-with-parent", "-F", "-T", "-x", "-d"):
                 self.assertIn(flag, cmd)
             self.assertNotIn("-t", cmd)
+            self.assertIn("-M", cmd)
+            css = Path(cmd[cmd.index("-C") + 1]).read_text()
+            self.assertIn("object-fit:contain", css)
+            self.assertIn("img:only-child", css)
+            self.assertIn("/meeting-lab-demo/assets/", css)
             self.assertEqual(
                 cmd[-1],
                 "https://newdarwindev.github.io:45123/meeting-lab-demo/index.html?view=terminal#workspaces",
