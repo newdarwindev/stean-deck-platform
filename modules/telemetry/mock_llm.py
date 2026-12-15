@@ -15,6 +15,7 @@ from mock_prompts import direct_reply
 import mock_dash
 import mock_langfuse
 import mock_speech
+import mock_display
 
 ADDRESS = ("127.0.0.1", 17601)
 MODEL = "gpt-5.5"
@@ -43,7 +44,10 @@ def content_text(content):
 def tool_arguments(fixture_id):
     family, _, name = fixture_id.partition("-")
     live = {"dash": mock_dash.ACTIONS, "langfuse": mock_langfuse.REPORTS}
-    if family in live and name in live[family]:
+    if family in mock_display.FAMILIES and fixture_id not in FIXTURES:
+        mock_display.parse(fixture_id)
+        script = Path(__file__).with_name("mock_display.py").resolve()
+    elif family in live and name in live[family]:
         script = Path(__file__).with_name(f"mock_{family}.py").resolve()
         fixture_id = name
     else:
@@ -64,7 +68,11 @@ def tool_output(text):
 
 def live_turn(direct, result, ordinal):
     role = socket.gethostname().partition(".")[0]
-    if "dash" in direct:
+    if "display" in direct:
+        name = direct["display"]
+        label = mock_display.title(name)
+        allowed = role in ("left", "right")
+    elif "dash" in direct:
         name = direct["dash"]
         label = mock_dash.ACTIONS[name]
         allowed = mock_dash.enabled(name, role)
@@ -90,6 +98,12 @@ def live_turn(direct, result, ordinal):
     if result.get("call_id") != call_id:
         raise ValueError("View call ID does not match")
     output = tool_output(content_text(result.get("output")))
+    if "display" in direct:
+        return (
+            {**direct, "reply": mock_display.message(name, role, output)},
+            call_id,
+            "reply",
+        )
     if "langfuse" in direct:
         return (
             {**direct, "reply": mock_langfuse.result(name, role, output)},
@@ -125,7 +139,7 @@ def turn_request(items):
     direct = direct_reply(prompts, FIXTURES)
     if direct and "card" in direct:
         prompt = "[stean:" + direct["card"] + "]"
-    elif direct and ("dash" in direct or "langfuse" in direct):
+    elif direct and any(k in direct for k in ("dash", "langfuse", "display")):
         return live_turn(direct, result, len(prompts))
     elif direct:
         if result is not None:

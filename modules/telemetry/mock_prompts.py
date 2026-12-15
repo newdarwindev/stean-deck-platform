@@ -57,7 +57,7 @@ def directory(books):
     count = sum(len(book) for book in books.values())
     parts = [
         f"**Stean Deck · {count} fixtures**",
-        "Enter `.family list` for descriptions or `.family name` to select one. Try `.dash status`.",
+        "Enter `.family list` for descriptions or `.family name` to select one. Try `.dash status`. Open `..pdf`, `..html` or `...` for both.",
         table(
             ["Family", "Count", "Synopsis"],
             [
@@ -104,6 +104,15 @@ def direct_reply(prompts, cards):
     if prompt.lower().startswith(".tts"):
         if request := mock_speech.parse(prompt):
             return request
+    if prompt in ("..pdf", "..html", "..."):
+        view = {"..pdf": "pdf", "..html": "html", "...": "both"}[prompt]
+        return {"id": "guide-" + view, "display": "guide-" + view}
+    variant = re.fullmatch(
+        r"\.ss[ \t]+([a-z0-9-]+)[ \t]+([123])", prompt, re.ASCII | re.I
+    )
+    if variant and variant[1].lower() in catalog().get("ss", {}):
+        key = "ss-" + variant[1].lower() + "-" + variant[2]
+        return {"id": key, "display": key}
     if prompt == "..":
         return {"id": "directory", "reply": directory(contents(cards))}
     if not prompt.startswith("."):
@@ -133,6 +142,8 @@ def direct_reply(prompts, cards):
         return {**item, "reply": book[name]}
     if family == "card":
         return {"card": name}
+    if family in {"game", "ss", "js", "elisp", "img"}:
+        return {**item, "display": item["id"]}
     if family in {"dash", "langfuse"}:
         return {**item, family: name}
 

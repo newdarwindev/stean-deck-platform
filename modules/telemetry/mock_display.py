@@ -1,0 +1,435 @@
+"""Run a named fixture on the operator's current Xfce workspace."""
+
+import fcntl
+import os
+from pathlib import Path
+import re
+import shlex
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+
+from mock_dash import local_display
+from mock_sources import ROOT, entries, render, source
+from fixtures import arcade
+
+GUIDES = {"pdf": "PDF", "html": "HTML", "both": "PDF and HTML"}
+GUIDE_ROOT = Path("/opt/stean/guide")
+FAMILIES = ("game", "ss", "js", "elisp", "img", "guide")
+
+
+def parse(key):
+    family, _, name = key.partition("-")
+    if family not in FAMILIES or not re.fullmatch("[a-z0-9-]+", name):
+        raise ValueError("Not a display fixture")
+    variant = 1
+    if family == "ss" and name[-2:] in ("-1", "-2", "-3"):
+        name, variant = name[:-2], int(name[-1])
+    if name not in (GUIDES if family == "guide" else entries(family)):
+        raise ValueError("Unknown fixture")
+    return family, name, variant
+
+
+def title(key):
+    family, name, variant = parse(key)
+    if family == "guide":
+        return "Fixture handbook · " + GUIDES[name]
+    if family == "ss":
+        return "XScreenSaver · " + arcade.BOOKS[family][name]["programs"][variant - 1]
+    return entries(family)[name]["title"]
+
+
+def message(key, role, output):
+    family, name, _ = parse(key)
+    state = output.strip().split()[-1:] or [""]
+    feedback = {
+        "opened": "Opened on " + role.upper(),
+        "focused": "Already open on " + role.upper(),
+        "preparing": "Opening on "
+        + role.upper()
+        + ". First use can take a moment while Strix verifies the download.",
+    }
+    if (
+        output.strip() != f"STEAN-APP {key} {role} {state[0]}"
+        or state[0] not in feedback
+    ):
+        status = "Could not confirm launch. Check the desktop and try again."
+    else:
+        status = feedback[state[0]]
+    if family in ("game", "ss", "js", "elisp"):
+        return status + "\n\n" + render(family, name)
+    if family == "img":
+        return f"**{title(key)}**  \n{status}\n\n{entries(family)[name]['body']}\n\nUse ← and → to browse. Esc closes the gallery."
+    return f"**{title(key)}**  \n{status}\n\nUse the PDF’s bookmarks or search the website by command and topic."
+
+
+def runtime():
+    return Path(f"/run/user/{os.getuid()}/stean-fixtures")
+
+
+def terminal(label, cmd):
+    return [
+        "/usr/bin/xfce4-terminal",
+        "--disable-server",
+        "--hide-menubar",
+        "--hide-toolbar",
+        "--hide-scrollbar",
+        "--dynamic-title-mode=none",
+        "--title=" + label,
+        "--font=DejaVu Sans Mono 10",
+        "--geometry=82x26",
+        "--color-bg=#0c1522",
+        "--color-text=#dce9f7",
+        "-x",
+        *cmd,
+    ]
+
+
+def browser(page, folder):
+    env = {
+        **os.environ,
+        "HOME": str(folder),
+        "XDG_CACHE_HOME": str(folder / "cache"),
+        "WEBKIT_DISABLE_DMABUF_RENDERER": "1",
+        "WEBKIT_DISABLE_COMPOSITING_MODE": "1",
+    }
+    return subprocess.Popen(
+        ["/usr/bin/surf", "-a", "a", "-d", "-f", "-g", "-n", "-m", "-S", page.as_uri()],
+        env=env,
+    )
+
+
+def reader(page):
+    roots, state = arcade.install("guide", "pdf")
+    cmd = arcade.sandbox(roots, state, True, os.environ)
+    return subprocess.Popen(
+        cmd + ["--ro-bind", str(page), "/guide.pdf", "/usr/bin/zathura", "/guide.pdf"]
+    )
+
+
+def emacs(page):
+    roots, state = arcade.install("elisp", "emacs")
+    cmd = arcade.sandbox(roots, state, False, os.environ)
+    return cmd + [
+        "--ro-bind",
+        str(page),
+        "/game.el",
+        "/usr/bin/emacs-nox",
+        "-Q",
+        "-nw",
+        "--load",
+        "/game.el",
+    ]
+
+
+def spawn(key, folder):
+    family, name, variant = parse(key)
+    py = "/usr/bin/python3"
+    if family == "guide":
+        if name in ("pdf", "both"):
+            yield reader(GUIDE_ROOT / "stean-fixtures.pdf")
+        if name in ("html", "both"):
+            yield browser(GUIDE_ROOT / "index.html", folder)
+    elif family == "img":
+        yield subprocess.Popen([py, "-B", str(ROOT / "img/gallery.py"), name])
+    elif family in ("js", "elisp"):
+        page = folder / (name + (".html" if family == "js" else ".el"))
+        page.write_text(source(family, name)[2], encoding="utf-8")
+        if family == "js":
+            yield browser(page, folder)
+        else:
+            yield subprocess.Popen(terminal(title(key), emacs(page)))
+    else:
+        game = family == "game"
+        if game and arcade.BOOKS[family][name].get("kind") == "Terminal":
+            arcade.install(family, name)
+            cmd = [py, "-B", str(ROOT / "arcade.py"), "play", family, name]
+            yield subprocess.Popen(terminal(title(key), cmd))
+        else:
+            cmd = arcade.command(family, name, variant)
+            fds = arcade.inherited(cmd)
+            try:
+                yield subprocess.Popen(cmd, pass_fds=fds)
+            finally:
+                for fd in fds:
+                    os.close(fd)
+
+
+def windows():
+    data = subprocess.check_output(["wmctrl", "-lpG"], text=True, timeout=3)
+    return {
+        p[0]: int(p[2])
+        for line in data.splitlines()
+        if len(p := line.split(None, 8)) >= 8 and p[1] != "-1"
+    }
+
+
+def place(windows, full):
+    from mock_dash import Desktop
+
+    role = socket.gethostname().split(".")[0]
+    index, size = Desktop(role, os.environ).workspace()
+    w, h = map(int, size.split("x"))
+    for i, wid in enumerate(windows):
+        if full:
+            sys.path.insert(0, str(ROOT.parents[1] / "monitoring"))
+            import layout
+
+            x = w * i // len(windows)
+            frame = (index, x + 4, 4, w * (i + 1) // len(windows) - x - 8, h - 8)
+            layout.place(wid, (0, 0), frame)
+        else:
+            info = subprocess.check_output(
+                ["xwininfo", "-id", wid], text=True, timeout=2
+            )
+            width, height = (
+                int(re.search(field + r":\s+(\d+)", info)[1])
+                for field in ("Width", "Height")
+            )
+            if width < w or height < h:
+                x, y = max(0, (w - width) // 2), max(0, (h - height - 30) // 2)
+                subprocess.run(
+                    ["wmctrl", "-ir", wid, "-e", f"0,{x},{y},-1,-1"],
+                    capture_output=True,
+                    timeout=2,
+                )
+        subprocess.run(["wmctrl", "-ia", wid], capture_output=True, timeout=2)
+
+
+def mapped(child, before, progress, seconds=26):
+    deadline = time.monotonic() + seconds
+    while child.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.2)
+        after = windows()
+        fresh = {
+            wid: pid
+            for wid, pid in after.items()
+            if wid not in before and not any(pid == p.pid for p in progress)
+        }
+        exact = [wid for wid, pid in fresh.items() if pid == child.pid]
+        # Xlib games without EWMH PIDs and applications in private PID namespaces.
+        fallback = [wid for wid, pid in fresh.items() if pid in (0, 1, 2, 3)]
+        choices = exact or fallback
+        if len(choices) == 1:
+            time.sleep(0.24)
+            if child.poll() is None and choices[0] in windows():
+                return choices[0]
+    raise RuntimeError("No window appeared")
+
+
+def dialog(key, error=False):
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, GLib
+
+    sys.path.insert(0, str(ROOT.parents[1] / "monitoring"))
+    from design import style, label
+
+    win = Gtk.Window(
+        title="Stean Deck · " + ("Launch notice" if error else "Preparing")
+    )
+    style(win)
+    win.set_position(Gtk.WindowPosition.CENTER)
+    win.set_resizable(False)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=24)
+    box.add(label(title(key), "title"))
+    if error:
+        box.add(
+            label(
+                "Could not open this fixture. Check the workstation connection.",
+                "warning",
+            )
+        )
+        button = Gtk.Button(label="Close")
+        button.connect("clicked", lambda *_: win.destroy())
+        box.add(button)
+    else:
+        row = Gtk.Box(spacing=10)
+        spin = Gtk.Spinner()
+        spin.start()
+        row.add(spin)
+        row.add(label("Preparing the application and checking its files…", "accent"))
+        box.add(row)
+        GLib.timeout_add_seconds(320, lambda: win.destroy())
+    win.add(box)
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
+
+
+def launch(key, ticket):
+    family, _, _ = parse(key)
+    base = runtime()
+    base.mkdir(mode=0o700, exist_ok=True)
+    notice = base / ticket
+
+    def receipt(state):
+        tmp = notice.with_suffix(".tmp")
+        tmp.write_text(state)
+        tmp.replace(notice)
+
+    for old in base.iterdir():
+        if re.fullmatch("[0-9a-f]{32}", old.name):
+            try:
+                if time.time() - old.stat().st_mtime > 600:
+                    old.unlink(missing_ok=True)
+            except OSError:
+                pass
+    with (base / (key + ".lock")).open("a+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            lock.seek(0)
+            ids = [
+                wid
+                for wid in lock.read().split()
+                if re.fullmatch("0x[0-9a-f]+", wid) and wid in windows()
+            ]
+            for wid in ids:
+                subprocess.run(["wmctrl", "-ia", wid], timeout=3)
+            receipt("focused" if ids else "preparing")
+            return
+        lock.seek(0)
+        lock.truncate()
+        receipt("preparing")
+        apps = []
+        ids = []
+        overlay = []
+
+        def progress():
+            overlay.append(
+                subprocess.Popen([sys.executable, "-B", __file__, "--progress", key])
+            )
+
+        timer = threading.Timer(1.75, progress)
+        timer.start()
+        failed = False
+        try:
+            with tempfile.TemporaryDirectory(dir=base) as temp:
+                try:
+                    before = windows()
+                    for child in spawn(key, Path(temp)):
+                        apps.append(child)
+                        wid = mapped(child, before, overlay)
+                        before[wid] = child.pid
+                        ids.append(wid)
+                    lock.write(" ".join(ids))
+                    lock.flush()
+                    place(
+                        ids,
+                        family in ("guide", "js", "elisp", "img")
+                        or (
+                            family == "game"
+                            and arcade.BOOKS[family][parse(key)[1]].get("kind")
+                            == "Terminal"
+                        ),
+                    )
+                    receipt("opened")
+                except (
+                    RuntimeError,
+                    OSError,
+                    subprocess.SubprocessError,
+                    ValueError,
+                    KeyError,
+                ):
+                    failed = True
+                    receipt("failed")
+                finally:
+                    timer.cancel()
+                    timer.join()
+                    for child in overlay:
+                        if child.poll() is None:
+                            child.terminate()
+                        child.wait()
+                if failed and not any(child.poll() is None for child in apps):
+                    dialog(key, True)
+                for child in apps:
+                    child.wait()
+        finally:
+            if not failed and not apps:
+                receipt("failed")
+            if notice.exists() and time.time() - notice.stat().st_mtime > 8:
+                notice.unlink(missing_ok=True)
+
+
+def request(key):
+    parse(key)
+    env = local_display()
+    ticket = uuid.uuid4().hex
+    env.update(
+        USER="operator",
+        LOGNAME="operator",
+        LANG="C.UTF-8",
+        NO_AT_BRIDGE="1",
+        DBUS_SESSION_BUS_ADDRESS="unix:path=" + env["XDG_RUNTIME_DIR"] + "/bus",
+    )
+    # Use the desktop's existing tmux server. No new daemon or listening port.
+    cmd = [
+        "/usr/bin/env",
+        "-i",
+        *(f"{k}={v}" for k, v in env.items()),
+        "/usr/bin/python3",
+        "-B",
+        str(Path(__file__).resolve()),
+        "--launch",
+        key,
+        ticket,
+    ]
+    subprocess.run(
+        [
+            "tmux",
+            "-N",
+            "-L",
+            "default",
+            "run-shell",
+            "-b",
+            "-t",
+            "codex-agents:",
+            "exec " + shlex.join(cmd) + " >/dev/null 2>&1",
+        ],
+        check=True,
+        timeout=3,
+        env=env,
+    )
+    ack = runtime() / ticket
+    until = time.monotonic() + 6
+    status = "unavailable"
+    while time.monotonic() < until:
+        time.sleep(0.1)
+        if ack.is_file():
+            status = ack.read_text()
+            if status != "preparing":
+                break
+    if status != "preparing":
+        try:
+            ack.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return status
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    role = socket.gethostname().split(".")[0]
+    if role not in ("left", "right"):
+        sys.exit("Use on an enrolled Stean guest")
+    if (
+        len(sys.argv) == 4
+        and sys.argv[1] == "--launch"
+        and re.fullmatch("[a-f0-9]{32}", sys.argv[3])
+    ):
+        launch(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == "--progress":
+        dialog(sys.argv[2])
+    else:
+        key = sys.argv[1]
+        try:
+            state = request(key)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            state = "unavailable"
+        print(f"STEAN-APP {key} {role} {state}")
