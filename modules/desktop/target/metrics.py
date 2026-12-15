@@ -1,7 +1,10 @@
 """Read a target's own counters as operator. Optional host values are aggregate only."""
 
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import json
+import re
+import sys
 import os
 from pathlib import Path
 import shutil
@@ -14,10 +17,10 @@ from urllib.request import urlopen
 HOST = Path("/var/lib/stean-host-capacity/sample.json")
 
 
-def run(*args):
+def run(*args, timeout=4):
     try:
         return subprocess.check_output(
-            args, text=True, stderr=subprocess.DEVNULL, timeout=3
+            args, text=True, stderr=subprocess.DEVNULL, timeout=timeout
         ).strip()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -102,27 +105,57 @@ def memory():
     )
 
 
-def running(kind):
-    lines = run(kind, "ps", "--format", "{{.Names}}")
-    return None if lines is None else lines.splitlines()
+SLOTS = ("sdp-slot@0", "sdp-slot@2")
+RUNTIME = Path("/run/user") / str(os.getuid())
+CACHE = RUNTIME / "stean-metrics.json"
+MAX_AGE = 18
+PERIOD = 6
 
 
 def cluster():
-    data = run(
+    # A single, server-printed Table query. Never pass manifests, Secrets or
+    # container arguments through a display or write them to the sample.
+    table = run(
         "kubectl",
-        "--request-timeout=2s",
+        "--request-timeout=4s",
         "get",
-        "pods",
+        "nodes,pods",
         "-A",
-        "-o",
-        "custom-columns=PHASE:.status.phase,READY:.status.conditions[?(@.type=='Ready')].status",
         "--no-headers",
+        timeout=6,
     )
-    if not data:
+    node = None
+    pods = []
+    for line in (table or "").splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[0].startswith("node/"):
+            if node is not None:
+                raise ValueError("Unexpected second cluster node")
+            node = fields[0][5:] + " " + fields[1].split(",")[0]
+        elif (
+            len(fields) >= 4
+            and fields[1].startswith("pod/")
+            and re.fullmatch(r"\d+/\d+", fields[2])
+            and fields[3] != "Completed"
+        ):
+            name = re.sub(r"-[a-z0-9]{8,10}-[a-z0-9]{5}$", "", fields[1][4:])
+            pods.append([name, fields[2], fields[3]])
+    return node, pods
+
+
+def engine(kind):
+    table = run(
+        kind, "ps", "-a", "--format", "{{.Names}}|{{.State}}|{{.Status}}|{{.Image}}"
+    )
+    if table is None:
         return None
-    rows = [line.split() for line in data.splitlines() if line.strip()]
-    active = [row for row in rows if row[0] not in {"Succeeded", "Failed"}]
-    return [sum(row[-1] == "True" for row in active), len(active)]
+    return [line.split("|", 3) for line in table.splitlines() if line.count("|") == 3]
+
+
+def is_ready(pod):
+    _, count, status = pod
+    ready, _, total = count.partition("/")
+    return status == "Running" and ready == total and ready != "0"
 
 
 def ready():
@@ -143,67 +176,112 @@ def host_sample(path=HOST):
     return None
 
 
-def sample():
+def collect():
     role = socket.gethostname().split(".")[0]
+    if role not in ("left", "right"):
+        raise ValueError("Metrics are scoped to the two lab guests")
     os.environ.update(
         KUBECONFIG=str(Path.home() / ".kube/config"),
         K3S_CONFIG_FILE="/dev/null",
-        XDG_RUNTIME_DIR=f"/run/user/{os.getuid()}",
+        XDG_RUNTIME_DIR=str(RUNTIME),
     )
     disk = shutil.disk_usage("/")
     data = dict(
         role=role,
+        checked=time.monotonic(),
         temperature=temperature(),
         disk=round(100 * disk.used / disk.total),
         freeGiB=round(disk.free / 1024**3, 1),
+        cpu=interval_cpu(RUNTIME),
         **memory(),
     )
-    data["cpu"] = interval_cpu(Path(os.environ["XDG_RUNTIME_DIR"]))
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        pods = pool.submit(cluster)
-        node = pool.submit(
-            run,
-            "kubectl",
-            "--request-timeout=2s",
-            "get",
-            "nodes",
-            "-o",
-            "jsonpath={.items[0].status.conditions[?(@.type=='Ready')].status}",
-        )
+    local = {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        kube = pool.submit(cluster)
         if role == "left":
-            service = pool.submit(ready)
+            data["langfuse"] = ready()
         if role == "right":
-            docker = pool.submit(running, "docker")
-            podman = pool.submit(running, "podman")
-            slots = pool.submit(
-                run,
-                "systemctl",
-                "show",
-                "sdp-slot@0",
-                "sdp-slot@2",
-                "--property=ActiveState",
-                "--value",
+            docker = pool.submit(engine, "docker")
+            podman = pool.submit(engine, "podman")
+            entries = (
+                run("systemctl", "show", *SLOTS, "--property=ActiveState", "--value")
+                or ""
+            ).split()
+            data["slots"] = (
+                entries.count("active") if len(entries) == len(SLOTS) else None
             )
-        data["pods"] = pods.result()
-        data["node"] = {"True": True, "False": False}.get(node.result())
-        if role == "left":
-            data["langfuse"] = service.result()
-        if role == "right":
-            entries = slots.result()
-            data["slots"] = None if not entries else entries.split().count("active")
+            local["units"] = dict(
+                zip(
+                    SLOTS,
+                    entries if data["slots"] is not None else ["unknown"] * len(SLOTS),
+                )
+            )
             processes = run("ps", "-eo", "comm=")
             data["qemu"] = (
                 sum(
-                    1 for row in processes.splitlines() if row.startswith("qemu-system")
+                    1
+                    for row in processes.splitlines()
+                    if row.strip().startswith("qemu-system")
                 )
                 if processes
                 else None
             )
-            data["docker"] = docker.result()
-            data["podman"] = podman.result()
+            for name, rows in [
+                ("docker", docker.result()),
+                ("podman", podman.result()),
+            ]:
+                local[name] = rows
+                data[name] = (
+                    None
+                    if rows is None
+                    else [row[0] for row in rows if row[1].lower() == "running"]
+                )
+            pods = run("podman", "pod", "ps", "-q")
+            local["podmanPods"] = None if pods is None else len(pods.splitlines())
             data["host"] = host_sample()
+        node, rows = kube.result()
+        if node and node.split()[0] != role:
+            raise ValueError("Unexpected cluster name")
+        local.update(node=node, pods=rows)
+        data["node"] = node.endswith(" Ready") if node else None
+        data["pods"] = [sum(map(is_ready, rows)), len(rows)] if node and rows else None
+    return {**data, "local": local}
+
+
+def publish(data, path=CACHE):
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as out:
+        json.dump(data, out, separators=(",", ":"))
+    os.replace(out.name, path)
+
+
+def sample(path=CACHE, *, local=False):
+    data = json.loads(path.read_bytes())
+    if data["role"] != socket.gethostname().split(".")[0]:
+        raise ValueError("Unexpected observer identity")
+    age = time.monotonic() - data.pop("checked")
+    if not 0 <= age < MAX_AGE:
+        raise ValueError("Expired observer sample")
+    data["sampleAge"] = round(age, 2)
+    if not local:
+        data.pop("local")
     return data
 
 
+def watch():
+    os.umask(0o077)
+    with CACHE.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        while True:
+            before = time.monotonic()
+            publish(collect())
+            time.sleep(max(1, before + PERIOD - time.monotonic()))
+
+
 if __name__ == "__main__":
-    print(json.dumps(sample(), separators=(",", ":")))
+    if sys.argv[1:] == ["--watch"]:
+        watch()
+    else:
+        try:
+            print(json.dumps(sample(), separators=(",", ":")))
+        except (ValueError, TypeError, KeyError, OSError):
+            sys.exit("Guest metrics are not current")

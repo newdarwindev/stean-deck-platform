@@ -41,6 +41,21 @@ KillMode=control-group
 UNIT
 
 if [[ "$role" != kiosk ]]; then
+    cat > /etc/systemd/user/stean-metrics.service <<'UNIT'
+[Unit]
+Description=One local sample for Observe, Conky and SSH Workbench
+ConditionUser=operator
+StartLimitIntervalSec=0
+[Service]
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/stean/modules/desktop/target/metrics.py --watch
+Restart=always
+RestartSec=4
+Nice=5
+TimeoutStopSec=6
+[Install]
+WantedBy=default.target
+UNIT
     cat > /etc/systemd/user/stean-shell.service <<'UNIT'
 [Unit]
 Description=Stean persistent remote shell
@@ -71,7 +86,7 @@ WantedBy=default.target
 UNIT
     cat >>/etc/systemd/user/stean-ui.service <<'UNIT'
 [Unit]
-Wants=stean-monitor-tmux.service
+Wants=stean-monitor-tmux.service stean-metrics.service
 After=stean-monitor-tmux.service
 UNIT
 fi
@@ -129,6 +144,14 @@ fingerprint=$(
       find ../packaged -type f ! -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum
     } | sha256sum | cut -d' ' -f1
 )
+if [[ "$role" != kiosk ]]; then
+    metric_version=$(sha256sum desktop/target/metrics.py /etc/systemd/user/stean-metrics.service | sha256sum | cut -d' ' -f1)
+    if [[ ! -s "$stamp.metrics" || $(cat "$stamp.metrics") != "$metric_version" ]]; then
+        as_operator systemctl --user try-restart stean-metrics
+    fi
+    as_operator systemctl --user enable --now stean-metrics
+    printf '%s\n' "$metric_version" > "$stamp.metrics"
+fi
 if [[ ! -e "$stamp" ]]; then
     # Remove the old per-login dashboard only once. A new xrdp login invokes
     # the manager. Shell logins, local seats and target services are unrelated.

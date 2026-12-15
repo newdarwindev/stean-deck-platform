@@ -113,6 +113,9 @@ def fetch(role):
     for key in ("totalMiB", "usedMiB", "availableMiB", "freeGiB", "memory", "disk"):
         if not isinstance(data[key], (int, float)) or data[key] < 0:
             raise ValueError("Invalid resource sample")
+    age = data.get("sampleAge", 0)
+    if not isinstance(age, (float, int)) or not 0 <= age < 18:
+        raise ValueError("Invalid sample age")
     return data
 
 
@@ -136,7 +139,7 @@ class Poll:
         if self.future and self.future.done() and now - self.started >= 0.8:
             try:
                 self.sample = self.future.result()
-                self.checked = now
+                self.checked = now - self.sample.get("sampleAge", 0)
                 self.sequence += 1
                 if (self.failed or self.disconnected) and connected:
                     self.recovered_until = now + 10

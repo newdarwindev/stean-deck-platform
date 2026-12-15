@@ -9,7 +9,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "desktop/target"), str(ROOT / "monitoring")]
-from metrics import HOST, host_sample, memory, run
+from metrics import HOST, host_sample, is_ready, run, sample
 from terminal_view import watch, AMBER, GREEN, MUTED, PURPLE, RED, tone
 import journal_view
 import fleet
@@ -34,24 +34,14 @@ def services(view, items):
 
 
 def cluster():
-    node = run("kubectl", "--request-timeout=2s", "get", "nodes", "--no-headers")
-    response = run(
-        "kubectl", "--request-timeout=2s", "get", "pods", "-A", "--no-headers"
-    )
-    pods = []
-    for line in (response or "").splitlines():
-        fields = line.split()
-        if len(fields) < 4 or fields[3] == "Completed":
-            continue
-        name = fields[1]
-        if name.count("-") >= 2 and len(name.split("-")[-1]) == 5:
-            name = name.rsplit("-", 2)[0]
-        pods.append((name, fields[2], fields[3]))
+    data = sample(local=True)
     return dict(
-        node=node,
-        pods=pods,
-        usage=memory(),
-        stamp=datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
+        node=data["local"]["node"],
+        pods=data["local"]["pods"],
+        usage=data,
+        stamp=datetime.fromtimestamp(
+            time.time() - data["sampleAge"], timezone.utc
+        ).strftime("%H:%M:%S UTC"),
     )
 
 
@@ -70,9 +60,7 @@ def draw_cluster(view, data):
         return
     rows = []
     for name, count, status in data["pods"]:
-        healthy = (
-            status == "Running" and count.partition("/")[0] == count.partition("/")[2]
-        )
+        healthy = is_ready((name, count, status))
         rows.append((name, count, status, healthy))
     rows.sort(key=lambda row: row[3])
     if len(rows) > view.height - 1 and view.width >= 72:
@@ -88,34 +76,19 @@ def draw_cluster(view, data):
             view.pair(name, f"{count}   {status}", GREEN if healthy else AMBER)
 
 
-def engine(kind):
-    output = run(
-        kind, "ps", "-a", "--format", "{{.Names}}|{{.State}}|{{.Status}}|{{.Image}}"
-    )
-    return (
-        [line.split("|", 3) for line in output.splitlines() if line.count("|") == 3]
-        if output is not None
-        else None
-    )
-
-
 def docker():
-    processes = run("ps", "-eo", "comm=")
+    data = sample(local=True)
     return dict(
-        rows=engine("docker"),
-        slots=system(["sdp-slot@0", "sdp-slot@2"]),
-        vms=sum(row.strip().startswith("qemu-system") for row in processes.splitlines())
-        if processes
-        else None,
+        rows=data["local"]["docker"], slots=data["local"]["units"], vms=data["qemu"]
     )
 
 
 def podman():
-    pods = run("podman", "pod", "ps", "-q")
+    data = sample(local=True)
     return dict(
-        rows=engine("podman"),
-        pods=len(pods.splitlines()) if pods is not None else None,
-        host=host_sample(),
+        rows=data["local"]["podman"],
+        pods=data["local"]["podmanPods"],
+        host=data.get("host"),
     )
 
 
@@ -182,7 +155,14 @@ def system_units():
 
 def user_units():
     items = system(
-        ["stean-fixture", "stean-shell", "stean-monitor-tmux", "stean-ui"], True
+        [
+            "stean-fixture",
+            "stean-shell",
+            "stean-metrics",
+            "stean-monitor-tmux",
+            "stean-ui",
+        ],
+        True,
     )
     try:
         slots = fleet.slots(fleet.get("/snapshot"))
