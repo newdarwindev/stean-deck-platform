@@ -63,6 +63,29 @@ class RetainedInstallation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 write_payload(BytesIO(), {"directory": Path(directory)})
 
+    def test_ubuntu_ui_is_additive_pinned_and_skips_existing_typelibs(self):
+        import ui_deps
+        from unittest.mock import Mock
+
+        pins = ui_deps.packages("viewer")
+        kiosk = ui_deps.packages("kiosk")
+        self.assertEqual((len(pins), len(kiosk)), (9, 8))
+        self.assertNotIn("gir1.2-vte-2.91", {p["package"] for p in kiosk})
+        with self.assertRaises(ValueError):
+            ui_deps.packages("right")
+        self.assertEqual(
+            ui_deps.missing(pins, {p["package"]: p["version"] for p in pins}), []
+        )
+        with self.assertRaises(ValueError):
+            ui_deps.missing(pins, {pins[0]["package"]: "different"})
+        run = Mock(return_value="available")
+        ui_deps.install("viewer", run, None)
+        self.assertEqual(run.call_count, 1)
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / Path(pins[0]["filename"]).name).write_text("corrupt")
+            with self.assertRaises(RuntimeError):
+                ui_deps.cached(pins[0], Path(directory))
+
     def test_admit_running_guests_only_once(self):
         self.assertEqual(admit_memory(self.profile, set(), 17280), 11136)
         with self.assertRaises(RuntimeError):

@@ -1,0 +1,111 @@
+"""Add matching introspection typelibs to the retained Ubuntu Noble guests offline."""
+
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+from payload import write_payload
+
+PINS = Path(__file__).with_name("ubuntu-ui.json")
+ORIGIN = "https://archive.ubuntu.com/ubuntu/"
+
+
+def packages(role):
+    if role not in {"viewer", "kiosk"}:
+        raise ValueError("Only Ubuntu desktops use these bindings")
+    return [
+        row
+        for row in json.loads(PINS.read_text())
+        if role == "viewer" or row["package"] != "gir1.2-vte-2.91"
+    ]
+
+
+def missing(pins, installed):
+    result = []
+    for row in pins:
+        name = row["package"]
+        if name not in installed:
+            result.append(row)
+        elif installed[name] != row["version"]:
+            raise ValueError(
+                f"Review the installed version of {name}. Refusing to replace it."
+            )
+    return result
+
+
+def cached(row, directory):
+    path = directory / Path(row["filename"]).name
+    if not path.exists():
+        pending = path.with_suffix(".part")
+        subprocess.run(
+            [
+                "curl",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--location",
+                "--retry",
+                "3",
+                "--max-time",
+                "60",
+                "--proto",
+                "=https",
+                ORIGIN + row["filename"],
+                "-o",
+                str(pending),
+            ],
+            check=True,
+        )
+        if hashlib.sha256(pending.read_bytes()).hexdigest() != row["sha256"]:
+            raise RuntimeError("Invalid Ubuntu package digest for " + row["package"])
+        pending.replace(path)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
+        raise RuntimeError("Invalid Ubuntu package in cache: " + row["package"])
+    return path
+
+
+def install(role, remote, cache):
+    probe = "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk"
+    if role == "viewer":
+        probe += "; gi.require_version('Vte', '2.91'); from gi.repository import Vte"
+    check = f'python3 -c "{probe}"'
+    if remote(role, f"{check} 2>/dev/null && echo available || true") == "available":
+        return
+    if (
+        remote(
+            role,
+            ". /etc/os-release; echo $ID-$VERSION_CODENAME; dpkg --print-architecture",
+        )
+        != "ubuntu-noble\namd64"
+    ):
+        raise RuntimeError(f"Unsupported desktop dependency set for {role}")
+    inventory = remote(
+        role,
+        r"""dpkg-query -W -f='${Package} ${Version} ${db:Status-Status}\n' | awk '$3=="installed"{print $1,$2}'""",
+    )
+    required = missing(
+        packages(role), dict(line.split() for line in inventory.splitlines())
+    )
+    cache = cache / "ubuntu-ui"
+    cache.mkdir(exist_ok=True, mode=0o700)
+    files = {f"{row['package']}.deb": cached(row, cache) for row in required}
+    if files:
+        sums = "".join(f"{row['sha256']}  {row['package']}.deb\n" for row in required)
+        with tempfile.TemporaryFile() as bundle:
+            write_payload(bundle, files)
+            bundle.seek(0)
+            remote(
+                role,
+                f"""umask 077
+d=$(mktemp -d)
+trap 'rm -rf -- "$d"' EXIT
+cd "$d"
+tar xzf -
+sha256sum --check --strict --quiet <<'PINS'
+{sums}PINS
+sudo env DEBIAN_FRONTEND=noninteractive dpkg -i --refuse-downgrade ./*.deb""",
+                stream=bundle,
+            )
+    remote(role, check)

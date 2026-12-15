@@ -12,6 +12,7 @@ import tempfile
 
 from fingerprint import fingerprint
 from payload import write_payload
+import ui_deps
 from qualify import ROOT, qualify, receipt, require
 
 from guest import PROFILE, PROFILE_PATH, STATE, run, service, ssh, start, wait_guest
@@ -19,12 +20,13 @@ from guest import PROFILE, PROFILE_PATH, STATE, run, service, ssh, start, wait_g
 ROLES = PROFILE["roles"]
 
 
-def remote(role, command, data=None, timeout=120):
+def remote(role, command, data=None, timeout=120, stream=None):
     return (
         ssh(
             ROLES[role]["ssh"],
             "set -eu\n" + command,
             input=data,
+            stdin=stream,
             stdout=subprocess.PIPE,
             timeout=timeout,
         )
@@ -269,6 +271,8 @@ def main():
             publish(STATE / "installed-profile", PROFILE_PATH)
         install_package()
         reconcile_telemetry()
+        for ubuntu in ("viewer", "kiosk"):
+            ui_deps.install(ubuntu, remote, STATE / "cache")
         reconcile_ui()
         require(fingerprint(ROOT) == original, "Source changed during deployment")
         run("make", "verify")
