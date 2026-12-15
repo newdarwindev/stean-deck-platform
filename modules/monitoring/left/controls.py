@@ -16,9 +16,9 @@ BASE = Path(__file__).resolve().parent
 window = Gtk.Window(title="Deck controls")
 style(window, True)
 window.set_default_size(158, 366)
-panel = column(7, 8)
+panel = column(7, 7)
 window.add(panel)
-panel.pack_start(label("STEAN   /   LEFT", "eyebrow"), False, False, 0)
+panel.pack_start(label("STEAN  /  LEFT", "eyebrow"), False, False, 0)
 now = label("", "title")
 panel.pack_start(now, False, False, 0)
 health = label("Waiting", "muted", trim=True)
@@ -57,7 +57,7 @@ def layout(*_):
 
 def tick():
     stamp = datetime.now(timezone.utc)
-    now.set_text(stamp.strftime("%H:%M  UTC"))
+    now.set_text(stamp.strftime("%H:%M UTC"))
     try:
         value = json.loads(Path("/var/lib/stean-health/health.json").read_text())
         age = (stamp - datetime.fromisoformat(value["checked"])).total_seconds()

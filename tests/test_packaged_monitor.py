@@ -118,6 +118,21 @@ class MonitorTests(unittest.TestCase):
         source["diagnostics"].clear()
         self.assertEqual(health_rows(data, 0)[1][1], "unavailable")
 
+    def test_threads_keep_host_order_and_scroll_in_whole_rows(self):
+        from monitor_data import host_order, strip_height
+
+        samples = [
+            dict(host=name, model="demo") for name in ("right", "unknown host", "left")
+        ]
+        self.assertEqual(
+            [x["host"] for x in sorted(samples, key=host_order)],
+            ["left", "right", "unknown host"],
+        )
+        self.assertEqual(
+            [strip_height(h) for h in (366, 402, 558, 631, 859, 1220)],
+            [48, 48, 64, 64, 96, 112],
+        )
+
     def test_unknown_bucket_is_not_an_extra_machine(self):
         caption = "Peak 12 · 3 hosts · 12:35 UTC"
         self.assertIn(

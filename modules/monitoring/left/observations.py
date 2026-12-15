@@ -28,6 +28,8 @@ from browsers import open_managed, request
 from design import label, button
 from observations_api import Project
 from monitor_data import (
+    strip_height,
+    host_order,
     recent,
     opening,
     current,
@@ -137,6 +139,10 @@ class Pane(monitor.Pane):
         self.activity_label.set_max_width_chars(27)
         self.activity_label.set_width_chars(24)
         self.table.get_selection().connect("changed", self.selection_changed)
+        self.tip_motion = 0
+        self.tip_timer = None
+        self.table.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
+        self.table.connect("motion-notify-event", self.pointed)
         self.table.set_has_tooltip(True)
         self.table.connect("query-tooltip", self.tooltip)
         self.project_buttons = {}
@@ -235,7 +241,7 @@ class Pane(monitor.Pane):
             )
 
     def size_host_strip(self, _widget, allocation):
-        height = max(48, min(107, allocation.height // 8))
+        height = strip_height(allocation.height)
         if self.host_strip.get_size_request().height != height:
             self.host_strip.set_size_request(-1, height)
 
@@ -250,6 +256,7 @@ class Pane(monitor.Pane):
 
     def update_hosts(self, rows, status, now):
         super().update_hosts(rows, status, now)
+        self.host_groups.sort(key=host_order)
         self.resize_hosts()
         return False
 
@@ -294,7 +301,14 @@ class Pane(monitor.Pane):
             cr.rectangle(x, 0, 3, widget.get_allocated_height())
             cr.fill()
             text(x + 8, 12, name.upper(), 11, shade, True)
-            text(x + 59, 12, group["model"][: max(12, (w - 140) // 6)])
+            model = group["model"]
+            cr.select_font_face("DejaVu Sans", 0, 0)
+            cr.set_font_size(10)
+            if cr.text_extents(model)[4] > w - 140:
+                while model and cr.text_extents(model + "…")[4] > w - 140:
+                    model = model[:-1]
+                model += "…"
+            text(x + 59, 12, model)
             text(
                 x + w - 76,
                 12,
@@ -323,8 +337,19 @@ class Pane(monitor.Pane):
             cr.restore()
         return False
 
+    def pointed(self, *_):
+        self.tip_motion = time.monotonic()
+        return False
+
+    def expire_tip(self):
+        if time.monotonic() - self.tip_motion < 5:
+            return True
+        self.tip_timer = None
+        Gtk.Tooltip.trigger_tooltip_query(self.get_display())
+        return False
+
     def tooltip(self, table, x, y, keyboard, tooltip):
-        if keyboard:
+        if keyboard or time.monotonic() - self.tip_motion >= 5:
             return False
         position = table.get_path_at_pos(
             *table.convert_widget_to_bin_window_coords(x, y)
@@ -339,6 +364,8 @@ class Pane(monitor.Pane):
         value = table.get_model()[path][index]
         if not value or value == "—":
             return False
+        if self.tip_timer is None:
+            self.tip_timer = GLib.timeout_add_seconds(1, self.expire_tip)
         tooltip.set_text(column.get_title() + "  ·  " + value)
         table.set_tooltip_cell(tooltip, path, column, None)
         return True

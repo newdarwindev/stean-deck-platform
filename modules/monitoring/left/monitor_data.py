@@ -107,6 +107,16 @@ def health_rows(report, age):
     return rows
 
 
+def strip_height(height):
+    """Always show complete thread tracks within the host card viewport."""
+    count = min(5, max(1, (height // 8 - 32) // 16))
+    return 32 + count * 16
+
+
+def host_order(group):
+    return (group["host"] == "unknown host", group["host"], group["model"])
+
+
 def activity_label(caption, hosts):
     if "unknown host" not in hosts:
         return caption
