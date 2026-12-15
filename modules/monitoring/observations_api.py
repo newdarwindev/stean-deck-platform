@@ -1,6 +1,7 @@
 """Read the isolated project through Langfuse's v4 observations API."""
 
 import base64
+import time
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -52,7 +53,21 @@ class Project:
             "fields": "core,basic",
             "toStartTime": datetime.now(timezone.utc).isoformat(),
         }
-        environments = {}
+        now = time.monotonic()
+        # A complete scan establishes trace identity. Overlap recent pages for
+        # late arrivals, and periodically rebuild to include older backfills.
+        previous = getattr(self, "_snapshot", {})
+        rebuild = not previous or now - getattr(self, "_full_at", 0) >= 3600
+        if rebuild:
+            environments = {}
+        else:
+            environments = {
+                name: {"traces": set(item["traces"]), "latest": item["latest"]}
+                for name, item in previous.items()
+            }
+            params["fromStartTime"] = (
+                self._checked_at - timedelta(minutes=10)
+            ).isoformat()
         cursors = set()
         while True:
             page = self.page("/api/public/v2/observations?" + urlencode(params))
@@ -66,6 +81,10 @@ class Project:
                 entry["latest"] = max(entry["latest"], row["startTime"])
             cursor = page["meta"].get("cursor")
             if not cursor:
+                self._snapshot = environments
+                self._checked_at = datetime.fromisoformat(params["toStartTime"])
+                if rebuild:
+                    self._full_at = now
                 return environments
             if cursor in cursors:
                 raise ValueError("Repeated observation cursor")
