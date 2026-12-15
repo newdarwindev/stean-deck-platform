@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -19,12 +20,45 @@ sys.path[:0] = [
 ]
 from controller import selection
 from lab_profile import load_profile
-from qualify import admit_memory, check_host, check_profile, receipt
+from qualify import (
+    admit_memory,
+    check_host,
+    check_profile,
+    pool_reserve,
+    receipt,
+    wait_kvm,
+)
 
 
 class RetainedInstallation(unittest.TestCase):
     def setUp(self):
         self.profile = load_profile(ROOT / "profiles/strix.json")
+
+    def test_startup_defers_for_seat_access_then_fails_closed(self):
+        delays = []
+        checks = iter((False, False, True))
+        wait_kvm(3, lambda *args: next(checks), delays.append)
+        self.assertEqual(delays, [1, 1])
+        with self.assertRaisesRegex(RuntimeError, "KVM"):
+            wait_kvm(2, lambda *args: False, delays.append)
+        self.assertEqual(sum(delays), 3)
+
+    def test_guest_start_and_update_share_physical_reserve(self):
+        gib = 1024**3
+        host = self.profile["host"]
+        with patch("qualify.output") as query:
+
+            def check(used, metadata):
+                lv = dict(
+                    lv_size=200 * gib, data_percent=used, metadata_percent=metadata
+                )
+                query.return_value = json.dumps({"report": [{"lv": [lv]}]})
+                return pool_reserve(host)
+
+            self.assertEqual(check(50, 10), 100 * gib)
+            for usage in ((51, 10), (25, 90)):
+                with self.assertRaisesRegex(RuntimeError, "thin pool"):
+                    check(*usage)
 
     def test_strix_selects_only_its_matching_profile(self):
         self.assertEqual(selection("strix", None), ("profiles/strix.json", "kali"))
@@ -145,6 +179,8 @@ class RetainedInstallation(unittest.TestCase):
         )
         with (
             patch.dict(sys.modules, modules),
+            patch.object(qualify, "wait_kvm"),
+            patch.object(qualify, "pool_reserve", return_value=250 * qualify.GIB),
             patch.object(
                 qualify.shutil,
                 "disk_usage",

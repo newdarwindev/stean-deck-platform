@@ -8,6 +8,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "modules/hypervisor"))
@@ -64,6 +65,40 @@ def available_mib():
     )
 
 
+def wait_kvm(attempts=31, access=os.access, pause=time.sleep):
+    """During early login logind may still be applying the active seat ACL."""
+    for i in range(attempts):
+        if access("/dev/kvm", os.R_OK | os.W_OK):
+            return
+        if i + 1 < attempts:
+            pause(1)
+    raise RuntimeError("Waiting for the active session to receive KVM access")
+
+
+def pool_reserve(host):
+    pool = json.loads(
+        output(
+            "sudo",
+            "-n",
+            "lvs",
+            host["pool"],
+            "--reportformat",
+            "json",
+            "--units",
+            "b",
+            "--nosuffix",
+            "-o",
+            "lv_size,data_percent,metadata_percent",
+        )
+    )["report"][0]["lv"][0]
+    free_pool = float(pool["lv_size"]) * (1 - float(pool["data_percent"]) / 100)
+    require(
+        free_pool >= host["minPoolGiB"] * GIB and float(pool["metadata_percent"]) < 90,
+        "Shared thin pool needs capacity review before starting or staging",
+    )
+    return free_pool
+
+
 def before_start(role):
     # A boot service must work before any graphical login, without a D-Bus
     # activation of the desktop. Account for all simultaneously pending guests.
@@ -83,6 +118,8 @@ def before_start(role):
         shutil.disk_usage("/").free >= host["minRootGiB"] * GIB,
         "Host root reserve too low",
     )
+    wait_kvm()
+    pool_reserve(host)
     admit_memory(PROFILE, units() - {role}, available_mib())
 
 
@@ -248,29 +285,10 @@ def qualify():
                 probe.bind(("127.0.0.1", spec["ssh"]))
     memory = available_mib()
     pending = admit_memory(PROFILE, active, memory)
-    pool = json.loads(
-        output(
-            "sudo",
-            "-n",
-            "lvs",
-            host["pool"],
-            "--reportformat",
-            "json",
-            "--units",
-            "b",
-            "--nosuffix",
-            "-o",
-            "lv_size,data_percent,metadata_percent",
-        )
-    )["report"][0]["lv"][0]
-    free_pool = float(pool["lv_size"]) * (1 - float(pool["data_percent"]) / 100)
+    free_pool = pool_reserve(host)
     free_root = shutil.disk_usage("/").free
     free_data = shutil.disk_usage(STATE).free
     require(free_root >= host["minRootGiB"] * GIB, "Host root reserve too low")
-    require(
-        free_pool >= host["minPoolGiB"] * GIB and float(pool["metadata_percent"]) < 90,
-        "Shared thin pool needs capacity review before staging",
-    )
     require(free_data > 90 * GIB, "Dedicated filesystem is below its warning threshold")
     report.update(
         availableMiB=memory,

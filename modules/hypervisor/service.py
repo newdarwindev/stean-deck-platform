@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import installation
+import installation  # noqa: F401 - validate and apply the registered state path
 
 
 def install(unit, args):
@@ -70,7 +70,7 @@ def install(unit, args):
         + " "
         + quote(str(Path(__file__).with_name("installation.py")))
         + "\n"
-        + ("ExecStartPre=/usr/bin/test -w /dev/kvm\n" if stop else "")
+        + ("ExecStartPre=/usr/bin/test -w /dev/kvm\n" if stop and not admission else "")
         + admission
         + "ExecStart="
         + " ".join(map(quote, command))
