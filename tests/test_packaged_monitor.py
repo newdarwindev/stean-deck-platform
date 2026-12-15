@@ -1,5 +1,6 @@
 """Regression coverage for the RDP monitor's project and cluster boundaries."""
 
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
@@ -20,6 +21,7 @@ from monitor_data import (
     opening,
     recent,
     reading,
+    recovered_exit,
     activity_label,
     fit_columns,
 )
@@ -44,6 +46,26 @@ class MonitorTests(unittest.TestCase):
                 "attributes.codex.tool_name": "read",
             },
         )
+
+    def test_last_exit_is_reported_as_history_only_after_confirmed_recovery(self):
+        now = datetime(2026, 12, 15, 21, tzinfo=timezone.utc)
+        services = dict(
+            time=now.isoformat(),
+            health=[None, 200],
+            ready=[None, 200],
+            containers=[["Web", None, None, None, None, True]],
+            events=[["Web", "2026-12-15T20:13:04Z", "Error", 1]],
+        )
+        self.assertIn("Web recovered · previous exit 1", recovered_exit(services, now))
+        for change in (
+            dict(ready=[None, 503]),
+            dict(time="2026-12-15T20:14:00Z"),
+            dict(events=[]),
+            dict(containers=[["Web", None, None, None, None, False]]),
+            dict(containers=[]),
+        ):
+            self.assertIsNone(recovered_exit({**services, **change}, now))
+        self.assertIsNone(recovered_exit(None, now))
 
     def test_normalization_preserves_record_and_excludes_other_projects(self):
         row = normalize(self.row, self.client, "cli")

@@ -65,6 +65,26 @@ def fit_columns(width, columns=LEADING):
     ]
 
 
+def recovered_exit(services, now):
+    """Qualify the upstream last-exit label only with fresh readiness evidence."""
+    try:
+        checked = datetime.fromisoformat(services["time"].replace("Z", "+00:00"))
+        if not 0 <= (now - checked).total_seconds() < 90:
+            return None
+        name, stamp, reason, code = max(services["events"], key=lambda row: row[1])
+        when = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        ready = [row[5] for row in services["containers"] if row[0] == name]
+        if not ready or not all(ready) or when > checked:
+            return None
+        if name == "Web" and (
+            services["ready"][1] != 200 or services["health"][1] != 200
+        ):
+            return None
+        return f"✓ {name} recovered · previous exit {code} · {stamp}"
+    except (AttributeError, ValueError, TypeError, IndexError, KeyError):
+        return None
+
+
 def health_rows(report, age):
     """Return concise, fresh readings for the spare space below the launchers."""
     if not 0 <= age < 120:

@@ -39,6 +39,7 @@ from monitor_data import (
     opening,
     current,
     reading,
+    recovered_exit,
     index_tools,
     fit_columns,
     activity_label,
@@ -453,6 +454,9 @@ class Pane(monitor.Pane):
                 self.graph_stamps.pop(kind, None)
         self.service_snapshot = reading(HEALTH).get("services")
         self.update_services()
+        if event := recovered_exit(self.service_snapshot, datetime.now(timezone.utc)):
+            # Keep the packaged monitor's full tooltip with reason and exit code.
+            self.service_events.set_text(event)
         if self.get_allocated_width() < 590:
             text = self.services.get_text()
             self.services.set_text(
