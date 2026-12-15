@@ -27,6 +27,61 @@ def latch(previous, free, now):
     return result
 
 
+def gpu_values(line):
+    values = [int(field.strip()) for field in line.strip().split(",")]
+    if len(values) != 4 or not 0 <= values[0] <= 100 or not 0 <= values[1] <= values[2]:
+        raise ValueError("Unexpected GPU counters")
+    return dict(zip(("load", "usedMiB", "totalMiB", "temperature"), values))
+
+
+def runtime():
+    """Publish only measured counts. No host job or repository names enter the lab."""
+    result = {}
+    try:
+        result["gpu"] = gpu_values(
+            subprocess.check_output(
+                [
+                    "nvidia-smi",
+                    "--id=0",
+                    "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu",
+                    "--format=csv,noheader,nounits",
+                ],
+                timeout=3,
+                text=True,
+                stderr=subprocess.DEVNULL,
+            )
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    try:
+        units = subprocess.check_output(
+            [
+                "systemctl",
+                "--plain",
+                "--no-legend",
+                "list-units",
+                "--state=running",
+                "runspindle-vm-*.service",
+            ],
+            timeout=2,
+            text=True,
+        )
+        result["runnerVMs"] = sum(
+            line.strip().startswith("runspindle-vm-") for line in units.splitlines()
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        result["cpuTemperature"] = max(
+            int((sensor / "temp").read_text()) // 1000
+            for sensor in Path("/sys/class/thermal").glob("thermal_zone*")
+            if (sensor / "type").read_text().strip() == "x86_pkg_temp"
+        )
+    except (OSError, ValueError):
+        pass
+    return result
+
+
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/hypervisor"))
     from guest import STATE, PROFILE, ssh
@@ -70,6 +125,9 @@ def main():
             thinFreeBytes=int(free_pool),
             dataFreeBytes=free_fs,
             latch=latch(alerts, min(free_fs, free_pool), now),
+        )
+        current["runtime"] = (
+            runtime() if now - last_sent >= 25 else previous.get("runtime", {})
         )
         data = json.dumps(current).encode()
         tmp = path.with_suffix(".new")

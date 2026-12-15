@@ -1,0 +1,134 @@
+"""Re-tile after a geometry change and restore only missing dashboard windows."""
+
+import os
+from pathlib import Path
+import subprocess
+import time
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib, Gdk
+
+from keyring_state import DIRECTORY
+
+HERE = Path(__file__).resolve().parent
+CLIENTS = {
+    "Left RDP": "stean-rdp@left.service",
+    "Right RDP": "stean-rdp@right.service",
+    "SSH Workbench": "stean-terminal.service",
+}
+
+
+def query(*args):
+    return subprocess.check_output(
+        args, stderr=subprocess.DEVNULL, text=True, timeout=3
+    )
+
+
+def control(action, *units):
+    subprocess.run(
+        ["systemctl", "--user", "--no-block", action, *units], timeout=4, check=True
+    )
+
+
+class Dashboard:
+    def __init__(self):
+        self.layout = None
+        self.missing = {}
+        self.placeholders = {}
+        self.failures = 0
+        self.focused = False
+        self.last_start = 0
+        self.tick()
+        GLib.timeout_add(950, self.tick)
+
+    def placeholder(self, title, index, w, h):
+        if title not in self.placeholders:
+            window = Gtk.Window(title="Waiting · " + title)
+            window.set_decorated(False)
+            window.set_accept_focus(False)
+            window.set_skip_taskbar_hint(True)
+            window.set_keep_below(True)
+            text = Gtk.Label()
+            text.set_justify(Gtk.Justification.CENTER)
+            window.add(text)
+            self.placeholders[title] = window, text
+        window, text = self.placeholders[title]
+        info = "Restoring shared tmux session"
+        if index != 2:
+            try:
+                info = (
+                    DIRECTORY / ("left.state" if index == 0 else "right.state")
+                ).read_text()
+            except OSError:
+                info = "Waiting for the private desktop"
+        text.set_markup(
+            f'<span color="#53c6ff" weight="bold" size="large">{title}</span>'
+            f'\n\n<span color="#b5c5d7">{GLib.markup_escape_text(info)}</span>'
+        )
+        x, y = (w // 2 if index == 1 else 0), (h * 72 // 100 if index == 2 else 0)
+        window.resize(
+            w if index == 2 else w // 2 if index == 0 else w - x,
+            h - y if index == 2 else h * 72 // 100,
+        )
+        window.move(x, y)
+        window.show_all()
+
+    def refresh(self):
+        now = time.monotonic()
+        width, height = map(int, query("xdotool", "getdisplaygeometry").split())
+        rows = {}
+        for line in query("wmctrl", "-lG").splitlines():
+            row = line.split(None, 7)
+            if len(row) == 8 and row[7] in CLIENTS:
+                rows[row[7]] = tuple(row[:6])
+        if now - self.last_start >= 15:
+            # "start" on an active unit is idempotent, including during a retry.
+            control(
+                "start",
+                "stean-workbench.service",
+                "stean-tunnel.service",
+                *CLIENTS.values(),
+            )
+            self.last_start = now
+        for index, (title, unit) in enumerate(CLIENTS.items()):
+            if title in rows:
+                if title in self.placeholders:
+                    self.placeholders.pop(title)[0].destroy()
+                self.missing.pop(title, None)
+                continue
+            since = self.missing.setdefault(title, now)
+            if now - since >= 4:
+                self.placeholder(title, index, width, height)
+            # A client stuck before mapping its window can be alive forever.
+            if now - since >= 55:
+                control("restart", unit)
+                self.missing[title] = now
+        layout = (width, height, rows)
+        if layout != self.layout:
+            subprocess.run([str(HERE / "rdp-dashboard-tile")], check=True, timeout=6)
+            self.layout = layout
+        if not self.focused and set(rows) == CLIENTS.keys():
+            subprocess.run(["wmctrl", "-ia", rows["SSH Workbench"][0]], timeout=4)
+            self.focused = True
+
+    def tick(self):
+        try:
+            self.refresh()
+            self.failures = 0
+        except (ValueError, OSError, subprocess.SubprocessError):
+            self.failures += 1
+            if self.failures >= 5:
+                Gtk.main_quit()
+                return False
+        return True
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    style = Gtk.CssProvider()
+    style.load_from_data(b"window { background: #0d1625; font: 11pt 'DejaVu Sans'; }")
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style, 600)
+    dashboard = Dashboard()
+    Gtk.main()

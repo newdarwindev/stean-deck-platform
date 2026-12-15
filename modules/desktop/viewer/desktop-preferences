@@ -4,10 +4,12 @@ set -euo pipefail
 # Keep the virtual display available even while nobody is using the host console.
 xset s off -dpms
 
-# Match the Lima viewer's virtual workarea before the RDP clients connect.
-output=$(xrandr --query | awk '$2 == "connected" && $3 == "primary" {print $1; exit}')
-[[ -n "$output" ]]
-xrandr --output "$output" --mode 1920x1200
+# Strix follows its actual host console. Keep the portable viewer default.
+if [[ ! -e /opt/stean/.persistent-workstation ]]; then
+    output=$(xrandr --query | awk '$2 == "connected" && $3 == "primary" {print $1; exit}')
+    [[ -n "$output" ]]
+    xrandr --output "$output" --mode 1920x1200
+fi
 
 set_pref() {
     local channel=$1 property=$2 type=$3 value=$4
@@ -32,6 +34,11 @@ set_pref xfce4-power-manager /xfce4-power-manager/dpms-enabled bool false
 set_pref xfce4-screensaver /saver/enabled bool false
 set_pref xfce4-screensaver /saver/idle-activation/enabled bool false
 
+set_pref xsettings /Xft/DPI int 96
+set_pref xsettings /Xft/Antialias int 1
+set_pref xsettings /Xft/Hinting int 1
+set_pref xsettings /Xft/HintStyle string hintslight
+set_pref xsettings /Gtk/CursorThemeSize int 20
 set_pref xsettings /Net/ThemeName string Adwaita-dark
 set_pref xsettings /Gtk/DecorationLayout string ':'
 set_pref xfwm4 /general/title_font string 'Sans 1'
@@ -43,7 +50,7 @@ set_pref xfwm4 /general/show_popup_shadow bool false
 set_pref xfwm4 /general/click_to_focus bool true
 set_pref xfwm4 /general/raise_on_click bool true
 set_pref xfwm4 /general/raise_on_focus bool false
-set_pref xfwm4 /general/theme string 'Lima Dark'
+set_pref xfwm4 /general/theme string 'Stean Dark'
 
 for panel_id in $(xfconf-query -c xfce4-panel -p /panels | awk '/^[[:digit:]]+$/'); do
     panel="/panels/panel-$panel_id"

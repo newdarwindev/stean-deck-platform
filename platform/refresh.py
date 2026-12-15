@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 from fingerprint import fingerprint
 from payload import write_payload
@@ -221,8 +222,26 @@ def migrate_launcher():
                     os.kill(child, signal.SIGTERM)
 
 
+def restart_viewer():
+    # The legacy startup is in a LightDM session scope. A regular guest
+    # shutdown retires its clients, tunnel and per-seat tmux together.
+    previous = remote("viewer", "cat /proc/sys/kernel/random/boot_id")
+    print("Transitioning viewer to supervised startup", flush=True)
+    remote("viewer", "sudo systemd-run --on-active=2s /usr/bin/systemctl reboot")
+    deadline = time.monotonic() + 150
+    while time.monotonic() < deadline:
+        time.sleep(4)
+        try:
+            current = remote("viewer", "cat /proc/sys/kernel/random/boot_id", timeout=8)
+            if current and current != previous:
+                return
+        except subprocess.SubprocessError:
+            continue
+    raise RuntimeError("Viewer did not return after migration")
+
+
 def reconcile_ui():
-    for role in ROLES:
+    for role in ("kiosk", "left", "right", "viewer"):
         script = (
             ROOT
             / "modules/desktop"
@@ -230,11 +249,13 @@ def reconcile_ui():
             / "refresh.sh"
         )
         if script.exists():
-            remote(
+            result = remote(
                 role,
                 f"sudo bash /opt/stean/{script.relative_to(ROOT)} {role}",
                 timeout=120,
             )
+            if role == "viewer" and "viewer-migration" in result.splitlines():
+                restart_viewer()
     run("bash", ROOT / "modules/workloads/install-ui.sh")
     version = digest(
         ROOT / p

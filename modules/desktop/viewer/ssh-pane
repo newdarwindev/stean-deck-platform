@@ -1,0 +1,18 @@
+#!/bin/bash
+# A transport is replaceable. The remote tmux shell belongs to its own user manager.
+set -u
+case "$1" in left|right) role=$1 ;; *) exit 2 ;; esac
+export TERM=xterm-256color
+set_retry() {
+    tmux set-option -p -t "$TMUX_PANE" @remote_retry 1
+}
+set_retry
+while :; do
+    ssh -qtt -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=6 \
+        -o ServerAliveInterval=6 -o ServerAliveCountMax=2 -o PermitLocalCommand=yes \
+        -o 'LocalCommand=/usr/bin/tmux set-option -p -t "$TMUX_PANE" @remote_retry 0' \
+        "rdp-$role" "test \"\$(hostname -s)\" = $role && exec /opt/stean/modules/desktop/target/attach-shell"
+    set_retry
+    printf '\033[0m\033[38;5;222m%s transport closed  ·  reconnecting\033[0m\r\n' "$role"
+    sleep 3
+done

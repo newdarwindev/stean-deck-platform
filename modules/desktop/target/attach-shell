@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+dir=/opt/stean/modules/desktop/target
+export TERM=xterm-256color
+exec /usr/bin/tmux -u -L stean-shell -f "$dir/shell.conf" new-session -A \
+    -s terminal -n Shell "exec /bin/bash --rcfile $dir/shell.bash -i"

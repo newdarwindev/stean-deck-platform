@@ -1,0 +1,9 @@
+#!/bin/bash
+# Invoked by Xfce after authentication. Never import the environment of a controller SSH login.
+set -eu
+umask 077
+test "$(id -un)" = deck
+: "${DISPLAY:?}"
+export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+systemctl --user import-environment DISPLAY XAUTHORITY
+exec systemctl --user start stean-desktop.service

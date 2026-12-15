@@ -1,0 +1,253 @@
+"""Run the Workbench without a display or access to an operator's real tmux server."""
+
+from concurrent.futures import Future
+import importlib.util
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+DESKTOP = ROOT / "modules/desktop"
+sys.path[:0] = [
+    str(DESKTOP / "viewer"),
+    str(DESKTOP / "target"),
+    str(ROOT / "platform"),
+]
+import header
+import metrics
+import rdp
+import terminal
+import workbench_monitor as monitor
+
+SPEC = importlib.util.spec_from_file_location(
+    "host_capacity", ROOT / "platform/capacity.py"
+)
+capacity = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(capacity)
+
+DATA = dict(
+    cpu=19,
+    memory=81,
+    availableMiB=966,
+    totalMiB=5000,
+    usedMiB=4034,
+    disk=45,
+    freeGiB=42,
+    temperature=None,
+    node=True,
+    pods=[2, 2],
+    langfuse=True,
+)
+PAIR = {
+    "LEFT_CERT_SHA256": ":".join(["a1"] * 32),
+    "RIGHT_CERT_SHA256": ":".join(["f2"] * 32),
+    "LEFT_RDP_USER": "operator",
+    "RIGHT_RDP_USER": "operator",
+    "RIGHT_RDP_HOST": "right",
+}
+
+
+def plain(value):
+    return re.sub(r"#\[[^]]*\]", "", value)
+
+
+class WorkbenchTests(unittest.TestCase):
+    def test_width_budget_and_title_priority(self):
+        title = "Codex · Investigate the pending changes"
+        for cols in (22, 30, 44, 65, 76, 93, 122, 160, 216):
+            for app in ("", title, "東京 · 運用状況"):
+                line = plain(header.heading("right", cols, DATA, 7, 0, app))
+                self.assertIn("RIGHT", line)
+                self.assertIn("live", line)
+                self.assertLessEqual(header.width(line), cols - 6, line)
+                if cols >= 68:
+                    self.assertIn(app, line)
+            line = plain(
+                header.footer(
+                    cols, {"left": DATA, "right": DATA}, {"left": True, "right": True}
+                )
+            )
+            self.assertLessEqual(header.width(line), cols)
+        wide = plain(header.heading("left", 170, DATA, 2, 0))
+        for value in (
+            "CPU 19%",
+            "RAM 3.9/4.9G",
+            "966M avail",
+            "DISK 45%",
+            "42G free",
+            "TEMP –",
+        ):
+            self.assertIn(value, wide)
+        self.assertNotIn(
+            "GPU 0%",
+            plain(header.footer(180, {"right": DATA}, {"right": True, "left": False})),
+        )
+
+    def test_title_is_not_a_tmux_directive_or_an_identity(self):
+        self.assertEqual(header.application("operator@left", "left"), "")
+        self.assertEqual(
+            header.application("Codex • Fix rendering | operator", "right"),
+            "Codex • Fix rendering",
+        )
+        self.assertNotIn("#", header.application("\x1b#[hidden] #{pane_id}", "left"))
+        self.assertNotIn("\n", header.application("a\nb", "left"))
+        self.assertEqual(header.width("木a"), 3)
+
+    def test_state_ages_and_thresholds(self):
+        for args, value in [
+            ((None,), ("pending", header.DIM)),
+            ((None, True, True), ("retry", header.GOLD)),
+            ((2,), ("live", header.GREEN)),
+            ((15,), ("stale", header.GOLD)),
+            ((35,), ("stale", header.RED)),
+            ((0, False), ("offline", header.RED)),
+            ((3, True, False, True), ("back", header.GREEN)),
+        ]:
+            self.assertEqual(header.phase(*args), value)
+        self.assertEqual(
+            [header.severity(v) for v in (None, 79, 80, 94, 95)],
+            [header.DIM, header.TEXT, header.GOLD, header.GOLD, header.RED],
+        )
+        self.assertNotEqual(
+            header.heading("left", 90, None, None, 0, polling=True),
+            header.heading("left", 90, None, None, 1, polling=True),
+        )
+
+    def test_failed_poll_keeps_last_good_and_recovery_does_not_duplicate(self):
+        state = monitor.Poll()
+        pool = Mock()
+
+        def future(value=None):
+            item = Future()
+            if value is None:
+                item.set_exception(TimeoutError())
+            else:
+                item.set_result(value)
+            return item
+
+        pool.submit.side_effect = [future(DATA), future(), future(DATA)]
+        state.tick("left", 1, pool, True)
+        state.tick("left", 2, pool, True)
+        state.tick("left", 11, pool, True)
+        state.tick("left", 12, pool, True)
+        self.assertTrue(state.failed)
+        self.assertEqual(state.age(12), 10)
+        self.assertEqual(state.sample, DATA)
+        state.tick("left", 13, pool, False)
+        state.tick("left", 14, pool, True)
+        state.tick("left", 15, pool, True)
+        state.tick("left", 16, pool, True)
+        self.assertGreater(state.recovered_until, 16)
+        self.assertEqual(state.sequence, 2)
+        self.assertEqual(pool.submit.call_count, 3)
+
+    def test_mismatched_ssh_identity_is_never_displayed(self):
+        with patch(
+            "subprocess.check_output", return_value=json.dumps(dict(DATA, role="left"))
+        ):
+            with self.assertRaises(ValueError):
+                monitor.fetch("right")
+            self.assertEqual(monitor.fetch("left")["cpu"], 19)
+
+    def test_physical_metrics_are_scoped_and_expire(self):
+        self.assertEqual(metrics.percent((100, 50), (200, 80)), 70)
+        self.assertIsNone(metrics.percent((0, 0), (0, 0)))
+        gpu = capacity.gpu_values("25, 411, 8192, 60\n")
+        with self.assertRaises(ValueError):
+            capacity.gpu_values("N/A, N/A, 8192, 0")
+        with tempfile.TemporaryDirectory() as temp:
+            sample = Path(temp) / "sample.json"
+            self.assertIsNone(metrics.temperature(Path(temp)))
+            for timestamp, expected in ((31, {"gpu": gpu}), (30, None), (101, None)):
+                sample.write_text(
+                    json.dumps(dict(checked=timestamp, runtime={"gpu": gpu}))
+                )
+                with patch("metrics.time.time", return_value=100):
+                    self.assertEqual(metrics.host_sample(sample), expected)
+
+    def test_vte_scales_and_respects_manual_bounds(self):
+        self.assertLess(
+            terminal.font_points(1280, 220), terminal.font_points(1920, 300)
+        )
+        self.assertLess(
+            terminal.font_points(1920, 300), terminal.font_points(2560, 400)
+        )
+        self.assertEqual(terminal.font_points(1400, 200, -99), 8)
+        self.assertEqual(terminal.font_points(2600, 400, 99), 20)
+
+    def test_pinned_left_and_right_geometry_and_isolation(self):
+        for w, h in (
+            (1280, 800),
+            (1365, 769),
+            (1920, 1080),
+            (1920, 1200),
+            (2560, 1600),
+        ):
+            for role, expected in [
+                ("left", "127.0.0.1:13389"),
+                ("right", "right:3389"),
+            ]:
+                options = rdp.client(role, PAIR, w, h)
+                size = w // 2 if role == "left" else w - w // 2
+                self.assertIn(f"/size:{size - 4}x{h * 72 // 100 - 4}", options)
+                self.assertIn("/v:" + expected, options)
+                self.assertIn("/dynamic-resolution", options)
+                self.assertIn("-clipboard", options)
+                self.assertIn("/from-stdin:force", options)
+                self.assertIn(
+                    "/cert:fingerprint:sha256:" + PAIR[role.upper() + "_CERT_SHA256"],
+                    options,
+                )
+                self.assertFalse(any(arg.startswith("/p:") for arg in options))
+        with self.assertRaises(ValueError):
+            rdp.client("left", dict(PAIR, LEFT_CERT_SHA256=""), 1280, 800)
+
+    def test_rotation_is_private_and_bounded(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "left.log"
+            for _ in range(100):
+                rdp.append(path, b"line", limit=37)
+            rdp.append(path, b"x" * 77, limit=37)
+            for entry in Path(temp).iterdir():
+                self.assertEqual(entry.stat().st_mode & 0o777, 0o600)
+                self.assertLessEqual(entry.stat().st_size, 37)
+            self.assertEqual(len(list(Path(temp).iterdir())), 2)
+
+    @unittest.skipUnless(shutil.which("tmux"), "tmux socket unavailable")
+    def test_isolated_tmux_repeated_setup_and_pane_repair(self):
+        with tempfile.TemporaryDirectory() as temp:
+            socket = str(Path(temp) / "tmux")
+
+            def tmux(*args):
+                return subprocess.check_output(
+                    ["tmux", "-S", socket, "-f", "/dev/null", *args],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                    timeout=4,
+                ).rstrip("\n")
+
+            with (
+                patch.object(monitor, "tmux", tmux),
+                patch.object(monitor, "WRAPPER", "sleep 60 #"),
+            ):
+                try:
+                    monitor.setup()
+                    first = monitor.panes()
+                    monitor.setup()
+                    panes = monitor.panes()
+                    self.assertEqual([p[0] for p in panes], [p[0] for p in first])
+                    self.assertEqual([p[4] for p in panes], ["left", "right"])
+                    tmux("kill-pane", "-t", panes[0][0])
+                    monitor.setup()
+                    self.assertEqual(monitor.panes()[1][0], panes[1][0])
+                    self.assertEqual([p[4] for p in monitor.panes()], ["left", "right"])
+                finally:
+                    subprocess.run(
+                        ["tmux", "-S", socket, "kill-server"], stderr=subprocess.DEVNULL
+                    )

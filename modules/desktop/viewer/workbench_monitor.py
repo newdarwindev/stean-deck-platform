@@ -1,0 +1,229 @@
+"""One viewer-side poller for both persistent panes, independent of VTE and Xfce."""
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+
+from header import application, footer, heading, phase
+
+SESSION = "remote-ssh"
+WINDOW = SESSION + ":Hosts"
+ROLES = ("left", "right")
+WRAPPER = Path(__file__).with_name("ssh-pane")
+FORMAT = "#{pane_id}\t#{pane_width}\t#{pane_dead}\t#{@remote_retry}\t#{@remote_target}\t#{pane_title}"
+
+
+def tmux(*args):
+    return subprocess.check_output(
+        ["tmux", "-u", *args], text=True, timeout=4, stderr=subprocess.DEVNULL
+    ).rstrip("\n")
+
+
+def batch(commands):
+    args = []
+    for command in commands:
+        if args:
+            args.append(";")
+        args.extend(command)
+    if args:
+        tmux(*args)
+
+
+def panes():
+    return [
+        line.split("\t", 5)
+        for line in tmux("list-panes", "-t", WINDOW, "-F", FORMAT).splitlines()
+    ]
+
+
+def setup():
+    try:
+        tmux("has-session", "-t", "=" + SESSION)
+    except subprocess.CalledProcessError:
+        tmux(
+            "new-session",
+            "-d",
+            "-s",
+            SESSION,
+            "-n",
+            "Hosts",
+            "-x",
+            "210",
+            "-y",
+            "24",
+            f"{WRAPPER} left",
+        )
+    batch(
+        [
+            ["set", "-t", SESSION, "status", "on"],
+            ["set", "-t", SESSION, "status-style", "bg=#132238,fg=#bbcde2"],
+            ["set", "-t", SESSION, "status-interval", "1"],
+            ["set", "-t", SESSION, "mouse", "on"],
+            ["set", "-s", "escape-time", "20"],
+            ["set", "-s", "terminal-features[100]", "xterm-256color:RGB"],
+            ["set", "-w", "-t", WINDOW, "remain-on-exit", "on"],
+            ["set", "-w", "-t", WINDOW, "automatic-rename", "off"],
+            ["set", "-w", "-t", WINDOW, "window-size", "smallest"],
+            ["set", "-w", "-t", WINDOW, "fill-character", " "],
+            ["set", "-w", "-t", WINDOW, "pane-border-style", "fg=#314961"],
+            ["set", "-w", "-t", WINDOW, "pane-active-border-style", "fg=#53c6ff"],
+            ["set", "-w", "-t", WINDOW, "pane-border-status", "top"],
+            ["set", "-w", "-t", WINDOW, "pane-border-format", " #{@remote_header} "],
+            ["bind", "-n", "M-Left", "select-pane", "-L"],
+            ["bind", "-n", "M-Right", "select-pane", "-R"],
+        ]
+    )
+    rows = panes()
+    if len(rows) == 1:
+        missing = "left" if rows[0][4] == "right" else "right"
+        before = ["-b"] if missing == "left" else []
+        tmux("split-window", "-dh", *before, "-t", WINDOW, f"{WRAPPER} {missing}")
+        rows = panes()
+    # Retain the actual pane IDs across watcher restarts or manual pane moves.
+    for role, (pane, _, _, _, target, _) in zip(ROLES, rows):
+        if target not in ROLES:
+            tmux("set", "-p", "-t", pane, "@remote_target", role)
+
+
+def fetch(role):
+    response = subprocess.check_output(
+        [
+            "ssh",
+            "-qT",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=4",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "rdp-" + role,
+            "python3 /opt/stean/modules/desktop/target/metrics.py",
+        ],
+        stdin=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=7,
+    )
+    data = json.loads(response)
+    if data["role"] != role:
+        raise ValueError("Metric identity mismatch")
+    for key in ("totalMiB", "usedMiB", "availableMiB", "freeGiB", "memory", "disk"):
+        if not isinstance(data[key], (int, float)) or data[key] < 0:
+            raise ValueError("Invalid resource sample")
+    return data
+
+
+@dataclass
+class Poll:
+    sample: object = None
+    future: object = None
+    checked: float = 0
+    next_check: float = 0
+    recovered_until: float = 0
+    failed: bool = False
+    disconnected: bool = False
+    reconnecting: bool = False
+    sequence: int = 0
+
+    def tick(self, role, now, pool, connected):
+        if not connected:
+            self.disconnected = True
+            self.reconnecting = False
+        if self.future and self.future.done():
+            try:
+                self.sample = self.future.result()
+                self.checked = now
+                self.sequence += 1
+                if (self.failed or self.disconnected) and connected:
+                    self.recovered_until = now + 10
+                self.disconnected = not connected
+                self.reconnecting = False
+                self.failed = False
+            except (
+                OSError,
+                subprocess.SubprocessError,
+                ValueError,
+                TypeError,
+                KeyError,
+            ):
+                self.failed = True
+            self.future = None
+            self.next_check = now + (4 if self.failed else 8)
+        if not self.future and (
+            now >= self.next_check
+            or (connected and self.disconnected and not self.reconnecting)
+        ):
+            self.future = pool.submit(fetch, role)
+            self.reconnecting = self.disconnected and connected
+
+    def age(self, now):
+        return None if self.sample is None else now - self.checked
+
+
+def watch():
+    polls = {role: Poll() for role in ROLES}
+    setup()
+    old = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        while True:
+            rows = panes()
+            if len(rows) < 2:
+                setup()
+                old.clear()
+                continue
+            now = time.monotonic()
+            commands = []
+            live = dict.fromkeys(ROLES, False)
+            for pane, columns, dead, retry, role, title in rows:
+                if role not in ROLES:
+                    continue
+                if dead == "1":
+                    commands.append(["respawn-pane", "-t", pane, f"{WRAPPER} {role}"])
+                connected = dead == "0" and retry == "0"
+                state = polls[role]
+                state.tick(role, now, pool, connected)
+                age = state.age(now)
+                recovered = now < state.recovered_until
+                label, _ = phase(age, connected, state.failed, recovered)
+                live[role] = label in {"live", "back"}
+                summary = heading(
+                    role,
+                    int(columns),
+                    state.sample,
+                    age,
+                    int(now * 3),
+                    title,
+                    connected,
+                    state.failed,
+                    recovered,
+                    bool(state.future),
+                )
+                options = {
+                    "@remote_header": summary,
+                    "@remote_hostname": role,
+                    "@remote_app_title": application(title, role),
+                    "@remote_state": label,
+                    "@remote_samples": str(state.sequence),
+                }
+                for option, value in options.items():
+                    if old.get((pane, option)) != value:
+                        commands.append(["set", "-p", "-t", pane, option, value])
+                        old[pane, option] = value
+            total = sum(int(row[1]) for row in rows) + len(rows) - 1
+            status = footer(total, {r: p.sample for r, p in polls.items()}, live)
+            if old.get("status") != status:
+                commands.append(["set", "-t", SESSION, "status-format[0]", status])
+                old["status"] = status
+            batch(commands)
+            time.sleep(0.35 if any(p.future for p in polls.values()) else 0.9)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    with (Path(os.environ["XDG_RUNTIME_DIR"]) / "stean-metrics.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        watch()

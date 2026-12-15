@@ -1,0 +1,16 @@
+#!/bin/bash
+# LightDM autologin handles boot. After an explicit logout it can leave a greeter.
+set -eu
+seat=$(loginctl show-seat seat0 -p ActiveSession --value)
+[[ -n "$seat" ]] || exit 0
+[[ $(loginctl show-session "$seat" -p Name --value) == lightdm ]] || exit 0
+[[ $(loginctl show-session "$seat" -p Service --value) == lightdm-greeter ]] || exit 0
+# Never switch seats or unlock a locked desktop.
+for session in $(loginctl list-sessions --no-legend | awk '$3=="deck"{print $1}'); do
+    if [[ $(loginctl show-session "$session" -p Type --value) == x11 &&
+          $(loginctl show-session "$session" -p State --value) != closing ]]; then
+        exit 0
+    fi
+done
+[[ $(loginctl show-seat seat0 -p ActiveSession --value) == "$seat" ]] || exit 0
+systemctl try-restart lightdm.service

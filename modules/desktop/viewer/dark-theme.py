@@ -3,7 +3,7 @@
 
 from pathlib import Path
 
-theme = Path.home() / ".themes/Lima Dark/xfwm4"
+theme = Path.home() / ".themes/Stean Dark/xfwm4"
 theme.mkdir(parents=True, exist_ok=True)
 (theme / "themerc").write_text(
     """button_layout=|
@@ -13,7 +13,7 @@ frame_border_top=0
 full_width_title=false
 show_app_icon=false
 active_text_color=#53c6ff
-inactive_text_color=#20242b
+inactive_text_color=#27364a
 title_vertical_offset_active=-8
 title_vertical_offset_inactive=-8
 title_shadow_active=false
@@ -30,7 +30,7 @@ pieces = {
     "bottom-right": (2, 2),
     **{f"title-{number}": (1, 2) for number in range(1, 6)},
 }
-for state, color in (("active", "#53c6ff"), ("inactive", "#20242b")):
+for state, color in (("active", "#53c6ff"), ("inactive", "#27364a")):
     for name, (width, height) in pieces.items():
         pixels = ",\n".join(f'"{"." * width}"' for _ in range(height))
         (theme / f"{name}-{state}.xpm").write_text(
