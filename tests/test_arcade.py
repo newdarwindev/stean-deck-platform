@@ -184,6 +184,33 @@ class TestArcade(unittest.TestCase):
             for group, files in groups.items():
                 self.assertEqual(staging.selection(family, name, [group]), set(files))
 
+    def test_keyboard_is_ready_on_first_use_and_never_overwrites_a_player(self):
+        with TemporaryDirectory() as temp:
+            state = Path(temp)
+            arcade.first_pad(state)
+            pad = state / ".config/nestopia/input.conf"
+            self.assertIn("start = 65293", pad.read_text())
+            self.assertIn("right = 65363", pad.read_text())
+            self.assertIn(pad.read_text(), source("game", "falling")[2])
+            pad.write_text("start = 120")
+            arcade.first_pad(state)
+            self.assertEqual(pad.read_text(), "start = 120")
+
+    def test_windowed_size_tracks_the_actual_guest(self):
+        from mock_display import terminal_size
+
+        for w, h in ((636, 572), (678, 548), (956, 772), (1276, 1148)):
+            size = arcade.program("ss", "orbits", 1, (w, h))[-1]
+            x, y = map(int, size.split("x"))
+            self.assertLess(x, w)
+            self.assertLess(y, h)
+            self.assertGreater(
+                terminal_size("2048", w, h)[1], terminal_size("bastet", w, h)[1]
+            )
+            scale = int(arcade.program("game", "flooder", 1, (w, h))[1][1:])
+            self.assertLess(144 * scale, h)
+            self.assertLess(160 * scale, w)
+
     def test_partial_downloads_are_removed(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

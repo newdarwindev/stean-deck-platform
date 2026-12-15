@@ -55,6 +55,11 @@ def launcher(family, name, record):
         label = f"Debian main · {record['pkg']} · {record['license']}"
         if record.get("rom"):
             rom = media_lock()["roms"][record["rom"]]
+            use += " Press Enter to start and use the arrow keys."
+            if name == "falling":
+                use += " X and Z are the NES buttons. Backspace is Select."
+            elif name == "flooder":
+                use += " Select a color with Up or Down and apply it with X."
             use += f" MIT homebrew from [{rom['repository']}](https://github.com/{rom['repository']}/tree/{rom['commit']}). The ROM and license are verified together."
     body = (
         SHELL
@@ -102,6 +107,18 @@ curl -fsSL --proto '=https' "$base/LICENSE" -o "$tmp/LICENSE"
   printf '%s\\n' '{rom["sha256"]}  {file}' '{rom["licenseSHA256"]}  LICENSE' | sha256sum -c -
 )
 """
+        if name == "falling":
+            from fixtures.arcade import NES_PAD
+
+            body += (
+                """# Give this launch an isolated keyboard profile.
+export XDG_CONFIG_HOME="$tmp/config"
+mkdir -p "$XDG_CONFIG_HOME/nestopia"
+cat > "$XDG_CONFIG_HOME/nestopia/input.conf" <<'PAD'
+"""
+                + NES_PAD
+                + "PAD\n"
+            )
         arg = {"mgba": "-3 ", "mednafen": "-gb.xscale 3 -gb.yscale 3 "}.get(
             record["bin"], ""
         )

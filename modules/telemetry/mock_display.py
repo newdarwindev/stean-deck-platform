@@ -79,7 +79,14 @@ def runtime():
     return Path(f"/run/user/{os.getuid()}/stean-fixtures")
 
 
-def terminal(label, cmd):
+def terminal_size(name, width, height):
+    if name == "2048":
+        return "30x17", max(9, min(26, (width - 40) // 25, (height - 48) // 29))
+    return "82x26", max(8, min(16, (width - 24) // 68, (height - 32) // 43))
+
+
+def terminal(label, cmd, name=None):
+    geometry, points = terminal_size(name, *arcade.dimensions(os.environ))
     return [
         "/usr/bin/xfce4-terminal",
         "--disable-server",
@@ -88,8 +95,8 @@ def terminal(label, cmd):
         "--hide-scrollbar",
         "--dynamic-title-mode=none",
         "--title=" + label,
-        "--font=DejaVu Sans Mono 10",
-        "--geometry=82x26",
+        f"--font=DejaVu Sans Mono {points}",
+        "--geometry=" + geometry,
         "--color-bg=#0c1522",
         "--color-text=#dce9f7",
         "-x",
@@ -156,7 +163,7 @@ def spawn(key, folder):
         if game and arcade.BOOKS[family][name].get("kind") == "Terminal":
             arcade.install(family, name)
             cmd = [py, "-B", str(ROOT / "arcade.py"), "play", family, name]
-            yield subprocess.Popen(terminal(title(key), cmd))
+            yield subprocess.Popen(terminal(title(key), cmd, name))
         else:
             cmd = arcade.command(family, name, variant)
             fds = arcade.inherited(cmd)
@@ -340,6 +347,7 @@ def launch(key, ticket):
                         family in ("guide", "js", "elisp", "img")
                         or (
                             family == "game"
+                            and key != "game-2048"
                             and arcade.BOOKS[family][parse(key)[1]].get("kind")
                             == "Terminal"
                         ),

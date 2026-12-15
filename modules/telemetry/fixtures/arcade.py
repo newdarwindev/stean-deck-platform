@@ -216,6 +216,35 @@ def fetched(family, name, requested, base, cache):
         shutil.rmtree(folder)
 
 
+# Debian Nestopia 1.53.1 (FLTK) supplies menu shortcuts but no controller.
+# X11 keysyms for the arrows, Enter, Backspace, X/Z and S/A.
+NES_PAD = """[nespad1]
+up = 65362
+down = 65364
+left = 65361
+right = 65363
+start = 65293
+select = 65288
+a = 120
+b = 122
+turboa = 115
+turbob = 97
+"""
+
+
+def first_pad(state):
+    directory = state / ".config/nestopia"
+    if (state / ".config").is_symlink() or directory.is_symlink():
+        raise ValueError("Invalid game settings directory")
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        with (directory / "input.conf").open("x") as stream:
+            stream.write(NES_PAD)
+    except FileExistsError:
+        # Even an empty mapping may have been chosen by the player.
+        pass
+
+
 def install(family, name, cache=CACHE, base=DATA):
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (base / ".lock").open("a") as lock:
@@ -225,6 +254,8 @@ def install(family, name, cache=CACHE, base=DATA):
             roots = [layer(keys, source, base) for keys in layers(family, name)]
         state = base / "saves" / f"{family}-{name}"
         state.mkdir(parents=True, mode=0o700, exist_ok=True)
+        if (family, name) == ("game", "falling"):
+            first_pad(state)
     return roots, state
 
 
@@ -254,14 +285,31 @@ def inherited(args):
     )
 
 
-def program(family, name, variant=1):
+def dimensions(env):
+    try:
+        size = subprocess.check_output(
+            ["xdotool", "getdisplaygeometry"],
+            text=True,
+            env=env,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        )
+        width, height = map(int, size.split())
+        return width, height
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 800, 600
+
+
+def program(family, name, variant=1, size=(800, 600)):
+    width, height = size
     item = BOOKS[family][name]
     if family == "game":
         cmd = ["/usr/games/" + item["bin"], *item.get("args", [])]
+        scale = str(max(1, min(5, (width - 32) // 160, (height - 42) // 144)))
         if item["bin"] == "mgba":
-            cmd.append("-3")
+            cmd.append("-" + scale)
         if item["bin"] == "mednafen":
-            cmd.extend(["-gb.xscale", "3", "-gb.yscale", "3"])
+            cmd.extend(["-gb.xscale", scale, "-gb.yscale", scale])
         if item.get("rom"):
             cmd.append("/run/player/" + Path(LOCK["roms"][name]["path"]).name)
         return cmd
@@ -271,7 +319,7 @@ def program(family, name, variant=1):
         "/usr/libexec/xscreensaver/" + item["programs"][variant - 1],
         "-window",
         "-geometry",
-        "720x480",
+        f"{min(850, width - 40)}x{min(572, height - 60)}",
     ]
 
 
@@ -382,7 +430,9 @@ def command(family, name, variant=1, cache=CACHE, base=DATA, env=None):
     cmd = sandbox(roots, state, graphical, env)
     if family == "game" and name in LOCK["roms"]:
         cmd += transient_rom(name, base, cache)
-    return cmd + program(family, name, variant)
+    return cmd + program(
+        family, name, variant, dimensions(env) if graphical else (800, 600)
+    )
 
 
 if __name__ == "__main__":

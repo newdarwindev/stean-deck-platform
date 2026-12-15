@@ -19,6 +19,19 @@ sys.path.insert(
 )
 import arcade
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/desktop"))
+from media import acquire
+
+
+def fetch_temporary(family, name, groups, base, folder):
+    """Exercise the production transfer and receipt path on a disposable display."""
+    allowed = acquire.selection(family, name, groups)
+
+    def deliver(_command, stream):
+        arcade.receive(stream, folder, allowed)
+
+    acquire.transfer(base, deliver, family, name, groups, folder.name)
+
 
 def run(program, terminal, out):
     master, slave = pty.openpty()
@@ -119,7 +132,11 @@ def run(program, terminal, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--cache", type=Path, default=arcade.CACHE)
+    parser.add_argument(
+        "--fetch",
+        action="store_true",
+        help="Fetch verified packages into temporary directories on this test host",
+    )
     parser.add_argument("names", nargs="*")
     opts = parser.parse_args()
     if not os.environ.get("XAUTHORITY") or "xvfb-run" not in os.environ["XAUTHORITY"]:
@@ -141,6 +158,8 @@ def main():
         if wm.poll() is not None:
             parser.error("Missing isolated Xfwm")
     opts.out.mkdir(mode=0o700, exist_ok=False)
+    if opts.fetch:
+        arcade.download = fetch_temporary
     failed = []
     with tempfile.TemporaryDirectory(dir=opts.out.parent) as temp:
         for family, entries in arcade.BOOKS.items():
@@ -149,7 +168,7 @@ def main():
                     continue
                 for i in range(1, 4) if family == "ss" else [1]:
                     label = f"{family}-{name}-{i}"
-                    cmd = arcade.command(family, name, i, opts.cache, Path(temp))
+                    cmd = arcade.command(family, name, i, base=Path(temp))
                     ok, rc, size = run(
                         cmd, item.get("kind") == "Terminal", opts.out / label
                     )
