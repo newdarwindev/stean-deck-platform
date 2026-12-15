@@ -215,6 +215,66 @@ def monitor(role):
         time.sleep(0.7)
 
 
+def fixture_rect(mode, width, height):
+    """Bound a launch to the new screen without resizing other desktop apps."""
+    tile = re.fullmatch(r"tile-([01])-([12])", mode)
+    if tile:
+        index, total = map(int, tile.groups())
+        if index >= total:
+            return None
+        x = width * index // total
+        return (x + 4, 4, width * (index + 1) // total - x - 8, height - 8)
+    native = re.fullmatch(r"native-(\d{1,5})-(\d{1,5})", mode)
+    if not native:
+        return None
+    w, h = map(int, native.groups())
+    if min(w, h) < 16:
+        return None
+    w, h = min(w, width), min(h, height)
+    return ((width - w) // 2, (height - h) // 2, w, h)
+
+
+def refit_fixtures(entries, area):
+    x, y, w, h = area
+    for line in entries:
+        parts = line.split(None, 7)
+        if len(parts) < 7 or not parts[1].isdigit():
+            continue
+        wid, desk = parts[:2]
+        try:
+            props = output("xprop", "-id", wid, "_STEAN_FIT", "_STEAN_LAUNCH")
+            fit = re.search(r'_STEAN_FIT\(UTF8_STRING\) = "([^"]+)"', props)
+            mode = fit[1] if fit else ""
+            # Existing games stay alive across installation updates.
+            if not mode and re.search(
+                r'_STEAN_LAUNCH\(UTF8_STRING\) = "(js-[a-z0-9-]+|elisp-[a-z0-9-]+|img)"',
+                props,
+            ):
+                mode = "tile-0-1"
+            if not mode and re.search(
+                r'_STEAN_LAUNCH\(UTF8_STRING\) = "(game|ss)-[a-z0-9-]+"', props
+            ):
+                box = actual_frame(wid)
+                if box:
+                    mode = f"native-{box[2]}-{box[3]}"
+                    output(
+                        "xprop",
+                        "-id",
+                        wid,
+                        "-f",
+                        "_STEAN_FIT",
+                        "8u",
+                        "-set",
+                        "_STEAN_FIT",
+                        mode,
+                    )
+            wanted = fixture_rect(mode, w, h)
+            if wanted:
+                place(wid, (x, y), (int(desk), *wanted))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+
+
 def restore_foreground(managed):
     """Xfwm may stack newly tiled terminals above the still focused window."""
     value = output("xprop", "-root", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING")
@@ -251,7 +311,8 @@ def main():
         try:
             x, y, w, h = workarea()
             area = (x, y, w, h)
-            if last_area != area:
+            changed = last_area != area
+            if changed:
                 frames = positions(socket.gethostname().split(".")[0], w, h)
                 if tiles:
                     # The reference reads the primary rdp* output and its real offsets.
@@ -268,6 +329,8 @@ def main():
             tiled = set()
             entries = output("wmctrl", "-lG").splitlines()
             panels.check(entries, h, w)
+            if changed:
+                refit_fixtures(entries, area)
             for line in entries:
                 parts = line.split(None, 7)
                 if len(parts) < 8 or parts[7] not in frames:

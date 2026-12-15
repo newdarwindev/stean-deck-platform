@@ -244,32 +244,35 @@ def windows():
 def place(windows, full):
     from mock_dash import Desktop
 
+    sys.path.insert(0, str(ROOT.parents[1] / "monitoring"))
+    import layout
+
     role = socket.gethostname().split(".")[0]
     index, size = Desktop(role, os.environ).workspace()
     w, h = map(int, size.split("x"))
     for i, wid in enumerate(windows):
         if full:
-            sys.path.insert(0, str(ROOT.parents[1] / "monitoring"))
-            import layout
-
-            x = w * i // len(windows)
-            frame = (index, x + 4, 4, w * (i + 1) // len(windows) - x - 8, h - 8)
-            layout.place(wid, (0, 0), frame)
+            mode = f"tile-{i}-{len(windows)}"
         else:
-            info = subprocess.check_output(
-                ["xwininfo", "-id", wid], text=True, timeout=2
+            box = layout.actual_frame(wid)
+            mode = f"native-{box[2]}-{box[3]}" if box else ""
+        if rect := layout.fixture_rect(mode, w, h):
+            subprocess.run(
+                [
+                    "xprop",
+                    "-id",
+                    wid,
+                    "-f",
+                    "_STEAN_FIT",
+                    "8u",
+                    "-set",
+                    "_STEAN_FIT",
+                    mode,
+                ],
+                check=True,
+                timeout=2,
             )
-            width, height = (
-                int(re.search(field + r":\s+(\d+)", info)[1])
-                for field in ("Width", "Height")
-            )
-            if width < w or height < h:
-                x, y = max(0, (w - width) // 2), max(0, (h - height - 30) // 2)
-                subprocess.run(
-                    ["wmctrl", "-ir", wid, "-e", f"0,{x},{y},-1,-1"],
-                    capture_output=True,
-                    timeout=2,
-                )
+            layout.place(wid, (0, 0), (index, *rect))
         foreground(wid)
 
 
