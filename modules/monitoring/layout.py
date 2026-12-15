@@ -215,6 +215,26 @@ def monitor(role):
         time.sleep(0.7)
 
 
+def restore_foreground(managed):
+    """Xfwm may stack newly tiled terminals above the still focused window."""
+    value = output("xprop", "-root", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING")
+    active, _, order = value.partition("\n")
+    focused = re.search(r"0x[\da-f]+", active)
+    if not focused:
+        return
+    wid = int(focused[0], 16)
+    ids = [int(item, 16) for item in re.findall(r"0x[\da-f]+", order)]
+    frames = {int(item, 16) for item in managed}
+    if (
+        wid not in frames
+        and wid in ids
+        and any(item in frames for item in ids[ids.index(wid) + 1 :])
+    ):
+        # Raise only. Never activate another application, change focus or
+        # switch workspaces when a background window is recreated.
+        output("xdotool", "windowraise", hex(wid))
+
+
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop/viewer"))
     from edge_panels import PanelGuard
@@ -245,6 +265,7 @@ def main():
                             frames[title] = (0, ox - x, oy - y, ww, hh)
                 last_area = area
             seen = {}
+            tiled = set()
             entries = output("wmctrl", "-lG").splitlines()
             panels.check(entries, h, w)
             for line in entries:
@@ -254,8 +275,14 @@ def main():
                 wid, title = parts[0], parts[7]
                 frame = frames[title]
                 sig = (x, y, frame, tuple(parts[1:6]))
-                if last.get(wid) == sig or place(wid, (x, y), frame):
+                if last.get(wid) == sig:
                     seen[wid] = sig
+                elif place(wid, (x, y), frame):
+                    seen[wid] = sig
+                    if parts[1] == "0":
+                        tiled.add(wid)
+            if tiled:
+                restore_foreground(tiled)
             last = seen
         except (OSError, ValueError, subprocess.SubprocessError):
             last = {}

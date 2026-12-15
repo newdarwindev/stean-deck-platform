@@ -7,6 +7,11 @@ import sys
 from threading import Thread
 import time
 
+BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE))
+from session_capabilities import prepare_gtk
+
+prepare_gtk()
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -16,9 +21,8 @@ gi.require_foreign("cairo")
 from gi.repository import Gdk, GdkX11, GLib, Gtk, Pango
 from Xlib import Xatom
 
-BASE = Path(__file__).resolve().parents[1]
 UPSTREAM = BASE.parents[1] / "packaged/langfuse-monitor"
-sys.path[:0] = [str(UPSTREAM), str(BASE)]
+sys.path.insert(0, str(UPSTREAM))
 
 import langfuse_pane as monitor
 import host_colors

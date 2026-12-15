@@ -231,7 +231,13 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         manager = Manager()
         GLib.timeout_add(750, manager.tick)
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, Gtk.main_quit)
+        try:
+            from gi.repository import GLibUnix
+
+            watch = GLibUnix.signal_add
+        except ImportError:  # GLib versions before the separate Unix typelib
+            watch = GLib.unix_signal_add
+        watch(GLib.PRIORITY_DEFAULT, signal.SIGTERM, Gtk.main_quit)
         try:
             Gtk.main()
         finally:

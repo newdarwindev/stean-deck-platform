@@ -53,6 +53,9 @@ def apps(role):
 
 def main():
     os.umask(0o077)
+    from session_capabilities import prepare_gtk
+
+    prepare_gtk()
     programs = apps(ROLE)
     children = {}
     due = {}
