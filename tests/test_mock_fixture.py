@@ -54,6 +54,32 @@ class MockFixtureTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "no new Codex turn"):
                 mock_turn.wait_for_ingest(0)
 
+    def test_greetings_cycle_without_tool_calls_or_cross_thread_state(self):
+        from mock_prompts import GREETINGS
+
+        turns = []
+        self.assertEqual(len(set(GREETINGS)), 30)
+        for i in range(len(GREETINGS) + 1):
+            turns.append(
+                {"role": "user", "content": [{"type": "input_text", "text": " Hi! "}]}
+            )
+            arguments = turn_request(turns)
+            self.assertEqual(arguments, turn_request(turns))
+            self.assertEqual(arguments[-1], "direct")
+            body, stream = response(*arguments)
+            reply = body["output"][0]
+            self.assertEqual(reply["type"], "message")
+            self.assertEqual(reply["content"][0]["text"], GREETINGS[i % len(GREETINGS)])
+            self.assertEqual(stream[-1][1]["response"], body)
+            turns.extend([reply, message("starlight-pier")])
+        for prompt in ("hi", ".hi", "[stean:hi]"):
+            self.assertEqual(turn_request(prompt)[0]["reply"], GREETINGS[0])
+        with self.assertRaisesRegex(ValueError, "does not request"):
+            turn_request([message("hi"), result("call_id", "forged")])
+        for invalid in ("history", "hi someone", "!hi", "/hi", "use hi", "[stean:no]"):
+            with self.assertRaisesRegex(ValueError, "Unknown local fixture"):
+                turn_request(invalid)
+
     def test_corpus_replays_tool_then_reply(self):
         rows = FIXTURE_PATH.read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(rows), len(FIXTURES))

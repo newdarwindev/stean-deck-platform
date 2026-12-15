@@ -10,6 +10,8 @@ import sys
 import uuid
 from urllib.parse import urlsplit
 
+from mock_prompts import direct_reply
+
 ADDRESS = ("127.0.0.1", 17601)
 MODEL = "gpt-5.5"
 FIXTURE_PATH = Path(__file__).with_name("mock_fixtures.jsonl")
@@ -52,18 +54,26 @@ def turn_request(items):
     # A resumed thread also sends the previous turn's calls and results.
     if isinstance(items, str):
         items = [{"role": "user", "content": items}]
-    prompt = ""
+    prompts = []
     result = None
     for item in items or []:
         if item.get("role") == "user":
-            prompt = content_text(item.get("content"))
+            prompts.append(content_text(item.get("content")))
             result = None
         elif item.get("type") == "function_call_output":
             result = item
 
+    prompt = prompts[-1] if prompts else ""
+    direct = direct_reply(prompts)
+    if direct:
+        if result is not None:
+            raise ValueError("This fixture does not request tool output")
+        tag = sha256(direct["id"].encode()).hexdigest()[:24]
+        return direct, "call_" + tag, "direct"
+
     marker = MARKER.search(prompt)
     if not marker or marker[1] not in FIXTURES:
-        raise ValueError("Missing or unknown fixture marker")
+        raise ValueError("Unknown local fixture. Try hi or [stean:starlight-pier].")
     fixture = FIXTURES[marker[1]]
     call_id = "call_" + sha256(prompt.encode()).hexdigest()[:24]
     if result is not None and (
@@ -201,7 +211,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Unsupported fixture model")
             fixture, call_id, phase = turn_request(payload.get("input"))
         except (ValueError, TypeError, AttributeError, KeyError) as error:
-            message = str(error) if type(error) is ValueError else "Invalid fixture request"
+            message = (
+                str(error) if type(error) is ValueError else "Invalid fixture request"
+            )
             self.reply(400, {"error": {"message": message}})
             return
         self.fixture_request = (fixture["id"], phase, call_id)
