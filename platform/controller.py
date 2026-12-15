@@ -134,8 +134,11 @@ mv -f "$file" {shlex.quote(name)}""",
 def main(action):
     target = os.environ.get("TARGET_HOST", "bazzite")
     profile, platform = selection(target, os.environ.get("SDP_PROFILE"))
-    if action in {"verify-input", "verify-displays"} and platform != "kali":
-        raise ValueError("The live display gate requires the retained Strix viewer")
+    if (
+        action in {"verify-input", "verify-displays", "verify-cost"}
+        and platform != "kali"
+    ):
+        raise ValueError("The selected gate requires the retained Strix workstation")
     ssh = [*SSH, target]
     actual = output(*ssh, "set -eu; . /etc/os-release; printf '%s' \"$ID\"")
     if actual != platform:
@@ -149,6 +152,7 @@ def main(action):
     script = {
         "target": "python3 platform/refresh.py",
         "launch": "python3 platform/launch_viewer.py",
+        "verify-cost": "python3 tests/mock_check.py --interactive",
         "simulate-codex": "python3 tests/mock_check.py",
         "verify": "make verify",
         "verify-displays": "python3 tests/display_check.py",

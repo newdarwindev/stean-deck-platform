@@ -135,6 +135,11 @@ def main():
     parser.add_argument(
         "--checkout", type=Path, default=Path(__file__).resolve().parents[1]
     )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Verify Stean’s interactive footer on the priced Strix project",
+    )
     args = parser.parse_args()
     sys.path.insert(0, str(args.checkout / "modules/hypervisor"))
     from guest import PROFILE, STATE, ssh
@@ -152,9 +157,19 @@ def main():
     os.umask(0o077)
     with (STATE / "simulate-codex.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        report = mock_llm(
-            remote, lambda message: print(message, file=sys.stderr, flush=True)
-        )
+        if args.interactive:
+            probe = PROBE.with_name("guest_interactive.py").read_bytes()
+            report = {}
+            for role in ("left", "right"):
+                result = json.loads(
+                    remote(role, "sudo -Hu operator python3 -B -", probe, timeout=220)
+                )
+                assert result["role"] == role
+                report[role] = result
+        else:
+            report = mock_llm(
+                remote, lambda message: print(message, file=sys.stderr, flush=True)
+            )
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 

@@ -62,7 +62,11 @@ def trace_env(host, directory, env, *, strict=False):
     # Let the verified plugin read its own keys. Never pass keys as arguments
     # or allow an inherited endpoint or parent trace to redirect this session.
     result = {k: v for k, v in env.items() if not k.startswith("LANGFUSE_")}
+    # The official hook invokes "node" by name. A minimal SSH/sudo PATH
+    # excludes the pinned runtime on Kali and would silently lose the turn.
+    paths = ["/usr/local/bin", "/usr/bin", "/bin", *env.get("PATH", "").split(":")]
     result.update(
+        PATH=":".join(dict.fromkeys(filter(None, paths))),
         TRACE_TO_LANGFUSE="true",
         NODE_EXTRA_CA_CERTS="/usr/local/share/ca-certificates/stean-ca.crt",
         LANGFUSE_CODEX_METADATA=json.dumps(

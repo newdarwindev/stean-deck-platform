@@ -77,6 +77,20 @@ class LauncherTests(unittest.TestCase):
         with patch.object(tracing, "enrolled", return_value=False):
             self.assertEqual(cli.tracing([], "left", home, env), ([], env))
 
+    def test_hook_can_find_pinned_node_even_with_sudo_path(self):
+        for path in (
+            "",
+            "/usr/sbin:/usr/bin:/sbin:/bin",
+            "/home/operator/bin:/usr/local/bin",
+        ):
+            env = tracing.trace_env("left", "/home/operator", {"PATH": path})
+            self.assertTrue(env["PATH"].startswith("/usr/local/bin:/usr/bin:/bin"))
+            self.assertEqual(env["PATH"].count("/usr/local/bin"), 1)
+            self.assertNotIn("", env["PATH"].split(":"))
+            self.assertTrue(
+                set(filter(None, path.split(":"))) <= set(env["PATH"].split(":"))
+            )
+
     def test_tracing_cannot_follow_a_different_project(self):
         with tempfile.TemporaryDirectory() as root:
             home = Path(root)
