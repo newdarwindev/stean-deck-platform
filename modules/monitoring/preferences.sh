@@ -5,8 +5,7 @@ for _ in {1..60}; do
     wmctrl -m >/dev/null 2>&1 && break
     sleep 0.25
 done
-# Noninteractive xfdesktop --reload has no accessible window of its own.
-NO_AT_BRIDGE=1 bash /opt/stean/modules/desktop/viewer/desktop-preferences || true
+bash /opt/stean/modules/desktop/viewer/desktop-preferences || true
 xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s false
 if [[ $role == kiosk ]]; then
     wmctrl -n 1

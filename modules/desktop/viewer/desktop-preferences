@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# xfdesktop --reload is a headless configuration command.
+export NO_AT_BRIDGE=1
 
 # Keep the virtual display available even while nobody is using the host console.
 xset s off -dpms

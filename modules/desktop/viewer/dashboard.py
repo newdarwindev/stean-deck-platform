@@ -6,6 +6,13 @@ import runpy
 import subprocess
 import time
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "monitoring"))
+from session_capabilities import prepare_gtk
+
+prepare_gtk()
+
 import gi
 
 gi.require_version("Gtk", "3.0")

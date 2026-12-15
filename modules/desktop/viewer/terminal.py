@@ -43,9 +43,10 @@ def run(
         entry.parse("#" + value)
         return entry
 
+    # Set both components of WM_CLASS before the first window is created.
+    GLib.set_prgname("xfce4-terminal")
+    Gdk.set_program_class("Xfce4-terminal")
     window = Gtk.Window(title=title)
-    # Match the terminal selector understood by the shared Lima tiler.
-    window.set_wmclass("xfce4-terminal", "Xfce4-terminal")
     window.set_default_size(*size)
     window.set_focus_on_map(focus)
     term = Vte.Terminal()
@@ -139,6 +140,12 @@ def run(
 
 
 def main():
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "monitoring"))
+    from session_capabilities import prepare_gtk
+
+    prepare_gtk()
     family = (
         "JetBrainsMono Nerd Font Mono"
         if Path(

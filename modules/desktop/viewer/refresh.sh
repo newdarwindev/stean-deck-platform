@@ -124,7 +124,7 @@ refresh_unit() {
     printf '%s\n' "$digest" > "$stamp"
 }
 refresh_unit stean-workbench workbench_monitor.py header.py /opt/stean/packaged/lima-workbench/*.sh
-refresh_unit stean-terminal terminal.py
-refresh_unit stean-desktop dashboard.py viewer_api.py ../../telemetry/fixtures/viewer/index.json viewer_tiles.py edge_panels.py desktop-preferences "$lima"/{rdp-dashboard-tile.sh,dark-theme.py,desktop-preferences.sh,dashboard-status.py}
+refresh_unit stean-terminal terminal.py ../../monitoring/session_capabilities.py
+refresh_unit stean-desktop dashboard.py ../../monitoring/session_capabilities.py viewer_api.py ../../telemetry/fixtures/viewer/index.json viewer_tiles.py edge_panels.py desktop-preferences "$lima"/{rdp-dashboard-tile.sh,dark-theme.py,desktop-preferences.sh,dashboard-status.py}
 refresh_unit stean-rdp@left rdp.py keyring_state.py "$lima"/{bounded-log,secret-service}.py
 refresh_unit stean-rdp@right rdp.py keyring_state.py "$lima"/{bounded-log,secret-service}.py
