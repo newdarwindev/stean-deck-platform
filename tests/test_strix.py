@@ -97,6 +97,34 @@ class RetainedInstallation(unittest.TestCase):
             admit_memory(self.profile, set(self.profile["roles"]), 6144), 0
         )
 
+    def test_cold_boot_checks_reserve_without_a_gui(self):
+        import qualify
+        import types
+        from unittest.mock import patch
+
+        settings = {"mount": self.profile["host"]["mount"]}
+        modules = dict(
+            guest=types.SimpleNamespace(
+                PROFILE=self.profile, STATE=Path("/srv/stean-deck/state")
+            ),
+            installation=types.SimpleNamespace(settings=settings),
+        )
+        with (
+            patch.dict(sys.modules, modules),
+            patch.object(
+                qualify.shutil,
+                "disk_usage",
+                return_value=types.SimpleNamespace(free=100 * qualify.GIB),
+            ),
+            patch.object(qualify, "units", return_value=set(self.profile["roles"])),
+            patch.object(qualify, "available_mib", side_effect=[7296, 7295]),
+        ):
+            qualify.before_start("viewer")
+            with self.assertRaisesRegex(RuntimeError, "host reserve"):
+                qualify.before_start("viewer")
+            with self.assertRaisesRegex(RuntimeError, "Unknown service"):
+                qualify.before_start("invalid")
+
     def test_rejects_arch_os_and_virtualization_mismatch(self):
         check_host(self.profile, "kali", "x86_64", True)
         for case in [

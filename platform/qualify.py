@@ -51,6 +51,41 @@ def admit_memory(profile, active, available):
     return pending
 
 
+def available_mib():
+    return (
+        int(
+            next(
+                line.split()[1]
+                for line in Path("/proc/meminfo").read_text().splitlines()
+                if line.startswith("MemAvailable:")
+            )
+        )
+        // 1024
+    )
+
+
+def before_start(role):
+    # A boot service must work before any graphical login, without a D-Bus
+    # activation of the desktop. Account for all simultaneously pending guests.
+    from guest import PROFILE, STATE
+    from installation import settings
+
+    require(role in PROFILE["roles"], "Unknown service role")
+    host = PROFILE.get("host", {})
+    require(
+        host.get("runtime") == "persistent" and settings.get("mount") == host["mount"],
+        "Refusing to start a different installation",
+    )
+    require(
+        shutil.disk_usage(STATE).free > 85 * GIB, "Stean volume needs capacity review"
+    )
+    require(
+        shutil.disk_usage("/").free >= host["minRootGiB"] * GIB,
+        "Host root reserve too low",
+    )
+    admit_memory(PROFILE, units() - {role}, available_mib())
+
+
 def check_profile(previous, requested):
     for field in ("roles", "subnet"):
         require(
@@ -211,16 +246,7 @@ def qualify():
 
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", spec["ssh"]))
-    memory = (
-        int(
-            next(
-                line.split()[1]
-                for line in Path("/proc/meminfo").read_text().splitlines()
-                if line.startswith("MemAvailable:")
-            )
-        )
-        // 1024
-    )
+    memory = available_mib()
     pending = admit_memory(PROFILE, active, memory)
     pool = json.loads(
         output(
@@ -257,4 +283,7 @@ def qualify():
 
 
 if __name__ == "__main__":
-    print(json.dumps(qualify(), sort_keys=True))
+    if sys.argv[1:2] == ["--start-guest"] and len(sys.argv) == 3:
+        before_start(sys.argv[2])
+    else:
+        print(json.dumps(qualify(), sort_keys=True))

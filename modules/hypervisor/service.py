@@ -29,13 +29,28 @@ def install(unit, args):
         if unit == "sdp-switch"
         else "Wants=sdp-switch.service\nAfter=sdp-switch.service\n"
     )
-    stop = ""
+    admission = stop = ""
     if unit in {"sdp-viewer", "sdp-left", "sdp-right", "sdp-kiosk"}:
         state = Path(
             os.environ.get(
                 "SDP_STATE", Path.home() / ".local/state/stean-deck-platform"
             )
         )
+        from guest import PROFILE, PROFILE_PATH, ROOT
+
+        if PROFILE.get("host", {}).get("runtime") == "persistent":
+            admission = (
+                "Environment="
+                + quote("SDP_PROFILE=" + PROFILE_PATH)
+                + "\n"
+                + "ExecStartPre="
+                + quote(sys.executable)
+                + " "
+                + quote(str(ROOT / "platform/qualify.py"))
+                + " --start-guest "
+                + unit[4:]
+                + "\n"
+            )
         stop_command = [
             sys.executable,
             Path(__file__).with_name("shutdown.py"),
@@ -56,6 +71,7 @@ def install(unit, args):
         + quote(str(Path(__file__).with_name("installation.py")))
         + "\n"
         + ("ExecStartPre=/usr/bin/test -w /dev/kvm\n" if stop else "")
+        + admission
         + "ExecStart="
         + " ".join(map(quote, command))
         + "\n"

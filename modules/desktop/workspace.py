@@ -14,6 +14,16 @@ def remaining_delay(uptime, grace=900):
     return max(0, grace - uptime)
 
 
+def sizing_allowed(runtime):
+    # A killed client releases its advisory lock even when its marker remains.
+    with (runtime / "stean-display-test.lock").open("a") as marker:
+        try:
+            fcntl.flock(marker, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            return False
+
+
 def output(*args):
     return subprocess.check_output(args, text=True, timeout=5).strip()
 
@@ -111,7 +121,7 @@ def main():
                         width, height = map(int, line.split()[4:6])
                         if (
                             mapped
-                            and not (runtime / "stean-display-test.lock").exists()
+                            and sizing_allowed(runtime)
                             and (
                                 (width, height) != last_size
                                 or time.monotonic() - checked >= 30

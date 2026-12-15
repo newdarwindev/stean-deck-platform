@@ -1,7 +1,6 @@
 """Open the accepted workstation in the target graphical session."""
 
 import fcntl
-import json
 import subprocess
 import sys
 import time

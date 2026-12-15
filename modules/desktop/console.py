@@ -1,4 +1,4 @@
-"""Open the VM display on the Bazzite desktop via its private Unix socket."""
+"""Open the VM display on the host desktop via its private Unix socket."""
 
 import argparse
 from pathlib import Path
