@@ -23,7 +23,10 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(
                 sum("notice.model_migrations" in line for line in command), 1
             )
-            self.assertIn('sandbox_mode="read-only"', command)
+            self.assertIn('sandbox_mode="workspace-write"', command)
+            self.assertIn("sandbox_workspace_write.network_access=true", command)
+            self.assertIn('approval_policy="on-request"', command)
+            self.assertNotIn("danger-full-access", " ".join(command))
             self.assertEqual(command[-len(args) - 2 :], ["--disable", "hooks", *args])
         for args in (
             ["--no-daemon", "exec", "--json"],

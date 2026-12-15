@@ -110,7 +110,13 @@ def target(args):
         "-c",
         'model_providers.stean_fixture={name="Stean fixture",base_url="http://127.0.0.1:17601/v1",wire_api="responses",request_max_retries=0,stream_max_retries=0}',
         "-c",
-        'sandbox_mode="read-only"',
+        # Xfce, tmux and the private TLS endpoint use local sockets. Limit
+        # writes to the work area and keep interactive approvals enabled.
+        'sandbox_mode="workspace-write"',
+        "-c",
+        "sandbox_workspace_write.network_access=true",
+        "-c",
+        'approval_policy="on-request"',
         "-c",
         "check_for_update_on_startup=false",
         "-c",
