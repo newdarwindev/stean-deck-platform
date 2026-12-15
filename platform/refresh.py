@@ -301,6 +301,9 @@ def main():
     with (STATE / "deploy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         baseline = receipt(STATE)
+        from private_logs import restrict_retained
+
+        restrict_retained(STATE, ROLES)
         original = fingerprint(ROOT)
         reconcile_guests(baseline)
         if (STATE / "installed-profile").read_text().strip() != PROFILE_PATH:

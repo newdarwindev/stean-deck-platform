@@ -50,6 +50,9 @@ def main():
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hypervisor"))
         from guest import STATE, PROFILE, ssh
 
+        from private_logs import EVENT_LIMIT, prepare
+
+        os.umask(0o077)
         host = PROFILE["host"]
         time.sleep(
             remaining_delay(
@@ -67,6 +70,7 @@ def main():
         if count <= index:
             subprocess.run(["wmctrl", "-n", str(index + 1)], check=True)
         evidence = STATE / "workspace-events.jsonl"
+        prepare(evidence, EVENT_LIMIT)
         boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
 
         def record(event, **details):
@@ -146,6 +150,7 @@ def main():
                             ).is_file() and not (
                                 STATE / "next-boot-result.json"
                             ).exists():
+                                prepare(STATE / "boot-verification.log", EVENT_LIMIT)
                                 with (STATE / "boot-verification.log").open(
                                     "ab"
                                 ) as log:

@@ -1,4 +1,4 @@
-"""Read-only admission checks for an existing, privately managed workstation."""
+"""Read-only qualification plus the persistent guest start preflight."""
 
 import hashlib
 import json
@@ -120,7 +120,13 @@ def before_start(role):
     )
     wait_kvm()
     pool_reserve(host)
-    admit_memory(PROFILE, units() - {role}, available_mib())
+    active = units()
+    admit_memory(PROFILE, active - {role}, available_mib())
+    if role not in active:
+        # ExecStartPre only, before the new QEMU opens its append descriptor.
+        from private_logs import SERIAL_LIMIT, prepare
+
+        prepare(STATE / role / "serial.log", SERIAL_LIMIT)
 
 
 def check_profile(previous, requested):
