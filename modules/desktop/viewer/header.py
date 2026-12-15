@@ -2,6 +2,8 @@
 
 import re
 import unicodedata
+import shlex
+from pathlib import Path
 
 CYAN = "#59ceff"
 GREEN = "#6cddb5"
@@ -11,7 +13,46 @@ TEXT = "#e0eafd"
 DIM = "#a3b6ce"
 LILAC = "#d3b6ff"
 BASE = "#132238"
-SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+PACKAGE = Path(__file__).resolve().parents[3] / "packaged/lima-workbench"
+
+
+def window_style(package=PACKAGE):
+    """Read the original tmux options as data. Stean owns the SSH transports."""
+    options = {
+        "window-size": "smallest",
+        "fill-character": " ",
+        "pane-border-style": "fg=#314961",
+        "pane-active-border-style": "fg=#53c6ff",
+        "pane-border-status": "top",
+    }
+    if package.is_dir():
+        for line in (package / "remote-workspace.sh").read_text().splitlines():
+            if line.startswith("tmux set-window-option -t remote-ssh:Hosts "):
+                args = shlex.split(line)
+                if len(args) == 6 and args[4] in options:
+                    options[args[4]] = args[5]
+    return options
+
+
+def palette(package=PACKAGE):
+    colors = {
+        "⚙": "#89b4fa",
+        "▰": "#94e2d5",
+        "🌡": "#89dceb",
+        "💾": "#b4befe",
+        "🎮": "#cba6f7",
+        "🏃": "#f5c2e7",
+    }
+    frames = "🕛🕒🕕🕘"
+    if package.is_dir():
+        script = (package / "remote-pane-metrics.sh").read_text()
+        for symbol, color in re.findall(r"(\S+)\*\) color='(#[a-f\d]{6})'", script):
+            colors[symbol.rstrip("️")] = color
+        frames = "".join(re.search(r"frames=\(([^)]+)\)", script)[1].split())
+    return colors, frames
+
+
+COLORS, SPIN = palette()
 
 
 def width(text):
@@ -105,6 +146,11 @@ def field(label, value, unit="%", **thresholds):
     )
 
 
+def metric(symbol, content, value, warning=80, critical=95):
+    color = severity(value, warning, critical)
+    return symbol + " " + content, COLORS[symbol] if color == TEXT else color, False
+
+
 def heading(
     role,
     columns,
@@ -124,36 +170,60 @@ def heading(
     if budget < 25:
         age_text = ""
     spinner = SPIN[tick % len(SPIN)] if polling else "●" if color == GREEN else "○"
-    parts = [
-        (role.upper(), CYAN, True),
-        (spinner + " " + status + age_text, color, False),
-    ]
-    if budget < 16:
-        parts[1] = (clip(status, budget - len(role) - 1), color, False)
     app = application(title, role)
-    if app:
-        left = budget - width(" ".join(v for v, _, _ in parts)) - 1
-        if left >= 4:
-            parts.append((clip(app, left), LILAC, True))
+    space = budget - width(status + age_text) - width(role) - width(spinner) - 2
+    if space < 0:
+        return paint(
+            [
+                (role.upper(), CYAN, True),
+                (clip(status, budget - len(role) - 1), color, False),
+            ]
+        )
+    identity = role.upper()
+    if space >= width(app) + 12:
+        identity = "operator@" + identity
+    elif space >= width(app) + 6:
+        identity = "o…@" + identity
+    parts = [(identity, CYAN, True), (spinner + " " + status + age_text, color, False)]
+    room = budget - width(" ".join(v for v, _, _ in parts))
+    if app and room >= 4:
+        title = ("✦ " if room >= width(app) + 3 else "") + app
+        parts.append((clip(title, room - 1), LILAC, True))
     if sample and connected:
         memory = sample.get("memory")
         avail = sample["availableMiB"]
         used = sample["usedMiB"]
         total = sample["totalMiB"]
+        cpu = sample.get("cpu")
+        temp = sample.get("temperature")
+        disk = sample.get("disk")
+        remaining = budget - width(" ".join(v for v, _, _ in parts))
+        compact = remaining < 65
+        pct = lambda n: "–" if n is None else f"{n}%"
+        available = f"{avail}M" if avail < 1024 else f"{avail / 1024:.1f}G"
+        cold = "–" if temp is None else f"{temp}°C"
         details = [
-            field("CPU ", sample.get("cpu")),
-            (f"RAM {used / 1024:.1f}/{total / 1024:.1f}G", severity(memory), False),
+            metric("⚙", ("" if compact else "CPU ") + pct(cpu), cpu),
+            metric(
+                "▰",
+                (
+                    f"{pct(memory)}"
+                    if remaining < 33
+                    else f"{pct(memory)} {used / 1024:.1f}G"
+                )
+                if compact
+                else f"RAM {used / 1024:.1f}/{total / 1024:.1f}G",
+                memory,
+            ),
             (
-                f"{avail}M avail" if avail < 1024 else f"{avail / 1024:.1f}G avail",
+                available + (" avail" if remaining >= 36 else " av"),
                 severity(memory),
                 False,
             ),
-            field("DISK ", sample.get("disk")),
+            metric("💾", ("" if compact else "DISK ") + pct(disk), disk),
             (f"{sample['freeGiB']:g}G free", DIM, False),
-            field("TEMP ", sample.get("temperature"), "°C", warning=80, critical=90),
+            metric("🌡", ("" if compact else "TEMP ") + cold, temp, 80, 90),
         ]
-        if budget < 62:
-            details[1] = field("MEM ", memory)
         fit(parts, details, budget)
     return paint(parts)
 
@@ -211,8 +281,16 @@ def footer(columns, samples, live):
     runners = (host or {}).get("runnerVMs")
     options = [
         ("STRIX", CYAN, True),
-        field("GPU ", gpu.get("load")),
-        ("Runners " + (str(runners) if runners is not None else "–"), TEXT, False),
+        metric(
+            "🎮",
+            "GPU " + (str(gpu["load"]) + "%" if gpu.get("load") is not None else "–"),
+            gpu.get("load"),
+        ),
+        (
+            "🏃 Runners " + (str(runners) if runners is not None else "–"),
+            COLORS["🏃"] if runners is not None else DIM,
+            False,
+        ),
         field(
             "CPU ", (host or {}).get("cpuTemperature"), "°C", warning=80, critical=90
         ),

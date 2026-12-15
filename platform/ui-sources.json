@@ -78,7 +78,8 @@
       "dark-theme.py": "aec7dfc4dfe93abe7e96d755d5a0b82e74a2f0c58d8acc4b93eae41e8560ea35",
       "dashboard-status.py": "784c990efd5aeac0218e58df6be01f2e43088fb2e009025b13f754f449016d56",
       "rdp-dashboard-tile.sh": "b0e27f714de0e2657caacb9bde458a4d7fb59f9a97e30a338126fc87f1fbcad4",
-      "secret-service.py": "30e4e772358ea52a32699ad71c98b78ba820c5aea6aa452b263dd23465f6de9a"
+      "secret-service.py": "30e4e772358ea52a32699ad71c98b78ba820c5aea6aa452b263dd23465f6de9a",
+      "desktop-preferences.sh": "a62c52b766ed808aa594f7a2968b42bb97518a55e5f8fba4f557f19896ee90a1"
     }
   },
   "lima-remote-desktop-fonts": {
@@ -101,6 +102,18 @@
     "files": {
       ".config/strix-observe/tmux.conf": "2e117f50aec4f45ce3d9fde2c47879ed8e3a6fb392ebff7ed3880b526199a4cb",
       ".local/bin/monitoring-terminal-layout": "94647c06fe6937226cf429c6482972e9c3ef0faa3102ed73788c9ef767d80278"
+    }
+  },
+  "lima-workbench": {
+    "repository": "newdarwindev/dots-local-sidecar-cloud-infrastructure",
+    "commit": "21afe55744539d972f45b41bd77b83497453804a",
+    "root": "lima-remote-desktop/guest/",
+    "roles": [
+      "viewer"
+    ],
+    "files": {
+      "remote-workspace.sh": "99d0b012d45bcb10124e84fb00f69e0e4f876f0b144ee3ce242e089f8225caa8",
+      "remote-pane-metrics.sh": "886222880253aee68629f0ea000b4e736a39bf14c233db5419cb8b39157874aa"
     }
   }
 }

@@ -12,7 +12,9 @@ as_deck() {
 }
 loginctl enable-linger deck
 systemctl start "user@$uid.service"
-as_deck python3 "$src/dark-theme.py"
+lima=/opt/stean/packaged/lima-remote-desktop
+as_deck python3 "$lima/dark-theme.py"
+install -m 0644 /opt/stean/packaged/lima-remote-desktop-fonts/config/70-lima-monochrome.conf /etc/fonts/conf.d/
 install -d -m 0755 /etc/systemd/user /etc/lightdm/lightdm.conf.d
 install -d -o deck -g deck -m 0700 "$home/.config/autostart"
 cat >/etc/lightdm/lightdm.conf.d/80-stean.conf <<'CONF'
@@ -118,8 +120,8 @@ refresh_unit() {
     fi
     printf '%s\n' "$digest" > "$stamp"
 }
-refresh_unit stean-workbench workbench_monitor.py header.py
+refresh_unit stean-workbench workbench_monitor.py header.py /opt/stean/packaged/lima-workbench/*.sh
 refresh_unit stean-terminal terminal.py
-refresh_unit stean-desktop dashboard.py rdp-dashboard-tile desktop-preferences dark-theme.py
-refresh_unit stean-rdp@left rdp.py keyring_state.py
-refresh_unit stean-rdp@right rdp.py keyring_state.py
+refresh_unit stean-desktop dashboard.py desktop-preferences "$lima"/{rdp-dashboard-tile.sh,dark-theme.py,desktop-preferences.sh,dashboard-status.py}
+refresh_unit stean-rdp@left rdp.py keyring_state.py "$lima"/{bounded-log,secret-service}.py
+refresh_unit stean-rdp@right rdp.py keyring_state.py "$lima"/{bounded-log,secret-service}.py

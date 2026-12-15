@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import time
 
@@ -13,7 +14,8 @@ from gi.repository import Gtk, GLib, Gdk
 
 from keyring_state import DIRECTORY
 
-HERE = Path(__file__).resolve().parent
+LIMA = Path("/opt/stean/packaged/lima-remote-desktop")
+MESSAGES = runpy.run_path(str(LIMA / "dashboard-status.py"))["MESSAGES"]
 CLIENTS = {
     "Left RDP": "stean-rdp@left.service",
     "Right RDP": "stean-rdp@right.service",
@@ -64,6 +66,8 @@ class Dashboard:
                 ).read_text()
             except OSError:
                 info = "Waiting for the private desktop"
+            if info in MESSAGES:
+                info = "\n".join(MESSAGES[info])
         text.set_markup(
             f'<span color="#53c6ff" weight="bold" size="large">{title}</span>'
             f'\n\n<span color="#b5c5d7">{GLib.markup_escape_text(info)}</span>'
@@ -108,7 +112,9 @@ class Dashboard:
                 self.missing[title] = now
         layout = (width, height, rows)
         if layout != self.layout:
-            subprocess.run([str(HERE / "rdp-dashboard-tile")], check=True, timeout=6)
+            subprocess.run(
+                ["bash", str(LIMA / "rdp-dashboard-tile.sh")], check=True, timeout=6
+            )
             self.layout = layout
         if not self.focused and set(rows) == CLIENTS.keys():
             subprocess.run(["wmctrl", "-ia", rows["SSH Workbench"][0]], timeout=4)

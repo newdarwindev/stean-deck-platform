@@ -254,9 +254,30 @@ def cache_root(state):
     return state / "cache" / ("ui-" + digest(LOCK.read_bytes())[:20])
 
 
+def test_rotation(folder):
+    """Exercise the exact installed writer without using any live client logs."""
+    import io
+    import runpy
+
+    writer = runpy.run_path(
+        str(folder / PREFIX / "lima-remote-desktop/bounded-log.py")
+    )["write_log"]
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        path = Path(temp) / "test.log"
+        writer(io.BytesIO(b"a" * 500 + b"last"), path, 37)
+        segments = list(Path(temp).iterdir())
+        if (
+            len(segments) != 2
+            or not path.read_bytes().endswith(b"last")
+            or any(p.stat().st_size > 37 or p.stat().st_mode & 0o077 for p in segments)
+        ):
+            raise ValueError("The packaged log writer did not preserve private bounds")
+
+
 def stage(stream, state):
     folder = cache_root(state)
     receive(stream, folder, files_for())
+    test_rotation(folder)
     for name, spec in manifest().items():
         if not spec.get("installed"):
             continue

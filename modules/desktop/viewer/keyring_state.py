@@ -125,7 +125,11 @@ def check(request=None, runtime=RUNTIME):
     if request != ticket:
         return "changed"
     subprocess.run(
-        [sys.executable, str(Path(__file__).with_name("secret-service.py")), "unlock"],
+        [
+            sys.executable,
+            "/opt/stean/packaged/lima-remote-desktop/secret-service.py",
+            "unlock",
+        ],
         env=ENV,
         check=True,
         timeout=6,

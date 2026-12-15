@@ -10,11 +10,11 @@ def font_points(width, height, offset=0):
     elif width < 1740 or height < 280:
         size = 10
     elif width < 2180:
-        size = 11
+        size = 14 if height >= 308 else 13
     elif width < 3000:
-        size = 13
-    else:
         size = 15
+    else:
+        size = 16
     return max(8, min(20, size + offset))
 
 
@@ -32,20 +32,21 @@ def main():
         return entry
 
     window = Gtk.Window(title="SSH Workbench")
-    window.set_wmclass("stean-workbench", "SteanWorkbench")
+    # Match the terminal selector understood by the shared Lima tiler.
+    window.set_wmclass("xfce4-terminal", "Xfce4-terminal")
     window.set_default_size(1200, 260)
     window.set_focus_on_map(False)
     term = Vte.Terminal()
     window.add(term)
     css = Gtk.CssProvider()
     css.load_from_data(b"""
-    window, vte-terminal { background: #0b1320; }
+    window, vte-terminal { background: #191b25; }
     vte-terminal { padding: 5px 9px; }
     """)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 600)
     palette = "19283c ff8698 74e2bb f7c976 68bbff c3a7fc 64dbeb b7c8d9 748da9 ffabb5 9df0c4 ffde9b 9fd1ff d7c0ff 9defff f0f6fc"
     term.set_colors(
-        color("dce8f6"), color("0b1320"), [color(c) for c in palette.split()]
+        color("dce8f6"), color("191b25"), [color(c) for c in palette.split()]
     )
     term.set_color_cursor(color("53c6ff"))
     term.set_color_highlight(color("235578"))

@@ -13,7 +13,7 @@ as_operator() {
 }
 base=/opt/stean/modules
 install -d -m 0755 /etc/systemd/user
-as_operator python3 "$base/desktop/viewer/dark-theme.py"
+as_operator python3 /opt/stean/packaged/lima-remote-desktop/dark-theme.py
 install -d -m 0700 -o operator -g operator /home/operator/.config/autostart
 cat >/home/operator/.config/autostart/stean.desktop <<'DESKTOP'
 [Desktop Entry]
@@ -121,7 +121,8 @@ stamp=/var/lib/stean/managed-desktop.sha256
 cd "$base"
 fingerprint=$(
     { find monitoring desktop/target -type f ! -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum
-      sha256sum desktop/{kiosk-client.sh,viewer/desktop-preferences,viewer/dark-theme.py}
+      sha256sum desktop/{kiosk-client.sh,viewer/desktop-preferences}
+      find ../packaged -type f ! -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum
     } | sha256sum | cut -d' ' -f1
 )
 if [[ ! -e "$stamp" ]]; then

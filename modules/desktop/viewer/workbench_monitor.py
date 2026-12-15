@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from header import application, footer, heading, phase
+from header import application, footer, heading, phase, window_style
 
 SESSION = "remote-ssh"
 WINDOW = SESSION + ":Hosts"
@@ -68,11 +68,10 @@ def setup():
             ["set", "-s", "terminal-features[100]", "xterm-256color:RGB"],
             ["set", "-w", "-t", WINDOW, "remain-on-exit", "on"],
             ["set", "-w", "-t", WINDOW, "automatic-rename", "off"],
-            ["set", "-w", "-t", WINDOW, "window-size", "smallest"],
-            ["set", "-w", "-t", WINDOW, "fill-character", " "],
-            ["set", "-w", "-t", WINDOW, "pane-border-style", "fg=#314961"],
-            ["set", "-w", "-t", WINDOW, "pane-active-border-style", "fg=#53c6ff"],
-            ["set", "-w", "-t", WINDOW, "pane-border-status", "top"],
+            *[
+                ["set", "-w", "-t", WINDOW, key, value]
+                for key, value in window_style().items()
+            ],
             ["set", "-w", "-t", WINDOW, "pane-border-format", " #{@remote_header} "],
             ["bind", "-n", "M-Left", "select-pane", "-L"],
             ["bind", "-n", "M-Right", "select-pane", "-R"],
@@ -128,12 +127,13 @@ class Poll:
     disconnected: bool = False
     reconnecting: bool = False
     sequence: int = 0
+    started: float = 0
 
     def tick(self, role, now, pool, connected):
         if not connected:
             self.disconnected = True
             self.reconnecting = False
-        if self.future and self.future.done():
+        if self.future and self.future.done() and now - self.started >= 0.8:
             try:
                 self.sample = self.future.result()
                 self.checked = now
@@ -157,6 +157,7 @@ class Poll:
             now >= self.next_check
             or (connected and self.disconnected and not self.reconnecting)
         ):
+            self.started = now
             self.future = pool.submit(fetch, role)
             self.reconnecting = self.disconnected and connected
 
@@ -205,6 +206,7 @@ def watch():
                 options = {
                     "@remote_header": summary,
                     "@remote_hostname": role,
+                    "@remote_user_initial": "o",
                     "@remote_app_title": application(title, role),
                     "@remote_state": label,
                     "@remote_samples": str(state.sequence),

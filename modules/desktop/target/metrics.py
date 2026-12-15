@@ -8,6 +8,7 @@ import shutil
 import socket
 import subprocess
 import time
+import tempfile
 from urllib.request import urlopen
 
 HOST = Path("/var/lib/stean-host-capacity/sample.json")
@@ -34,6 +35,39 @@ def percent(first, second):
     if total <= 0:
         return None
     return min(100, max(0, round((1 - (second[1] - first[1]) / total) * 100)))
+
+
+def interval_cpu(runtime, now=None):
+    """Measure over the last poll interval, outside the kubectl and engine probes."""
+    start = counters()
+    now = time.monotonic() if now is None else now
+    path = runtime / "stean-workbench-cpu.json"
+    previous = None
+    try:
+        previous = json.loads(path.read_text())
+    except (OSError, ValueError):
+        pass
+    valid = (
+        isinstance(previous, list)
+        and len(previous) == 3
+        and all(type(n) in (int, float) and n >= 0 for n in previous)
+        and 0 <= now - previous[0] <= 40
+        and previous[1] <= start[0]
+        and previous[2] <= start[1]
+    )
+    if valid and now - previous[0] < 2:
+        # Repeated readers do not reset the sampling window.
+        return percent(previous[1:], start)
+    try:
+        with tempfile.NamedTemporaryFile("w", dir=runtime, delete=False) as out:
+            json.dump([now, *start], out)
+        os.replace(out.name, path)
+    except OSError:
+        pass
+    if valid:
+        return percent(previous[1:], start)
+    time.sleep(0.3)
+    return percent(start, counters())
 
 
 def temperature(root=Path("/sys/class/thermal")):
@@ -124,7 +158,7 @@ def sample():
         freeGiB=round(disk.free / 1024**3, 1),
         **memory(),
     )
-    first = counters()
+    data["cpu"] = interval_cpu(Path(os.environ["XDG_RUNTIME_DIR"]))
     with ThreadPoolExecutor(max_workers=5) as pool:
         pods = pool.submit(cluster)
         node = pool.submit(
@@ -150,8 +184,6 @@ def sample():
                 "--property=ActiveState",
                 "--value",
             )
-        time.sleep(0.3)
-        data["cpu"] = percent(first, counters())
         data["pods"] = pods.result()
         data["node"] = {"True": True, "False": False}.get(node.result())
         if role == "left":

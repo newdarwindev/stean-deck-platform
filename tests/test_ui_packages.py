@@ -126,6 +126,16 @@ class Packages(unittest.TestCase):
             run.assert_called_once()
             self.assertIn(spec["commit"] + "^{commit}", run.call_args.args[0])
 
+    def test_rotation_probe_rejects_noop_or_unbounded_writer(self):
+        with patch(
+            "runpy.run_path",
+            return_value={
+                "write_log": lambda stream, path, size: path.write_bytes(stream.read())
+            },
+        ):
+            with self.assertRaises(ValueError):
+                ui.test_rotation(self.root)
+
     def test_cairo_never_replaces_pygobject(self):
         with (
             patch("ui_deps.cached") as cached,

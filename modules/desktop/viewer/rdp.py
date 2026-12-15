@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import time
@@ -45,17 +46,6 @@ def client(role, settings, width, height):
     ]
 
 
-def append(path, data, limit=LIMIT):
-    """Keep at most one previous segment and one active private segment."""
-    if not data:
-        return
-    if path.exists() and path.stat().st_size + len(data) > limit:
-        path.replace(path.with_suffix(".previous"))
-    with path.open("ab") as stream:
-        os.fchmod(stream.fileno(), 0o600)
-        stream.write(data[-limit:])
-
-
 def password(role):
     with serialized():
         if locked():
@@ -78,16 +68,18 @@ def password(role):
 def run(role):
     os.umask(0o077)
     DIRECTORY.mkdir(mode=0o700, exist_ok=True)
+    state = DIRECTORY / (role + ".state")
+    state.write_text("missing")
     settings = dict(
         line.split("=", 1) for line in CONFIG.read_text().splitlines() if "=" in line
     )
+    state.write_text("invalid")
     geometry = subprocess.check_output(
         ["xdotool", "getdisplaygeometry"], timeout=4
     ).split()
     command = client(role, settings, *map(int, geometry))
-    state = DIRECTORY / (role + ".state")
     log = DIRECTORY / (role + ".log")
-    state.write_text("Waiting for login keyring")
+    state.write_text("locked")
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         try:
@@ -108,11 +100,10 @@ def run(role):
             proc.stdin.close()
         finally:
             del secret
-        while True:
-            chunk = os.read(proc.stdout.fileno(), 8192)
-            if not chunk:
-                break
-            append(log, chunk)
+        writer = runpy.run_path(
+            "/opt/stean/packaged/lima-remote-desktop/bounded-log.py"
+        )["write_log"]
+        writer(proc.stdout, log, LIMIT)
         state.write_text("Connection lost  ·  retrying")
         return proc.wait()
 

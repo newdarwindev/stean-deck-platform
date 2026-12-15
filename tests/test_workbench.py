@@ -147,6 +147,55 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(state.sequence, 2)
         self.assertEqual(pool.submit.call_count, 3)
 
+    def test_cpu_interval_excludes_artificial_probe_spike(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(
+                metrics,
+                "counters",
+                side_effect=[
+                    (100, 30),
+                    (200, 112),
+                    (1100, 900),
+                    (1200, 920),
+                    (9200, 3000),
+                    (9300, 3100),
+                ],
+            ),
+            patch("metrics.time.sleep") as sleep,
+        ):
+            path = Path(tmp)
+            self.assertEqual(metrics.interval_cpu(path, 1), 18)
+            self.assertEqual(metrics.interval_cpu(path, 11), 13)
+            metrics.interval_cpu(path, 12)
+            self.assertEqual(
+                json.loads((path / "stean-workbench-cpu.json").read_text()),
+                [11, 1100, 900],
+            )
+            self.assertEqual(metrics.interval_cpu(path, 100), 0)
+            self.assertEqual(sleep.call_count, 2)
+            self.assertEqual(
+                (path / "stean-workbench-cpu.json").stat().st_mode & 0o077, 0
+            )
+
+    def test_title_icon_hues_and_lima_options(self):
+        view = plain(header.heading("left", 105, DATA, 3, 0, "Codex · Activity"))
+        self.assertIn("operator@LEFT", view)
+        self.assertIn("✦ Codex · Activity", view)
+        self.assertIn("⚙", view)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "remote-workspace.sh").write_text(
+                "tmux set-window-option -t remote-ssh:Hosts window-size latest\ntmux set-window-option -t remote-ssh:Hosts other ignored\n"
+            )
+            (path / "remote-pane-metrics.sh").write_text(
+                "⚙️*) color='#abc123' ;;\nframes=(1 2 3 4)"
+            )
+            self.assertEqual(header.window_style(path)["window-size"], "latest")
+            self.assertNotIn("other", header.window_style(path))
+            colors, icons = header.palette(path)
+            self.assertEqual((colors["⚙"], icons), ("#abc123", "1234"))
+
     def test_mismatched_ssh_identity_is_never_displayed(self):
         with patch(
             "subprocess.check_output", return_value=json.dumps(dict(DATA, role="left"))
@@ -208,16 +257,21 @@ class WorkbenchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rdp.client("left", dict(PAIR, LEFT_CERT_SHA256=""), 1280, 800)
 
-    def test_rotation_is_private_and_bounded(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "left.log"
-            for _ in range(100):
-                rdp.append(path, b"line", limit=37)
-            rdp.append(path, b"x" * 77, limit=37)
-            for entry in Path(temp).iterdir():
-                self.assertEqual(entry.stat().st_mode & 0o777, 0o600)
-                self.assertLessEqual(entry.stat().st_size, 37)
-            self.assertEqual(len(list(Path(temp).iterdir())), 2)
+    def test_private_segment_limit_and_empty_passphrase(self):
+        self.assertLessEqual(rdp.LIMIT, 512 * 1024)
+        with (
+            patch.object(rdp, "serialized"),
+            patch.object(rdp, "locked", return_value=True),
+            patch("subprocess.check_output") as lookup,
+        ):
+            self.assertIsNone(rdp.password("left"))
+            lookup.assert_not_called()
+        with (
+            patch.object(rdp, "serialized"),
+            patch.object(rdp, "locked", return_value=False),
+            patch("subprocess.check_output", return_value=b"\n"),
+        ):
+            self.assertIsNone(rdp.password("right"))
 
     @unittest.skipUnless(shutil.which("tmux"), "tmux socket unavailable")
     def test_isolated_tmux_repeated_setup_and_pane_repair(self):
