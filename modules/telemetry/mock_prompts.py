@@ -55,7 +55,25 @@ def table(labels, rows):
     return "\n".join("| " + " | ".join(row) + " |" for row in [*header, *rows])
 
 
-def directory(books):
+def family_map(books):
+    """Keep the selected families visible at the bottom of a short Codex pane."""
+    groups = (
+        ("Work", ("dash", "viewer", "sh", "langfuse")),
+        ("Sites", ("spindle", "mlabs", "gh", "gha")),
+        ("Play", ("game", "ss", "js", "elisp")),
+        ("Create", ("img", "tts", "hi", "card")),
+    )
+    lines = []
+    for label, keys in groups:
+        commands = " ".join("." + key for key in keys if key in books)
+        if commands:
+            lines.append(f"**{label}** `{commands}`")
+    return "  \n".join(
+        "    ·    ".join(lines[i : i + 2]) for i in range(0, len(lines), 2)
+    )
+
+
+def directory(books, full=False):
     count = sum(len(book) for book in books.values())
     parts = [
         f"**Stean Deck · {count} fixtures**",
@@ -68,13 +86,21 @@ def directory(books):
             ],
         ),
     ]
+    if not full:
+        return "\n\n".join(
+            [
+                *parts,
+                "Use `.family list` for choices or `.. all` for every table.",
+                family_map(books),
+            ]
+        )
     for family, book in books.items():
         names = list(book)
         n = 3
         groups = [names[i : i + n] for i in range(0, len(names), n)]
         groups[-1] += [""] * (n - len(groups[-1]))
         parts += [f"**.{family} list**", table(["Name", "Name", "Name"], groups)]
-    return "\n\n".join(parts)
+    return "\n\n".join([*parts, family_map(books)])
 
 
 def listing(family, book):
@@ -118,8 +144,12 @@ def direct_reply(prompts, cards):
     prompt = re.sub(r"^\.mlab(?=[ \t]|$)", ".mlabs", prompt, flags=re.I | re.ASCII)
     if prompt.lower() in (".spindle", ".mlabs"):
         prompt += " home"
-    if prompt == "..":
-        return {"id": "directory", "reply": directory(contents(cards))}
+    if prompt in ("..", ".. list", ".. all"):
+        full = prompt == ".. all"
+        return {
+            "id": "directory-full" if full else "directory",
+            "reply": directory(contents(cards), full),
+        }
     if not prompt.startswith("."):
         return None
     match = re.fullmatch(r"\.([a-z]+)(?:[ \t]+([a-z0-9-]+))?", prompt, re.ASCII | re.I)

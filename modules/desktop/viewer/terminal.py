@@ -10,9 +10,10 @@ def font_points(width, height, offset=0):
     elif width < 1740 or height < 280:
         size = 10
     elif width < 2180:
-        size = 14 if height >= 308 else 13
+        # A 28% panel must leave room for Codex's composer, footer and reply.
+        size = 12 if height >= 326 else 11
     elif width < 3000:
-        size = 15
+        size = 14 if height >= 400 else 12
     else:
         size = 16
     return max(8, min(20, size + offset))

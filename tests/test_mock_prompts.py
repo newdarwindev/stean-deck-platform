@@ -34,10 +34,24 @@ def follow(prompt, tag, output):
 
 class TestDirectory(unittest.TestCase):
     def test_directory_and_all_lists_match_the_shipped_catalog(self):
-        index = reply("..")
+        index = reply(".. all")
+        compact = reply("..")
+        self.assertEqual(compact, reply(".. list"))
+        self.assertLess(len(compact), 2200)
+        self.assertNotIn("kites-ferry", compact)
+        self.assertIn(".. all", compact)
+        footer = compact.splitlines()[-2:]
+        self.assertTrue(
+            all(
+                len(line.replace("**", "").replace("`", "").strip()) < 79
+                for line in footer
+            )
+        )
         groups = contents(FIXTURES)
         for key, names in groups.items():
             self.assertIn(f".{key} list", index)
+            self.assertIn("." + key, " ".join(footer).replace("`", "").split())
+            self.assertIn(f"`.{key}`", compact)
             self.assertGreaterEqual(len(names), 30)
             listing = reply(f".{key} list")
             for name in names:

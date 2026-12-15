@@ -227,6 +227,8 @@ class WorkbenchTests(unittest.TestCase):
         self.assertLess(
             terminal.font_points(1920, 300), terminal.font_points(2560, 400)
         )
+        self.assertEqual(terminal.font_points(1916, 299), 11)
+        self.assertEqual(terminal.font_points(1916, 332), 12)
         self.assertEqual(terminal.font_points(1400, 200, -99), 8)
         self.assertEqual(terminal.font_points(2600, 400, 99), 20)
 
