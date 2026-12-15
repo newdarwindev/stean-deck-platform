@@ -68,10 +68,8 @@ def desktop():
     window = Gtk.Window(title="Usage by device")
     style(window, compact=True)
     window.set_focus_on_map(True)
-    screen = window.get_screen()
-    window.set_default_size(
-        min(760, screen.get_width() - 40), min(270, screen.get_height() - 32)
-    )
+    screen = window.get_display().get_monitor_at_point(0, 0).get_workarea()
+    window.set_default_size(min(760, screen.width - 40), min(270, screen.height - 32))
     window.set_position(Gtk.WindowPosition.CENTER)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
     window.add(box)

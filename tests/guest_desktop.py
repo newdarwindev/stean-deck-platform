@@ -118,7 +118,7 @@ def interaction():
     }
 
 
-def browsers():
+def authenticated_profiles():
     routes = json.loads((CONFIG / "browser.json").read_text())
     sessions = []
     for name, url in routes.items():
@@ -147,6 +147,74 @@ def browsers():
             "Browser session could not authenticate"
         )
     assert sessions[0].isdisjoint(sessions[1])
+    return routes
+
+
+def native():
+    from browsers import rectangles, runtime, STRIP
+    from layout import workarea
+    from native_ui import package
+
+    routes = authenticated_profiles()
+    root = runtime()
+    for name in routes:
+        path = root.parent / f"stean-browser-{os.environ['DISPLAY']}-{name}.js"
+        contents = path.read_text()
+        assert not path.stat().st_mode & 0o077
+        assert all(
+            package().langfuse_preferences(url, 30000) in contents
+            for url in routes.values()
+        )
+
+    def pair():
+        state = json.loads(root.with_suffix(".json").read_text())
+        ids = state["windows"]
+        if len(ids) != 2 or not all(ids) or len(set(ids)) != 2:
+            return None
+        x, y, w, h = workarea()
+        frames = rectangles(w, h - STRIP)
+        single = {
+            "traces": 0,
+            "sessions": 1,
+            "board": 0,
+            "activity": 0,
+            "report": 1,
+            "portal": 0,
+            "trace": 0,
+        }.get(state["mode"])
+        pids = set()
+        if actual_frame(state["toolbar"]) != (x, y, w, STRIP):
+            return None
+        for index, wid in enumerate(ids):
+            pid = property_value(wid, "_NET_WM_PID")
+            if not pid or Path(f"/proc/{pid}/comm").read_text().strip() != "surf":
+                return None
+            pids.add(int(pid))
+            if property_value(wid, "_NET_WM_DESKTOP") != 2:
+                return None
+            if single is not None and index != single:
+                continue
+            uri = property_value(wid, "_SURF_URI")
+            if not uri or uri == "about:blank":
+                return None
+            dx, dy, width, height = (
+                frames[index] if single is None else (0, 0, w, h - STRIP)
+            )
+            if actual_frame(wid) != (x + dx, y + dy + STRIP, width, height):
+                return None
+        if len(pids) == 2:
+            return {
+                "mode": state["mode"],
+                "browsers": len(pids),
+                "authenticated": len(routes),
+                "nativeRefreshMs": 30000,
+            }
+
+    return wait(pair, "packaged dashboard pair", 40)
+
+
+def browsers():
+    routes = authenticated_profiles()
     task = [sys.executable, str(BASE / "left/browser.py")]
     process = subprocess.Popen(task, stdout=subprocess.DEVNULL)
     state = (
@@ -233,6 +301,7 @@ operations = {
     "frames": geometry,
     "monitor": monitor,
     "browsers": browsers,
+    "native": native,
     "interaction": interaction,
     "recover": recover_pane,
 }

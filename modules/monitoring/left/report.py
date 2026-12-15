@@ -8,6 +8,20 @@ from pathlib import Path
 import subprocess
 import time
 from pages import page
+from native_ui import package
+
+
+def pods():
+    status = package("live_status")
+    config = {"cluster": {"context": "local"}, "overview": {"namespace": "stean"}}
+    rows = status.pod_rows(status.kube_json(config, "pods"))
+    return (
+        "\n".join(
+            f"{row['name']}   {row['ready']}/{row['desired']}   {row['reason']}   ↺{row['restarts']}"
+            for row in rows
+        )
+        or "No pods"
+    )
 
 
 def collect():
@@ -24,8 +38,23 @@ def collect():
         cmd = ["kubectl", "--request-timeout=5s", "get", resource]
         if heading != "Nodes":
             cmd.extend(["-n", "stean"])
-        response = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
-        value = response.stdout or "Unavailable"
+        try:
+            value = (
+                pods()
+                if resource == "pods"
+                else subprocess.check_output(
+                    cmd, stderr=subprocess.DEVNULL, text=True, timeout=8
+                )
+            )
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            RuntimeError,
+            subprocess.SubprocessError,
+        ):
+            value = "Unavailable"
+
         sections.append("<h2>" + heading + "</h2><pre>" + escape(value) + "</pre>")
     try:
         data = json.loads(Path("/var/lib/stean-health/health.json").read_text())
@@ -91,7 +120,9 @@ def collect():
     target = dest / "report.html"
     tmp = target.with_suffix(".new")
     tmp.write_text(
-        page("Cluster monitor", "Cluster monitor", "Stean Deck   /   Left")
+        page(
+            "Cluster monitor", "Cluster monitor", "Stean Deck   /   Left", refresh=True
+        )
         + "<p><a href='home.html'>Deck home</a> · <a href='https://localhost:8444/deck/overview.html'>Usage and inventory</a></p>"
         + "<p>Updated "
         + datetime.now(timezone.utc).strftime("%Y-%m-%d · %H:%M:%S UTC")

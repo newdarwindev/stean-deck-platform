@@ -6,11 +6,12 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 BASE = Path(__file__).resolve().parents[1] / "modules/monitoring"
 sys.path[:0] = [str(BASE), str(BASE / "left")]
 from browsers import destinations, rectangles
+from native_ui import heavy
 from modules.monitoring.left.health import queue_sample
 from overview import inventory
 from observations_api import Project
@@ -29,7 +30,15 @@ class Reports(unittest.TestCase):
 
     def test_layout_and_navigation(self):
         for w, h in [(636, 536), (956, 733), (1275, 1109)]:
-            a, b = rectangles(w, h)
+
+            def split(area, weights, gap):
+                x, y, width, height = area
+                self.assertEqual((weights, gap), ([55, 45], 0))
+                n = width * 55 // 100
+                return [(x, y, n, height), (x + n, y, width - n, height)]
+
+            with patch("browsers.package", return_value=Mock(pane_geometries=split)):
+                a, b = rectangles(w, h)
             self.assertEqual(a[2] * a[3] + b[2] * b[3], w * h)
             self.assertEqual(a[2] if w < 1000 else a[3], w if w < 1000 else h)
         urls = dict(diagnostics="d", sessions="s")
@@ -46,6 +55,16 @@ class Reports(unittest.TestCase):
         self.assertIn(
             "&lt;test&gt;", home([("label", "<test>", "https://localhost:8443")])
         )
+
+    def test_heavy_apps_release_browser_cache_on_return(self):
+        self.assertTrue(heavy("https://localhost:8443/project/diagnostics/traces"))
+        self.assertTrue(heavy("https://localhost:8444/boards/Stean-status"))
+        for url in (
+            "about:blank",
+            "file:///home/operator/home.html",
+            "https://localhost:8444/deck/overview.html",
+        ):
+            self.assertFalse(heavy(url))
 
     def test_renewal_window(self):
         now = datetime.now(timezone.utc)

@@ -182,8 +182,8 @@ class ResourceView:
             time.sleep(3)
 
     def tick(self):
-        screen = self.window.get_screen()
-        mode = density(self.mode, screen.get_width(), screen.get_height())
+        screen = self.window.get_display().get_monitor_at_point(0, 0).get_geometry()
+        mode = density(self.mode, screen.width, screen.height)
         if self.active != mode:
             self.active = mode
             context = self.window.get_style_context()

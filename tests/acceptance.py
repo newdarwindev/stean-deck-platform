@@ -163,8 +163,8 @@ def desktops():
             "Isolated kiosk",
             "Codex Agents",
             "Console resources",
-            "Deck home",
-            "Cluster monitor",
+            "Dashboard navigation",
+            "Deck controls",
         ),
         "right": (
             "STRIX OBSERVE",
@@ -339,7 +339,16 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
         (ROOT / "tests/monitor_guest.py").read_bytes(),
     )
 
+    browsers = json.loads(
+        guest(
+            "left",
+            f"sudo -Hu operator env DISPLAY={display} XDG_RUNTIME_DIR=/run/user/$(id -u operator) python3 - native",
+            (ROOT / "tests/guest_desktop.py").read_bytes(),
+        )
+    )
+
     return {
+        "browsers": browsers,
         "testedAt": datetime.now(timezone.utc).isoformat(),
         "sourceSHA256": fingerprint(ROOT),
         "guests": guests,
@@ -362,6 +371,7 @@ if __name__ == "__main__":
         report = verify()
     else:
         from bazzite_gate import verify as verify_bazzite
+
         report = verify_bazzite()
     path = STATE / "acceptance.json"
     tmp = path.with_suffix(".new")

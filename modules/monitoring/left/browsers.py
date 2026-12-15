@@ -11,9 +11,9 @@ import time
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from browser import BOARD, CONFIG, Pane, home_page
+from browser import BOARD, CONFIG, home_page
 from layout import place, workarea
-from pages import home
+from native_ui import geometry, package, make_pane, write_hub
 
 STATE = Path.home() / ".local/state/stean"
 STRIP = 40
@@ -21,11 +21,7 @@ OVERVIEW = "https://localhost:8444/deck/overview.html"
 
 
 def rectangles(w, h):
-    if w < 1000:
-        split = h * 55 // 100
-        return [(0, 0, w, split), (0, split, w, h - split)]
-    split = w * 55 // 100
-    return [(0, 0, split, h), (split, 0, w - split, h)]
+    return geometry(w, h, package().pane_geometries)
 
 
 def runtime():
@@ -78,39 +74,23 @@ class Manager:
         from design import Gtk, button, style
 
         self.conn = display.Display()
-        self.go = self.conn.intern_atom("_SURF_GO")
-        self.utf8 = self.conn.intern_atom("UTF8_STRING")
         self.prefix = runtime()
         self.urls = json.loads((CONFIG / "browser.json").read_text())
         STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
-        (STATE / "home.html").write_text(
-            home(
-                [
-                    (
-                        "Conversations",
-                        "Review sessions and their turns",
-                        self.urls["sessions"],
-                    ),
-                    (
-                        "Diagnostics",
-                        "Inspect filtered telemetry",
-                        self.urls["diagnostics"],
-                    ),
-                    ("Homarr", "Open Stean-status", BOARD),
-                    ("Tokscale", "Usage by device and recent activity", OVERVIEW),
-                    (
-                        "Cluster health",
-                        "Volumes, queues and workloads",
-                        (STATE / "report.html").as_uri(),
-                    ),
-                ]
-            )
-        )
+        write_hub(STATE, self.urls, BOARD, OVERVIEW)
         home_page(self.urls)
         self.mode = "home"
         self.targets = destinations(self.mode, self.urls)
         self.panes = [
-            Pane(name, url, self.prefix.parent)
+            make_pane(
+                CONFIG,
+                name,
+                url,
+                self.prefix.parent,
+                self.urls,
+                self.conn,
+                self.targets[0],
+            )
             for name, url in zip(("diagnostics", "sessions"), self.targets)
         ]
         self.last = None
@@ -160,16 +140,7 @@ class Manager:
         self.highlight()
         self.last = None
         for pane, uri in zip(self.panes, self.targets):
-            if uri is None:
-                continue
-            pane.url = uri
-            if pane.window:
-                window = self.conn.create_resource_object(
-                    "window", int(pane.window, 16)
-                )
-                window.change_property(self.go, self.utf8, 8, uri.encode())
-                self.conn.flush()
-                pane.refresh = time.monotonic() + 30
+            pane.change(uri)
 
     def tick(self):
         from Xlib.error import XError
@@ -181,14 +152,16 @@ class Manager:
                 raw = command.read_text()
                 command.unlink(missing_ok=True)
                 self.switch(*json.loads(raw))
+            if any(pane.window and pane.window.home_pressed() for pane in self.panes):
+                self.switch("home")
             for pane in self.panes:
                 seed = (CONFIG / (pane.name + ".cookies")).stat().st_mtime_ns
                 if self.cookies.get(pane.name, seed) != seed:
                     pane.close()
-                    pane.retry = now
+                    pane.last_attempt = 0
                 self.cookies[pane.name] = seed
                 pane.supervise(now)
-            ids = [pane.window for pane in self.panes]
+            ids = [pane.xid for pane in self.panes]
             x, y, w, h = workarea()
             signature = (ids, x, y, w, h, self.mode)
             if signature == self.last:
@@ -225,6 +198,7 @@ class Manager:
         for pane in self.panes:
             pane.close()
             pane.cookie.unlink(missing_ok=True)
+            pane.script.unlink(missing_ok=True)
         self.prefix.with_suffix(".json").unlink(missing_ok=True)
 
 
