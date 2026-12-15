@@ -235,6 +235,8 @@ def verify():
         )
         guest(
             name,
+            "systemctl is-active --quiet stean-memory; "
+            "sudo -Hu operator env XDG_RUNTIME_DIR=/run/user/$(id -u operator) systemctl --user is-active --quiet stean-metrics; "
             "sudo kubectl wait --for=condition=Ready node/$(hostname) --timeout=30s; "
             "sudo kubectl -n stean-sources rollout status deploy/source --timeout=45s; "
             "systemctl is-active --quiet stean-source-forward stean-synthetic-turn.timer; "

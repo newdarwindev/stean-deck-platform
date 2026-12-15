@@ -20,7 +20,13 @@ SYSTEM_UNITS = (
     "stean-source-forward",
     "stean-usage",
 )
-USER_UNITS = ("stean-shell", "stean-ui", "stean-monitor-tmux", "stean-fixture")
+USER_UNITS = (
+    "stean-shell",
+    "stean-metrics",
+    "stean-ui",
+    "stean-monitor-tmux",
+    "stean-fixture",
+)
 PRIORITIES = ("EMERG", "ALERT", "CRIT", "ERROR", "WARN", "NOTICE", "INFO", "DEBUG")
 EVENTS = (
     ("STEAN_JOB_PASS", "Nested job passed"),
@@ -85,12 +91,36 @@ def project(record, user=False):
     ]
 
 
+def current_journal(machine, user, uid, roots):
+    if not re.fullmatch("[a-f0-9]{32}", machine):
+        raise ValueError("Unexpected guest journal identity")
+    filename = f"user-{uid}.journal" if user else "system.journal"
+    for root in roots:
+        path = root / machine / filename
+        if path.is_file():
+            return path
+    raise FileNotFoundError("No current journal segment")
+
+
 def read(user=False):
     cmd = ["journalctl", "-b", "--no-pager", "--quiet", "--lines=50", "--output=json"]
-    if user:
-        cmd.append("--user")
+    # Broad -b searches opened every archived user segment on each tick. Stay
+    # on the current machine's active file and pick up rotations on the next tick.
+    path = current_journal(
+        Path("/etc/machine-id").read_text().strip(),
+        user,
+        os.getuid(),
+        [Path("/var/log/journal"), Path("/run/log/journal")],
+    )
+    cmd.extend(
+        [
+            "--file",
+            str(path),
+            "--output-fields=USER_UNIT,UNIT,_SYSTEMD_USER_UNIT,_SYSTEMD_UNIT,PRIORITY,MESSAGE",
+        ]
+    )
     for unit in USER_UNITS if user else SYSTEM_UNITS:
-        cmd.extend(["--unit", unit + ".service"])
+        cmd.extend(["--user-unit" if user else "--unit", unit + ".service"])
     raw = subprocess.check_output(cmd, timeout=5, stderr=subprocess.DEVNULL)
     return [
         item for line in raw.splitlines() if (item := project(json.loads(line), user))

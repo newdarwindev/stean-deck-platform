@@ -88,6 +88,38 @@ class RetainedInstallation(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 ui_deps.cached(pins[0], Path(directory))
 
+    def test_guest_compression_requires_a_new_ram_device(self):
+        import subprocess
+
+        service = ROOT / "modules/desktop/target/compressed-memory.sh"
+        subprocess.run(["bash", "-n", str(service)], check=True)
+        text = service.read_text()
+        # No host path, disk target, existing device selection or reset.
+        operations = [
+            "test -f /opt/stean/.persistent-workstation",
+            'case "$(hostname -s)"',
+            "flock -x",
+            "if [[ -s stean-zram.device ]]",
+            "failSwapOn: false",
+            "modprobe zram num_devices=0",
+            "/sys/class/zram-control/hot_add",
+            "dev=/dev/zram$id",
+            'cat "$sys/disksize"',
+            "lsblk -dn -o MAJ:MIN",
+            'mkswap --quiet -L stean-zram "$dev"',
+            'swapon -p 100 "$dev"',
+        ]
+        indexes = [text.index(line) for line in operations]
+        self.assertEqual(indexes, sorted(indexes))
+        for operation in (
+            "swapoff",
+            "zramctl --reset",
+            "/etc/fstab",
+            "/dev/zram0",
+            "/srv/stean-deck",
+        ):
+            self.assertNotIn(operation, text)
+
     def test_admit_running_guests_only_once(self):
         self.assertEqual(admit_memory(self.profile, set(), 17280), 11136)
         with self.assertRaises(RuntimeError):

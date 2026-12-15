@@ -41,6 +41,22 @@ KillMode=control-group
 UNIT
 
 if [[ "$role" != kiosk ]]; then
+    cat > /etc/systemd/system/stean-memory.service <<'UNIT'
+[Unit]
+Description=Bound read-ahead and provide RAM-only compression on small Kali desktops
+After=local-fs.target systemd-modules-load.service
+Before=k3s.service
+ConditionPathExists=/opt/stean/.persistent-workstation
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /opt/stean/modules/desktop/target/compressed-memory.sh
+TimeoutStartSec=30
+[Install]
+WantedBy=multi-user.target
+UNIT
+    systemctl daemon-reload
+    systemctl enable --now stean-memory
     cat > /etc/systemd/user/stean-metrics.service <<'UNIT'
 [Unit]
 Description=One local sample for Observe, Conky and SSH Workbench

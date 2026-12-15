@@ -111,6 +111,28 @@ class ObserverTests(unittest.TestCase):
                 self.assertTrue(all(len(line) < width for line in texts), texts)
         self.assertNotIn("\x1b", fit("\x1b[0;1mhello", 20))
 
+    def test_current_journal_never_scans_history(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            machine = "a" * 32
+            current = root / machine
+            current.mkdir()
+            (current / "user-1001@archived.journal").touch()
+            system = current / "system.journal"
+            system.touch()
+            self.assertEqual(
+                journal_view.current_journal(machine, False, 0, [root]), system
+            )
+            with self.assertRaises(FileNotFoundError):
+                journal_view.current_journal(machine, True, 1001, [root])
+            user = current / "user-1001.journal"
+            user.touch()
+            self.assertEqual(
+                journal_view.current_journal(machine, True, 1001, [root]), user
+            )
+            with self.assertRaises(ValueError):
+                journal_view.current_journal("../", False, 0, [root])
+
     def test_journal_is_an_allowlist_including_user_events(self):
         record = dict(
             _SYSTEMD_UNIT="k3s.service",
