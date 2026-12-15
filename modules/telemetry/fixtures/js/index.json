@@ -1,0 +1,212 @@
+{
+  "orchard": {
+    "title": "Sky orchard",
+    "body": "Catch eight yellow pears. Move left and right to keep the basket clear of stones.",
+    "engine": "flight",
+    "mode": 0,
+    "tint": "#5de1c4"
+  },
+  "harbor": {
+    "title": "Harbor express",
+    "body": "Catch eight parcels. Switch between circle and square with Space to match the falling cargo.",
+    "engine": "flight",
+    "mode": 1,
+    "tint": "#5de1c4"
+  },
+  "canyon": {
+    "title": "Cloud canyon",
+    "body": "Guide the glider up and down through eight gaps in a drifting coral reef.",
+    "engine": "flight",
+    "mode": 2,
+    "tint": "#5de1c4"
+  },
+  "comets": {
+    "title": "Comet trail",
+    "body": "Press Space to hop over eight sparks. Wait until your rover lands before jumping again.",
+    "engine": "flight",
+    "mode": 3,
+    "tint": "#5de1c4"
+  },
+  "tide": {
+    "title": "Turning tide",
+    "body": "Gather eight glowing pearls with the arrow keys. Watch the drifting jellyfish and the tide.",
+    "engine": "flight",
+    "mode": 4,
+    "tint": "#5de1c4"
+  },
+  "signal": {
+    "title": "Signal station",
+    "body": "Press Space as the needle passes through the lit arc. Make six contacts.",
+    "engine": "beacon",
+    "mode": 0,
+    "tint": "#ffbd75"
+  },
+  "soundings": {
+    "title": "Deep soundings",
+    "body": "Press Space when the ripple fits the glowing ring. Land six readings.",
+    "engine": "beacon",
+    "mode": 1,
+    "tint": "#ffbd75"
+  },
+  "lock": {
+    "title": "Two-axis lock",
+    "body": "Stop the horizontal and vertical guides over the same target. Press Space twice per reading.",
+    "engine": "beacon",
+    "mode": 2,
+    "tint": "#ffbd75"
+  },
+  "docks": {
+    "title": "Floating docks",
+    "body": "Stack six drifting pontoons with Space. Only overlapping sections stay afloat.",
+    "engine": "beacon",
+    "mode": 3,
+    "tint": "#ffbd75"
+  },
+  "stride": {
+    "title": "Long stride",
+    "body": "Hold Space to build power, then release in the green zone to jump from rock to rock.",
+    "engine": "beacon",
+    "mode": 4,
+    "tint": "#ffbd75"
+  },
+  "sunroom": {
+    "title": "Sunroom",
+    "body": "Light the whole garden. Space toggles a tile and its four closest neighbors.",
+    "engine": "switch",
+    "mode": 0,
+    "tint": "#a5acff"
+  },
+  "ripple": {
+    "title": "Ripple tank",
+    "body": "Light every tile. A tap flips the eight neighbors around a tile, leaving its center alone.",
+    "engine": "switch",
+    "mode": 1,
+    "tint": "#a5acff"
+  },
+  "relay": {
+    "title": "Relay station",
+    "body": "Light every tile. A tap flips a whole row and column, including their junction.",
+    "engine": "switch",
+    "mode": 2,
+    "tint": "#a5acff"
+  },
+  "loom": {
+    "title": "Night loom",
+    "body": "Light every tile. A tap flips both diagonals through it, including the chosen tile.",
+    "engine": "switch",
+    "mode": 3,
+    "tint": "#a5acff"
+  },
+  "prism": {
+    "title": "Prism lab",
+    "body": "Turn all the prisms gold. Space cycles a tile and its horizontal neighbors through three colors.",
+    "engine": "switch",
+    "mode": 4,
+    "tint": "#a5acff"
+  },
+  "post": {
+    "title": "Island post",
+    "body": "Collect all three letters on the way to the gold mailbox. The water blocks your path.",
+    "engine": "route",
+    "mode": 0,
+    "tint": "#73d8ff"
+  },
+  "lantern": {
+    "title": "Lantern walk",
+    "body": "Carry the lantern through the mist. Find the key before entering the lighthouse.",
+    "engine": "route",
+    "mode": 1,
+    "tint": "#73d8ff"
+  },
+  "frost": {
+    "title": "Frost line",
+    "body": "Skate from wall to wall. Glide through all three blue flags, then touch the goal.",
+    "engine": "route",
+    "mode": 2,
+    "tint": "#73d8ff"
+  },
+  "tolls": {
+    "title": "Toll road",
+    "body": "Visit the numbered docks in order, then reach the harbor. Other docks stay closed.",
+    "engine": "route",
+    "mode": 3,
+    "tint": "#73d8ff"
+  },
+  "twin": {
+    "title": "Twin tracks",
+    "body": "Move two travelers at once. Bring both to their own gold ports. A wall stops only its traveler.",
+    "engine": "route",
+    "mode": 4,
+    "tint": "#73d8ff"
+  },
+  "chorus": {
+    "title": "Evening chorus",
+    "body": "Listen and watch the four bells. Play the notes in order with the arrow keys or tap each bell.",
+    "engine": "chime",
+    "mode": 0,
+    "tint": "#ff99c6"
+  },
+  "reprise": {
+    "title": "Reprise",
+    "body": "Play each phrase back from last note to first.",
+    "engine": "chime",
+    "mode": 1,
+    "tint": "#ff99c6"
+  },
+  "mirror": {
+    "title": "Mirror lake",
+    "body": "Play the opposite arrow for every sound. Up becomes down and right becomes left.",
+    "engine": "chime",
+    "mode": 2,
+    "tint": "#ff99c6"
+  },
+  "turn": {
+    "title": "Clocktower",
+    "body": "Rotate each note one quarter turn clockwise. Up becomes right, right becomes down.",
+    "engine": "chime",
+    "mode": 3,
+    "tint": "#ff99c6"
+  },
+  "quiet": {
+    "title": "Quiet hour",
+    "body": "Remember just the gold notes, in order. Ignore the gray sounds.",
+    "engine": "chime",
+    "mode": 4,
+    "tint": "#ff99c6"
+  },
+  "stargaze": {
+    "title": "Stargaze",
+    "body": "Connect the stars in number order. Move and press Space or click the next star.",
+    "engine": "puzzle",
+    "mode": 0,
+    "tint": "#c9e975"
+  },
+  "bloom": {
+    "title": "Moon bloom",
+    "body": "Turn two tiles at a time to uncover all eight pairs of matching blossoms.",
+    "engine": "puzzle",
+    "mode": 1,
+    "tint": "#c9e975"
+  },
+  "mosaic": {
+    "title": "Color press",
+    "body": "Rebuild the four color bands. Space shifts a row right. Shift a row until every dot matches its column.",
+    "engine": "puzzle",
+    "mode": 2,
+    "tint": "#c9e975"
+  },
+  "odd": {
+    "title": "Odd one out",
+    "body": "Find the single broken ring in each field. Pick it with Space or click it.",
+    "engine": "puzzle",
+    "mode": 3,
+    "tint": "#c9e975"
+  },
+  "bridges": {
+    "title": "Drawbridges",
+    "body": "Rotate the bridges with Space to carry water from the blue inlet to the gold outlet.",
+    "engine": "puzzle",
+    "mode": 4,
+    "tint": "#c9e975"
+  }
+}

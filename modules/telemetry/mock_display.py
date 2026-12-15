@@ -68,7 +68,19 @@ def message(key, role, output):
         ):
             status = "Waiting for the published page on " + role.upper()
         return f"**{title(key)}**  \n{status}\n\n{entries(family)[name]['body']}\n\nAlt+F4 closes the guest browser."
-    if family in ("game", "ss", "js", "elisp"):
+    if family in ("js", "elisp"):
+        ext = "html" if family == "js" else "el"
+        keys = (
+            "Arrows · Space · P pause · R restart"
+            if family == "js"
+            else "Arrows · Space · r restart · q close"
+        )
+        return (
+            f"**{title(key)}** · {status}\n\n{entries(family)[name]['body']}\n\n"
+            f"{keys}. Export a copy in the guest shell.\n\n"
+            f"```bash\npython3 /opt/stean/modules/telemetry/mock_sources.py {family} {name} > {name}.{ext}\n```"
+        )
+    if family in ("game", "ss"):
         return status + "\n\n" + render(family, name)
     if family == "img":
         if status.startswith("Already open"):
@@ -114,6 +126,12 @@ def browser(page, folder):
         "WEBKIT_DISABLE_DMABUF_RENDERER": "1",
         "WEBKIT_DISABLE_COMPOSITING_MODE": "1",
     }
+    pulse = Path(f"/run/user/{os.getuid()}/pulse/native")
+    if pulse.is_socket():
+        env["PULSE_SERVER"] = "unix:" + str(pulse)
+        cookie = Path.home() / ".config/pulse/cookie"
+        if cookie.is_file():
+            env["PULSE_COOKIE"] = str(cookie)
     return subprocess.Popen(
         ["/usr/bin/surf", "-a", "a", "-d", "-f", "-g", "-n", "-m", "-S", page.as_uri()],
         env=env,

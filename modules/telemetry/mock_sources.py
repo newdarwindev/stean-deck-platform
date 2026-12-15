@@ -131,8 +131,30 @@ def media_lock():
     return json.loads((ROOT / "arcade-lock.json").read_text(encoding="utf-8"))
 
 
+def one_page(name, item):
+    from html import escape
+
+    base = ROOT / "js"
+    page = (base / "page.html.in").read_text(encoding="utf-8")
+    parts = {
+        "TITLE": escape(item["title"]),
+        "RULES": escape(item["body"]),
+        "NUMBER": f"{list(entries('js')).index(name) + 1:02}",
+        "COLOR": item["tint"],
+        "MODE": str(item["mode"]),
+        "ENGINE": (base / (item["engine"] + ".js")).read_text(encoding="utf-8"),
+    }
+    page = page.replace("var(--fixture-accent)", item["tint"])
+    for key, value in parts.items():
+        marker = "/* @ENGINE@ */" if key == "ENGINE" else "@" + key + "@"
+        page = page.replace(marker, value)
+    return page
+
+
 def source(family, name):
     record = entries(family)[name]
+    if family == "js":
+        return "html", record["body"], one_page(name, record)
     if family in ("ss", "game"):
         return launcher(family, name, record)
     if family == "sh":
@@ -163,3 +185,22 @@ def render(family, name):
     title = entries(family)[name]["title"]
     language, instruction, body = source(family, name)
     return f"**{title}**\n\n{instruction}\n\n```{language}\n{body.rstrip()}\n```"
+
+
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) != 3 or sys.argv[1] not in {
+        "js",
+        "elisp",
+        "sh",
+        "gh",
+        "gha",
+        "game",
+        "ss",
+    }:
+        sys.exit("Pass a published family and name")
+    family, name = sys.argv[1:]
+    if name not in entries(family):
+        sys.exit("Unknown fixture")
+    sys.stdout.write(source(family, name)[2])

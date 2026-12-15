@@ -101,6 +101,24 @@ class TestDisplayFixtures(unittest.TestCase):
                 self.assertEqual(show.request("game-xjump"), "opened")
             self.assertFalse(list(folder.iterdir()))
 
+    def test_html_pages_are_standalone_and_keyed_by_game(self):
+        from mock_sources import source
+
+        seen = set()
+        for name, item in show.entries("js").items():
+            lang, hint, page = source("js", name)
+            self.assertEqual(lang, "html")
+            self.assertIn(hint, page)
+            self.assertIn("<canvas", page)
+            self.assertIn(f'Number("{item["mode"]}")', page)
+            self.assertIn("--tint: " + item["tint"], page)
+            self.assertIn("default-src 'none'", page)
+            self.assertNotRegex(page, r"@[A-Z]+[ ]*@|https?://|<script[^>]+src")
+            self.assertIn("function paint()", page)
+            self.assertIn("function move(", page)
+            seen.add((item["engine"], item["mode"]))
+        self.assertEqual(len(seen), 30)
+
     def test_guide_does_not_open_a_partial_or_blank_pair(self):
         with (
             TemporaryDirectory() as t,
