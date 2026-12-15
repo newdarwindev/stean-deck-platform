@@ -166,7 +166,7 @@ def left_data():
 
 
 def snapshot():
-    data = sample()
+    data = sample(local=True)
     role = socket.gethostname().split(".")[0]
     output = run("lsblk", "-b", "-J", "-o", "NAME,SIZE,TYPE,MOUNTPOINTS")
     disks = storage(json.loads(output)["blockdevices"]) if output else []
@@ -225,6 +225,7 @@ def snapshot():
             )
         )
     return dict(
+        **data,
         info=info,
         services=services,
         disks=[(*r, "muted") for r in disks],

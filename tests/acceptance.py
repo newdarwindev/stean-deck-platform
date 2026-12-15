@@ -335,11 +335,12 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
     )
     if not __import__("re").fullmatch(r":\d+(?:\.\d+)?", display):
         raise ValueError("Missing active left display")
-    guest(
-        "left",
-        f"sudo -Hu operator env DISPLAY={display} NO_AT_BRIDGE=1 python3 -",
-        (ROOT / "tests/monitor_guest.py").read_bytes(),
-    )
+    for probe in ("monitor_guest.py", "panel_resize.py"):
+        guest(
+            "left",
+            f"sudo -Hu operator env DISPLAY={display} NO_AT_BRIDGE=1 python3 -",
+            (ROOT / "tests" / probe).read_bytes(),
+        )
 
     browsers = json.loads(
         guest(

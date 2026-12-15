@@ -9,13 +9,15 @@ import subprocess
 import sys
 import threading
 import time
-from zoneinfo import ZoneInfo
+import shutil
 
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent))
 from design import Gtk, button, label, column, style, tone
 from gi.repository import GLib
-from resources import density, parse, snapshot, tone_for
+from resources import density, parse, snapshot
+from panel_canvas import Canvas
+import conky_adapter as adapter
 from fleet import get, slots
 from kpi_data import model
 
@@ -74,8 +76,11 @@ class ResourceView:
         self.indicator = indicator
         self.mode = "auto"
         self.active = None
-        self.latest = {}
         self.last = 0
+        self.stamp = 0
+        self.kind = "clock"
+        self.root = runtime(self.kind)
+        self.ready = threading.Event()
         self.metrics = {}
         if ROLE == "left":
             picker = Gtk.ComboBoxText()
@@ -85,88 +90,96 @@ class ResourceView:
             picker.set_tooltip_text("Resource density")
             picker.connect("changed", self.select_mode)
             add(toolbar, picker)
-        clocks = columns(body, ("ny", "tbilisi"))
-        self.clocks = {}
-        for pane, name, tz in zip(
-            clocks, ("New York", "Tbilisi"), ("America/New_York", "Asia/Tbilisi")
-        ):
-            row = line(pane)
-            add(row, label(name.upper(), "eyebrow"))
-            self.clocks[tz] = add(row, label("", "mono", 1, trim=True), True)
-        self.gauges = {}
-        names = ("CPU", "Memory", "Root disk")
-        for pane, name in zip(columns(body, names), names):
-            tile = add(pane, column(5, card=True))
-            row = line(tile)
-            add(row, label(name.upper(), "eyebrow"))
-            pct = add(row, label("—", "metric", 1), True)
-            bar = add(tile, Gtk.ProgressBar())
-            subtitle = add(tile, label("Sampling…", "muted", trim=True))
-            self.gauges[name] = (pct, bar, subtitle)
-        first, second = columns(body, ("guest", "sources"))
-        self.services = Card(first, "Guest workloads")
-        self.live = Card(first, "Activity   /   lab0")
-        self.disks = Card(first, "Volumes")
-        self.host = Card(
-            second,
-            "Strix   /   Physical host"
-            if ROLE == "right"
-            else "Storage & export queues",
+        self.row = line(body, 10)
+        self.canvas = add(self.row, Canvas(self.kind), True)
+        self.other = add(self.row, column(8), True)
+        self.row.set_homogeneous(True)
+        self.services = Card(self.other, "Guest services")
+        self.info = Card(self.other, "System")
+        self.live = Card(self.other, "Traffic   /   lab0")
+        self.extra = Card(
+            self.other,
+            "Host storage reserve" if ROLE == "right" else "Storage & export queues",
         )
-        self.info = Card(second, "System")
-        self.top = Card(second, "Top processes")
+        self.disks = Card(self.other, "Guest block devices")
         self.tick()
+        self.window.connect("configure-event", self.resized)
         GLib.timeout_add_seconds(1, self.tick)
-        for worker in (self.conky, self.poll):
+        for worker in (self.poll, self.conky):
             threading.Thread(target=worker, daemon=True).start()
+
+    def resized(self, *_):
+        self.tick()
+        return False
 
     def select_mode(self, combo):
         self.mode = combo.get_active_id()
         self.tick()
 
     def poll(self):
+        native = adapter.package().desktop
+        processes = native.Processes()
         while True:
             try:
                 data = snapshot()
+                slot_rows = []
+                if ROLE == "right":
+                    try:
+                        slot_rows = slots(get("/snapshot"))
+                    except (KeyError, TypeError, ValueError, OSError):
+                        pass
+                stream = adapter.resources_stream(
+                    ROLE,
+                    data,
+                    processes.sample(),
+                    native.workloads.guests() if ROLE == "right" else None,
+                    storage_reading(data),
+                    slot_rows,
+                    time.time(),
+                )
+                adapter.publish(self.root, "clock", stream)
+                self.ready.set()
                 GLib.idle_add(self.render_snapshot, data)
             except (
                 OSError,
-                TypeError,
                 ValueError,
+                TypeError,
                 KeyError,
                 subprocess.SubprocessError,
             ):
-                GLib.idle_add(self.indicator.set_text, "Service sample stale")
-            time.sleep(10)
+                self.stamp = 0
+            time.sleep(7)
 
     def render_snapshot(self, data):
+        self.stamp = time.monotonic()
+        self.ready.set()
         self.metrics = data
         for card, name in (
             (self.services, "services"),
-            (self.host, "extra"),
+            (self.info, "info"),
             (self.disks, "disks"),
         ):
             card.update(data[name] or [("Inventory", "unavailable", "muted")])
-        self.render_detail()
+        self.extra.update(data["extra"][-3:] if ROLE == "right" else data["extra"])
+        self.tick()
 
     def conky(self):
+        self.ready.wait(timeout=5)
         while True:
             proc = None
             try:
-                proc = subprocess.Popen(
-                    ["stdbuf", "-oL", "conky", "-c", str(BASE / "metrics.conf")],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    text=True,
-                    errors="replace",
-                    bufsize=1,
-                )
+                cmd, env = adapter.conky(self.root, "clock")
+                proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, bufsize=0)
+                sample = None
                 while select.select([proc.stdout], [], [], 10)[0]:
-                    line = proc.stdout.readline()
-                    if not line:
+                    row = proc.stdout.readline()
+                    if not row:
                         break
-                    if line.startswith("STEAN|"):
-                        GLib.idle_add(self.render, parse(line))
+                    if row.startswith(b"STEAN|"):
+                        sample = parse(row.decode(errors="replace"))
+                    if row.startswith(b"FRAME clock") and sample:
+                        frame = (self.root / "clock.png").read_bytes()
+                        GLib.idle_add(self.render, sample, frame)
             except (ValueError, OSError, subprocess.SubprocessError):
                 pass
             finally:
@@ -182,77 +195,77 @@ class ResourceView:
             time.sleep(3)
 
     def tick(self):
-        screen = self.window.get_display().get_monitor_at_point(0, 0).get_geometry()
-        mode = density(self.mode, screen.width, screen.height)
+        width, height = self.window.get_size()
+        mode = density(self.mode, width, height)
         if self.active != mode:
             self.active = mode
             context = self.window.get_style_context()
-            if mode == "compact":
-                context.add_class("compact")
-            else:
-                context.remove_class("compact")
-            self.render_detail()
-        now = datetime.now(timezone.utc)
-        for tz, widget in self.clocks.items():
-            widget.set_text(
-                now.astimezone(ZoneInfo(tz)).strftime("%a %d %b   %H:%M:%S")
+            (context.add_class if mode == "compact" else context.remove_class)(
+                "compact"
             )
-        if time.monotonic() - self.last > 7:
+        narrow = width < 800
+        direction = Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL
+        if self.row.get_orientation() != direction:
+            self.row.set_homogeneous(not narrow)
+            self.row.set_orientation(direction)
+        now = time.monotonic()
+        if now - self.last > 7:
             self.indicator.set_text("Conky stale" if self.last else "Starting Conky")
             tone(self.indicator, "warning")
+        elif now - self.stamp > 18:
+            self.indicator.set_text("Service sample stale")
+            tone(self.indicator, "warning")
+        else:
+            self.indicator.set_text("●  Conky   ·   " + self.active)
+            tone(self.indicator, "live")
         return True
 
-    def render(self, data):
+    def render(self, data, raw):
+        self.canvas.load(raw)
         self.last = time.monotonic()
-        self.latest = data
-        self.indicator.set_text("●  Conky   ·   " + self.active)
-        tone(self.indicator, "live")
-        for name, key, subtitle in (
-            ("CPU", "cpu", "Load   " + data["load"]),
-            ("Memory", "mem", data["used"] + " / " + data["total"]),
-            ("Root disk", "disk", data["free"] + " free"),
-        ):
-            pct, bar, hint = self.gauges[name]
-            pct.set_text(f"{data[key]}%")
-            bar.set_fraction(data[key] / 100)
-            level = tone_for(data[key], 90 if key == "disk" else 80)
-            tone(bar, level)
-            tone(pct, level)
-            hint.set_text(subtitle)
-            hint.set_tooltip_text(subtitle)
-        self.render_detail()
-
-    def render_detail(self):
-        data = self.latest
-        if not data:
-            return
         self.live.update(
             [
                 ("Receive", data["rx"] + "/s", "accent"),
                 ("Transmit", data["tx"] + "/s", "accent"),
-                ("Disk read", data["read"] + "/s", "muted"),
-                ("Disk write", data["write"] + "/s", "muted"),
+                ("Read", data["read"] + "/s", "muted"),
+                ("Write", data["write"] + "/s", "muted"),
             ]
         )
-        extra = [
-            ("Uptime", data["uptime"], "accent"),
-            ("Processes", f"{data['procs']}  ·  {data['running']} running", "muted"),
-        ]
-        if self.active == "expanded":
-            extra.append(("Kernel", os.uname().release, "muted"))
-        self.info.update(extra + self.metrics.get("info", []))
-        rows = [
-            (data["top"], data["top_cpu"] + "% CPU", "accent"),
-            (data["resident"], data["rss"] + " RSS", "live"),
-        ]
-        if self.active == "expanded":
-            rows.extend(
-                [
-                    (data["next"], data["next_cpu"] + "% CPU", "accent"),
-                    (data["secondary"], data["rss2"] + " RSS", "live"),
-                ]
+        self.tick()
+
+
+def runtime(kind):
+    directory = Path(os.environ["XDG_RUNTIME_DIR"]) / ("stean-conky-" + kind)
+    directory.mkdir(mode=0o700, exist_ok=True)
+    return directory
+
+
+def storage_reading(data):
+    root = shutil.disk_usage("/")
+    entries = [
+        (
+            "/",
+            f"{root.free / 2**30:.1f}G",
+            round(root.used / root.total * 100),
+            "good" if root.used / root.total < 0.9 else "warning",
+        )
+    ]
+    entries.extend((key, value, None, "muted") for key, value, level in data["disks"])
+    mem = {
+        k: int(v.split()[0])
+        for line in Path("/proc/meminfo").read_text().splitlines()
+        for k, _, v in (line.partition(":"),)
+    }
+    if mem.get("SwapTotal"):
+        entries.append(
+            (
+                "Swap",
+                f"{mem['SwapFree'] // 1024}M",
+                round(100 * (1 - mem["SwapFree"] / mem["SwapTotal"])),
+                "info",
             )
-        self.top.update(rows)
+        )
+    return (("Guest volumes", "info"), entries)
 
 
 class Repositories:
@@ -266,7 +279,7 @@ class Repositories:
                 trim=True,
             ),
         )
-        self.inventory = Card(body, "Repository inventory")
+        self.inventory = add(body, Canvas("repos"))
         a, b = columns(body, ("jobs", "resources"))
         self.jobs = Card(a, "Job records   /   replay")
         self.slots = Card(b, "Guest slot attribution")
@@ -279,9 +292,20 @@ class Repositories:
         while True:
             try:
                 data = get("/snapshot")
-                GLib.idle_add(self.render, data, slots(data))
+                now = time.time()
+                stream, height = adapter.repo_stream(
+                    adapter.repo_snapshot(data, now), now
+                )
+                raw = adapter.frame(runtime("repos"), "repos", stream)
+                GLib.idle_add(self.render, data, slots(data), raw, height)
                 delay = 5
-            except (KeyError, ValueError, OSError):
+            except (
+                KeyError,
+                ValueError,
+                OSError,
+                RuntimeError,
+                subprocess.SubprocessError,
+            ):
                 GLib.idle_add(self.stale)
                 delay = min(60, delay * 2)
             time.sleep(delay)
@@ -290,25 +314,14 @@ class Repositories:
         self.status.set_text("STALE  ·  retrying")
         tone(self.status, "warning")
 
-    def render(self, data, slot_rows):
+    def render(self, data, slot_rows, raw, height):
         repos = sorted(data["repositories"], key=lambda r: r["pushed"], reverse=True)
         checked = [r for r in repos if r["checked"]]
         self.status.set_text(
             f"{len(checked)}/{len(repos)} checked   ·   {datetime.now(timezone.utc):%H:%M:%SZ}"
         )
         tone(self.status, "live")
-        self.inventory.update(
-            [
-                (
-                    r["name"] + "    " + r["pushed"][:16].replace("T", " "),
-                    f"{r['prs']} PR{'s' if r['prs'] != 1 else ''}   ·   {r['issues']} issue{'s' if r['issues'] != 1 else ''}   ·   {r['branch']}"
-                    if r["checked"]
-                    else "unavailable",
-                    "live" if r["checked"] else "warning",
-                )
-                for r in repos
-            ]
-        )
+        self.inventory.load(raw, height)
         self.tips.update(
             [
                 (r["name"] + "   ·   " + r["sha"][:8], r["subject"], "accent")
@@ -372,10 +385,8 @@ def receipt(window, path):
     if path.parent != BASE / "fixtures" or path.suffix != ".json":
         return
     dialog = Gtk.Dialog(title="Workflow receipt", transient_for=window, modal=True)
-    dialog.set_default_size(
-        min(650, window.get_screen().get_width() - 50),
-        min(480, window.get_screen().get_height() - 50),
-    )
+    area = window.get_display().get_monitor_at_point(0, 0).get_workarea()
+    dialog.set_default_size(min(650, area.width - 50), min(480, area.height - 50))
     dialog.add_button("Close", Gtk.ResponseType.CLOSE)
     scroll = Gtk.ScrolledWindow()
     body = Gtk.TextView(
@@ -392,98 +403,29 @@ def receipt(window, path):
 
 
 def kpis(window, body, indicator):
-    indicator.set_text("Local receipts   ·   fixture")
+    indicator.set_text("Local workflow receipts   ·   fixture")
     projects = model()
-    for parent, (name, summary) in zip(columns(body, projects), projects.items()):
+    chart = add(body, Canvas("kpi"))
+    raw = adapter.frame(runtime("kpi"), "kpi", adapter.kpi_stream(projects))
+    chart.load(raw)
+    add(
+        body,
+        label("OPEN WORKFLOW RECEIPTS   /   RUN AND ATTEMPT", "eyebrow", trim=True),
+    )
+    for name, summary in projects.items():
+        actions = line(body)
+        add(actions, label(name, "live", trim=True), True)
         if not summary:
-            add(parent, label(name + "   ·   unavailable", "warning"))
+            add(actions, label("unavailable", "warning"))
             continue
-        attempts = summary["attempts"]
-        latest = attempts[-1]
-        add(parent, label(name, "title", trim=True))
-        add(
-            parent,
-            label(
-                f"PR #{summary['pr']['number']}  ·  {latest['checked_out_sha'][:8]}  ·  {latest['status']}",
-                "live",
-            ),
-        )
-        totals = summary["changes"][-1]["totals"] if summary.get("changes") else {}
-        items = []
-        if totals:
-            for k in ("added", "removed", "files"):
-                items.append(sum(row[k] for row in totals.values()))
-        current = Card(parent, "Change & test results")
-        tests = latest.get("tests") or {}
-        coverage = latest.get("coverage") or {}
-        passed = tests.get("outcomes", {}).get("passed")
-        current.update(
-            [
-                (
-                    "Changed lines",
-                    f"+{items[0]}   −{items[1]}" if items else "unavailable",
-                    "accent",
-                ),
-                ("Files", str(items[2]) if items else "unavailable", "muted"),
-                (
-                    "Tests passed",
-                    f"{passed} of {tests.get('discovered')}"
-                    if passed is not None
-                    else "unavailable",
-                    "live",
-                ),
-                (
-                    "Coverage",
-                    f"{coverage['covered']} of {coverage['eligible']} lines"
-                    if coverage
-                    else "unavailable",
-                    "muted",
-                ),
-            ]
-        )
-        trend = Card(parent, "CI timing   /   seconds")
-        groups = summary["months"][latest["started_at"][:7]]["groups"]
-        cohort = next(
-            (g for g in groups if g["outcome"] == latest["status"] and g.get("n")), None
-        )
-        rows = [
-            ("Workflow", f"{latest['elapsed_seconds']} s", "live"),
-            ("Queue", f"{latest['jobs'][0]['wait_seconds']} s", "muted"),
-            ("Job span", f"{latest['job_span_seconds']} s", "muted"),
-        ]
-        if cohort:
-            rows.extend(
-                [
-                    (
-                        "p50   /   p90   /   p95",
-                        f"{cohort['p50']:g}   /   {cohort['p90']:g}   /   {cohort['p95']:g}",
-                        "accent",
-                    ),
-                    (
-                        "Full samples",
-                        f"{cohort['n']}   ·   {cohort['missing']} missing",
-                        "muted",
-                    ),
-                ]
-            )
-        trend.update(rows)
-        history = add(parent, column(8, card=True))
-        add(history, label("WORKFLOW RECEIPTS", "eyebrow"))
-        high = max((a["elapsed_seconds"] or 0 for a in attempts), default=1) or 1
-        for attempt in attempts:
-            row = line(history)
+        for attempt in summary["attempts"]:
             path = BASE / "fixtures" / attempt["evidence_url"]
-            text = f"Run {attempt['run_id']} / {attempt['attempt']} ↗"
             control(
-                row,
-                text,
+                actions,
+                f"#{attempt['run_id']}/{attempt['attempt']}   ·   {attempt['elapsed_seconds']}s  ↗",
                 lambda _, p=path: receipt(window, p),
-                "Open the source receipt",
+                f"Open {name} receipt  ·  {attempt['started_at']}",
             )
-            bar = add(row, Gtk.ProgressBar(), True)
-            bar.set_valign(Gtk.Align.CENTER)
-            bar.set_fraction((attempt["elapsed_seconds"] or 0) / high)
-            add(row, label(f"{attempt['elapsed_seconds']} s", "mono"))
 
 
 def main(title):
@@ -510,6 +452,21 @@ def main(title):
     scroll = add(wrap, Gtk.ScrolledWindow(), True)
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
     body = column(11)
+    if title in ("Engineering KPIs", "Repositories and Actions"):
+
+        def zoom(toggle):
+            expanded = toggle.get_active()
+            scroll.set_policy(
+                Gtk.PolicyType.AUTOMATIC if expanded else Gtk.PolicyType.NEVER,
+                Gtk.PolicyType.AUTOMATIC,
+            )
+            body.set_size_request(1150 if expanded else -1, -1)
+            toggle.set_label("Fit" if expanded else "Zoom")
+
+        more = Gtk.ToggleButton(label="Zoom")
+        more.set_tooltip_text("Enlarge chart labels and scroll horizontally")
+        more.connect("toggled", zoom)
+        add(top, more)
     scroll.add(body)
     if title in ("Resources", "Console resources"):
         ResourceView(window, body, top, status)

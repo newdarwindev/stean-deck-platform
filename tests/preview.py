@@ -148,9 +148,11 @@ def activity():
 
 
 def panel(name):
-    import panel as app
+    import workspaces as app
 
     app.ROLE = "right"
+    import time
+
     if name == "Resources":
 
         def sample(view):
@@ -185,13 +187,41 @@ def panel(name):
             }
             app.GLib.idle_add(view.render_snapshot, values)
             line = "STEAN|24|68|1.5 GiB|2.2 GiB|16|79 GiB|96 GiB|2h 18m|0.25 0.10 0.15|221|3|816 KiB|42 KiB|1 MiB|8 KiB|k3s-server|4.0|k3s-server|420 MiB|python3|2.3|qemu-system|158 MiB"
-            app.GLib.idle_add(view.render, app.parse(line))
+            values.update(docker=["fixture"], pods=[5, 5])
+            now = time.time()
+            processes = (
+                221,
+                3,
+                [(4, "k3s-server"), (2.3, "python3"), (1, "Xorg")],
+                [
+                    (420 * 2**20, "k3s-server"),
+                    (158 * 2**20, "qemu-system"),
+                    (44 * 2**20, "podman"),
+                ],
+            )
+            stream = app.adapter.resources_stream(
+                "right",
+                values,
+                processes,
+                [("fixture", 127, 161792, False), ("test", 134, 132000, False)],
+                (
+                    ("Guest volumes", "info"),
+                    [("/", "79 GiB", 16, "good"), ("Swap", "434M", 43, "info")],
+                ),
+                [
+                    "Slot 0 · assigned · Validation",
+                    "Slot 1 · completed · Camera CI",
+                    "Slot 2 · unverified association",
+                ],
+                now,
+            )
+            lua = Path(__file__).with_name("preview-conky.lua")
+            raw = app.adapter.frame(view.root, "clock", stream, lua)
+            app.GLib.idle_add(view.render, app.parse(line), raw)
 
         app.ResourceView.conky = sample
         app.ResourceView.poll = lambda _: None
     elif name == "Repositories and Actions":
-        import time
-
         data = json.loads((SCREEN / "right/fixtures/fleet.json").read_text())
         for job in data["jobs"]:
             job["observed"] = time.time() - job["sample_age"]
@@ -313,7 +343,10 @@ def main():
     # Never use an operator's real tmux socket, credential directory or XDG bus.
     with tempfile.TemporaryDirectory(prefix="stean-preview-") as private:
         os.environ.update(
-            HOME=private, TMUX_TMPDIR=private, XDG_CONFIG_HOME=private + "/.config"
+            HOME=private,
+            TMUX_TMPDIR=private,
+            XDG_RUNTIME_DIR=private,
+            XDG_CONFIG_HOME=private + "/.config",
         )
         os.environ.pop("TMUX", None)
         if sys.argv[1] == "Workstation":

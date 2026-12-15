@@ -76,7 +76,11 @@ def apps(role):
     else:
         raise ValueError("Unknown monitoring desktop")
     for title in panels:
-        programs[title] = lambda t=title: ["python3", str(BASE / "right/panel.py"), t]
+        programs[title] = lambda t=title: [
+            "python3",
+            str(BASE / "right/workspaces.py"),
+            t,
+        ]
     return programs
 
 
