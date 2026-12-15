@@ -153,12 +153,12 @@ def authenticated_profiles():
 def native():
     from browsers import rectangles, runtime, STRIP
     from layout import workarea
-    from native_ui import package
+    from native_ui import package, browser_path
 
     routes = authenticated_profiles()
     root = runtime()
     for name in routes:
-        path = root.parent / f"stean-browser-{os.environ['DISPLAY']}-{name}.js"
+        path = browser_path(root.parent, os.environ["DISPLAY"], name).with_suffix(".js")
         contents = path.read_text()
         assert not path.stat().st_mode & 0o077
         assert all(

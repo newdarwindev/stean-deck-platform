@@ -81,6 +81,11 @@ a:hover,a:focus{border-color:#59ceff;outline:1px solid #59ceff;background:#1a334
     path.replace(state / "home.html")
 
 
+def browser_path(root, display, name):
+    # logind reports :10, while Xfce exports :10.0 for the same screen.
+    return root / f"stean-browser-{display.removesuffix('.0')}-{name}.cookies"
+
+
 def heavy(url):
     parsed = urlsplit(url)
     return parsed.netloc == "localhost:8443" or (
@@ -131,9 +136,7 @@ def make_pane(config, name, url, runtime, urls, conn, home):
             )
             self.url = url
             self.name = name
-            self.cookie = (
-                runtime / f"stean-browser-{os.environ['DISPLAY']}-{name}.cookies"
-            )
+            self.cookie = browser_path(runtime, os.environ["DISPLAY"], name)
             self.script = self.cookie.with_suffix(".js")
             self.script.write_text(
                 "\n".join(

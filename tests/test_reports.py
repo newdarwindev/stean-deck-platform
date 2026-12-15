@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 BASE = Path(__file__).resolve().parents[1] / "modules/monitoring"
 sys.path[:0] = [str(BASE), str(BASE / "left")]
 from browsers import destinations, rectangles
-from native_ui import heavy
+from native_ui import heavy, browser_path
 from modules.monitoring.left.health import queue_sample
 from overview import inventory
 from observations_api import Project
@@ -55,6 +55,14 @@ class Reports(unittest.TestCase):
         self.assertIn(
             "&lt;test&gt;", home([("label", "<test>", "https://localhost:8443")])
         )
+
+    def test_login_and_xfce_display_identity(self):
+        def path(display):
+            return browser_path(Path("/tmp"), display, "sessions")
+
+        self.assertEqual(path(":10"), path(":10.0"))
+        self.assertNotEqual(path(":10"), path(":11.0"))
+        self.assertNotEqual(path(":10"), path(":10.1"))
 
     def test_heavy_apps_release_browser_cache_on_return(self):
         self.assertTrue(heavy("https://localhost:8443/project/diagnostics/traces"))
