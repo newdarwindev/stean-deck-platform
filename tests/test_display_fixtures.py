@@ -101,6 +101,25 @@ class TestDisplayFixtures(unittest.TestCase):
                 self.assertEqual(show.request("game-xjump"), "opened")
             self.assertFalse(list(folder.iterdir()))
 
+    def test_standalone_emacs_closes_its_game_and_uses_guest_colors(self):
+        from mock_sources import source
+
+        with (
+            patch.object(show.arcade, "install", return_value=([], "state")),
+            patch.object(show.arcade, "sandbox", return_value=["bwrap"]),
+        ):
+            args = show.emacs(Path("snake.el"))
+        self.assertIn(
+            "(with-current-buffer (window-buffer) (setq-local stean-snake-standalone t))",
+            args,
+        )
+        self.assertIn("(menu-bar-mode -1)", " ".join(args))
+        self.assertNotIn(":background", source("elisp", "snake")[2])
+        self.assertGreater(
+            show.terminal_size("emacs", 956, 772)[1],
+            show.terminal_size("emacs", 640, 545)[1],
+        )
+
     def test_html_pages_are_standalone_and_keyed_by_game(self):
         from mock_sources import source
 

@@ -53,7 +53,6 @@
     (let ((inhibit-read-only t)
           (height (window-body-height)))
       (erase-buffer)
-      (when (> height 20) (insert (make-string (max 1 (/ (- height 20) 2)) ?\n)))
       (sd-line (sd-a "STEAN    /    EMACS ARCADE    /    @NUMBER@"))
       (sd-line (sd-b "@TITLE@"))
       (when (> height 18) (insert "\n"))
@@ -67,6 +66,9 @@
          ('lost (sd-b "Try again.  Undo with u or restart with r."))
          (_ (sd-dim (or (sd-v :note) "Arrows or hjkl to move.  Space to select.")))))
       (sd-line (sd-dim (format "%d move%s    u undo    r restart    q close" (sd-v :turn) (if (= 1 (sd-v :turn)) "" "s"))))
+      (goto-char (point-min))
+      (let ((padding (max 0 (/ (- height (line-number-at-pos (point-max))) 2))))
+        (insert (make-string padding ?\n)))
       (goto-char (point-min))
       (set-window-start (selected-window) (point-min)))))
 
@@ -97,7 +99,7 @@
 (define-derived-mode sd-mode special-mode "@TITLE@"
   "Play @TITLE@ without editing any files."
   (setq-local cursor-type nil truncate-lines t mode-line-format nil header-line-format nil)
-  (setq-local face-remapping-alist '((default (:foreground "#dbe9fa" :background "#0d1928") default)))
+  (setq-local face-remapping-alist '((default (:foreground "#dbe9fa") default)))
   (add-hook 'window-size-change-functions #'sd-draw nil t))
 
 (dolist (entry '(("<left>" . left) ("h" . left) ("<right>" . right) ("l" . right)

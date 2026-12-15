@@ -96,6 +96,8 @@ def runtime():
 def terminal_size(name, width, height):
     if name == "2048":
         return "30x17", max(9, min(26, (width - 40) // 25, (height - 48) // 29))
+    if name == "emacs":
+        return "68x20", max(8, min(19, (width - 28) // 58, (height - 52) // 36))
     return "82x26", max(8, min(16, (width - 24) // 68, (height - 32) // 43))
 
 
@@ -156,6 +158,8 @@ def emacs(page):
         "/usr/bin/emacs-nox",
         "-Q",
         "-nw",
+        "--eval",
+        "(progn (menu-bar-mode -1) (setq inhibit-startup-message t))",
         "--load",
         "/game.el",
         "--eval",
@@ -182,7 +186,7 @@ def spawn(key, folder):
         if family == "js":
             yield browser(page, folder)
         else:
-            yield subprocess.Popen(terminal(title(key), emacs(page)))
+            yield subprocess.Popen(terminal(title(key), emacs(page), "emacs"))
     else:
         game = family == "game"
         if game and arcade.BOOKS[family][name].get("kind") == "Terminal":
