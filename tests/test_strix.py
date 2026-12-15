@@ -41,6 +41,28 @@ class RetainedInstallation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 selection(host, path)
 
+    def test_payload_readable_by_service_under_private_controller_umask(self):
+        from io import BytesIO
+        import tarfile
+        from payload import write_payload
+
+        data = BytesIO()
+        with tempfile.TemporaryDirectory() as directory:
+            a, b = (Path(directory) / name for name in ("a", "b"))
+            for path, mode in ((a, 0o600), (b, 0o700)):
+                path.write_text("tracked")
+                path.chmod(mode)
+            write_payload(data, {"src/a": a, "bin/b": b})
+            data.seek(0)
+            with tarfile.open(fileobj=data, mode="r:gz") as bundle:
+                entries = [(e.name, e.mode, e.uid) for e in bundle]
+                self.assertEqual(entries, [("src/a", 0o644, 0), ("bin/b", 0o755, 0)])
+            for invalid in ("../private", "/other"):
+                with self.assertRaises(ValueError):
+                    write_payload(BytesIO(), {invalid: a})
+            with self.assertRaises(ValueError):
+                write_payload(BytesIO(), {"directory": Path(directory)})
+
     def test_admit_running_guests_only_once(self):
         self.assertEqual(admit_memory(self.profile, set(), 17280), 11136)
         with self.assertRaises(RuntimeError):

@@ -44,6 +44,7 @@ OnUnitInactiveSec=2min
 WantedBy=timers.target
 UNIT
 systemctl daemon-reload
+systemctl reset-failed stean-mock-llm stean-synthetic-turn 2>/dev/null || true
 systemctl enable --now stean-source-forward stean-synthetic-turn.timer
 systemctl enable stean-mock-llm
 systemctl restart stean-mock-llm

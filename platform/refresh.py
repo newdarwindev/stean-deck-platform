@@ -8,11 +8,10 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
-import tarfile
 import tempfile
-import time
 
 from fingerprint import fingerprint
+from payload import write_payload
 from qualify import ROOT, qualify, receipt, require
 
 from guest import PROFILE, PROFILE_PATH, STATE, run, service, ssh, start, wait_guest
@@ -96,13 +95,11 @@ def reconcile_guests(baseline):
 
 def push_files(role, files, prefix):
     with tempfile.TemporaryFile() as stream:
-        with tarfile.open(fileobj=stream, mode="w:gz") as bundle:
-            for name, path in files.items():
-                bundle.add(path, name, recursive=False)
+        write_payload(stream, files)
         stream.seek(0)
         ssh(
             ROLES[role]["ssh"],
-            f"sudo install -d -m 0755 {prefix} && sudo tar xzf - --no-same-owner -C {prefix}",
+            f"sudo install -d -m 0755 {prefix} && sudo sh -ec 'umask 022; tar xzpf - --no-same-owner -C {prefix}'",
             stdin=stream,
             timeout=120,
         )
@@ -113,7 +110,7 @@ def verify_package(role, files):
         f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {name}\n"
         for name, p in files.items()
     )
-    remote(role, "cd /opt/stean && sudo sha256sum -c --quiet", checks.encode())
+    remote(role, "cd /opt/stean && sha256sum -c --quiet", checks.encode())
 
 
 def install_package():
