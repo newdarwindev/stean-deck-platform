@@ -127,5 +127,54 @@
     "files": {
       ".local/bin/codex-agents-desktop": "6cac5facdb2db3b0be5614195fba349fbf089db83fb8d1ab55f3f8bf04c69a25"
     }
+  },
+  "custom-estimated-thread-cost": {
+    "repository": "newdarwindev/custom-estimated-thread-cost",
+    "commit": "bb2386a9fda3dc19ebebe4504fac7e4279b67786",
+    "root": "custom-estimated-thread-cost/",
+    "release": {
+      "tag": "v0.4.3",
+      "file": "custom-estimated-thread-cost-plugin.tar.gz",
+      "sha256": "fba365c53d00ff6d779141f5fb6c2792d40ac02c540e86a95b8940e9f6259155"
+    },
+    "roles": [
+      "left",
+      "right"
+    ],
+    "files": {
+      ".agents/plugins/marketplace.json": "1c652fe273e2341926a6426939bc822c597779772467adc3d14da44483511daf",
+      ".codex-plugin/plugin.json": "99fc4230995aa18f7b4569d90c4f4f2fe213059f06e2e635d17a58f147d402e8",
+      ".github/workflows/ci.yml": "78314e05a89882dd9e74ec1d77aaaf7c9432cde1300dbf5377df6960839393a1",
+      ".github/workflows/release.yml": "b937bc468d6bd98254f3372f8c1f6cf6004da882211033fc09db6b7fddb6351e",
+      ".github/workflows/tmux-recording.yml": "1e6c402d77a47f4a01936a84ab760fb8530f3eb13133afc6a0eb4592a920cb52",
+      ".github/workflows/validation.yml": "6fb7a4fa053797df0b67fdce2d11d56250a6e7a6713db716593a811e6205da1b",
+      ".gitignore": "a4563165eb6e06afc5b4751140d159381da748e9a8fc81563b64f68f9f5dba0c",
+      "AGENTS.md": "a50869de5c10eb1c59fbc9ec9bda51cf578994d1097f9f2aa96c2bfbfcb02560",
+      "LICENSE": "fcf64df3e04554728cc4f082f244fa3dc672c2c6368f22360e6491a113204895",
+      "MANIFEST.in": "a4cc63bd6f2e04ff0397a2a385e41181793953a0bc93dcdd3ad87fd6cd562199",
+      "README.md": "7f280dcd0179468c6cc7dc8df1caf0135ad6a4bd6933352398b5ae4061f541b5",
+      "VALIDATION.md": "a69d577c8f251e0c5566c9fa8991706328f641e0dee1833af4b6b48a3596cd28",
+      "config.example.json": "56857bb3dd2c7fcc8e607b1c46f13391e48da793f96672d0f7d7f16819213105",
+      "docs/media/statusline-tmux-47528815740.gif": "38b979ff33b41acf7e9fc3dc9f46dd831f8f49b2ac454c6072ca84e8d4a02c04",
+      "mcp.json": "4486c15687b690a9adfb1d20a543374a93472b09f2c07cc88a5772a172766d8a",
+      "plugin.json": "c7df2e220955f222a30bf93128e78ba01d8d4c3cdcbb7f81f47541eb02f4ae85",
+      "pyproject.toml": "54329ae1f31ac8e0fbe0c8f8f7e5d6819903e82299df212aafb83fde8739a7ea",
+      "run.py": "0670840e0bbe0095a9d5eb9c0f2da3c0308fc73a1fbce429b18daf090d2648fe",
+      "scripts/build_pages.py": "d00138d8b861e4fa713259b16389743fbe4a769178f50707cf0daaa122f5b9e7",
+      "scripts/live_check.py": "8f4e5b7ae6d34983d20a1060a0a1fadaa5f470178bd6ca4a5a9ff1e061ba53ee",
+      "scripts/record_tmux.py": "422dd44119ef34ae02a4ec1d5cde932c0fe368f1c67d4402977069bd12f04a42",
+      "src/codex_thread_cost/__init__.py": "9331515f0a809c449e91e2ba4e38ae202fde7322eeb9f2f0cc568009151183cf",
+      "src/codex_thread_cost/branch_changes.py": "5bcf5e65761f4728d481809ab03c6fc99efd55c9d30f1ddcecb3ca4dbdc698e4",
+      "src/codex_thread_cost/langfuse.py": "d5d2898c724f08552435219b7a65d1338448b330244d0ce91bf2e9149c79c7e6",
+      "src/codex_thread_cost/pricing.py": "b1a0f3dea096269e7b9fb2a2a2899f137fe9499101e249f112e09bcaa4629869",
+      "src/codex_thread_cost/provider.py": "5af75780f2d061aca40263896e7d18974bd117ab9eb554c484e4924dcc9d2c3f",
+      "src/codex_thread_cost/receipts.py": "08b8a86b577cab3299dbd77a0273b9c324a19eafb4e7bbdcb6b8c56aa7fc744c",
+      "src/codex_thread_cost/server.py": "fc4114726472b52be20a8ce9323b0e0703fe9f972a0c067680fc49f636b8a86c",
+      "src/codex_thread_cost/thread_status.py": "1bd9eb345b20a6c47a1a17717a557173b9168374595fcf583e67df38740ac0ea",
+      "tests/test_core.py": "9230a84b1c6dccd23a4c9cd2da614efb0b2bad56bfd070ae9836a7b5de20c0df",
+      "tests/test_integration.py": "6acc137d892102c5e1598ce5957a87d948c134ac9cb40e399eafc7a95bef2429",
+      "tests/test_pricing.py": "e98eb525cb9dfe8f809d57c96b73536980409073210cb4f413f4399ff4b79cf9",
+      "tests/test_states.py": "5f6c0bb29e22027f7e284d4d58d2812b0ead2d8123dc3b18d1461754c9e8f64d"
+    }
   }
 }

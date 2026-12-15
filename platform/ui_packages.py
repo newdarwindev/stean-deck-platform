@@ -77,6 +77,16 @@ def manifest():
                 )
             if spec["root"]:
                 relative(spec["root"].rstrip("/"))
+        if "release" in spec:
+            release = spec["release"]
+            if (
+                spec.get("installed")
+                or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", release["tag"])
+                or release["file"] != name + "-plugin.tar.gz"
+                or not re.fullmatch("[0-9a-f]{64}", release["sha256"])
+                or spec["root"] != name + "/"
+            ):
+                raise ValueError("Invalid pinned release")
         for path, checksum in spec["files"].items():
             relative(path)
             if not re.fullmatch("[0-9a-f]{64}", checksum):
@@ -137,6 +147,54 @@ def checkout(spec, directory):
     return path
 
 
+def released_files(spec, directory):
+    """Ship the upstream marketplace archive. Check both archive and file pins."""
+    pin = spec["release"]
+    archive = directory / (pin["sha256"] + ".tar.gz")
+    if not archive.exists():
+        url = f"https://github.com/{spec['repository']}/releases/download/{pin['tag']}/{pin['file']}"
+        data = subprocess.check_output(
+            [
+                "curl",
+                "--proto",
+                "=https",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--location",
+                "--retry",
+                "2",
+                "--max-time",
+                "90",
+                "--max-filesize",
+                str(MAX_FILE),
+                url,
+            ],
+            timeout=300,
+        )
+        store_file(archive, checked(data, pin["sha256"], pin["file"]))
+    checked(archive.read_bytes(), pin["sha256"], pin["file"])
+    paths = {spec["root"] + f: f for f in spec["files"]}
+    result = {}
+    with tarfile.open(archive, "r:gz") as source:
+        for member in source:
+            if member.isdir():
+                continue
+            if (
+                not member.isfile()
+                or member.name not in paths
+                or member.size > MAX_FILE
+            ):
+                raise ValueError("Unexpected marketplace file")
+            file = paths.pop(member.name)
+            result[file] = checked(
+                source.extractfile(member).read(), spec["files"][file], file
+            )
+    if paths:
+        raise ValueError("Incomplete marketplace package")
+    return result
+
+
 def package(stream, directory):
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.TemporaryDirectory(prefix="stean-ui-") as tmp:
@@ -144,11 +202,17 @@ def package(stream, directory):
         for name, spec in manifest().items():
             if spec.get("installed"):
                 continue
-            repo = checkout(spec, directory)
+            released = released_files(spec, directory) if "release" in spec else None
+            if released is None:
+                repo = checkout(spec, directory)
             for file, pin in spec["files"].items():
                 path = f"{PREFIX}/{name}/{file}"
                 source = spec["commit"] + ":" + spec["root"] + file
-                data = subprocess.check_output(["git", "-C", repo, "show", source])
+                data = (
+                    released[file]
+                    if released is not None
+                    else subprocess.check_output(["git", "-C", repo, "show", source])
+                )
                 target = Path(tmp) / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(checked(data, pin, path))

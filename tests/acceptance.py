@@ -142,6 +142,10 @@ def desktops():
             role,
             "sudo -Hu operator python3 -c \"import sys; sys.path.insert(0, '/opt/stean/modules/monitoring'); import sessions; sessions.main()\"",
         )
+        guest(
+            role,
+            "sudo -Hu operator /usr/bin/python3 /opt/stean/modules/monitoring/statusline.py --check",
+        )
         # A live pane alone can mask a continuously failing supervisor.
         guest(
             role,

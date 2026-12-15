@@ -41,6 +41,7 @@ KillMode=control-group
 UNIT
 
 if [[ "$role" != kiosk ]]; then
+    as_operator /usr/bin/python3 "$base/monitoring/statusline.py" --install
     cat > /etc/systemd/system/stean-memory.service <<'UNIT'
 [Unit]
 Description=Bound read-ahead and provide RAM-only compression on small Kali desktops

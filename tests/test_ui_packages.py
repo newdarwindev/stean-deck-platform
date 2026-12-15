@@ -41,6 +41,9 @@ class Packages(unittest.TestCase):
             self.assertEqual(
                 "homelike-kpi-conky" in packages, role in {"left", "right"}
             )
+            self.assertEqual(
+                "custom-estimated-thread-cost" in packages, role in {"left", "right"}
+            )
             self.assertIn("lima-remote-desktop", packages)
             self.assertEqual("lima-remote-desktop-fonts" in packages, role == "viewer")
             self.assertEqual(
@@ -93,6 +96,32 @@ class Packages(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 ui.receive(self.payload(rows), self.root, self.pins)
+
+    def test_release_archive_and_each_member_checked_before_staging(self):
+        name = "custom-estimated-thread-cost"
+        spec = ui.manifest()[name]
+        self.assertEqual(spec["release"]["tag"], "v0.4.3")
+        self.assertEqual(len(spec["files"]), 33)
+        entries = [(name + "/run.py", b"demo")]
+        spec["files"] = {"run.py": ui.digest(b"demo")}
+        for files in [
+            entries,
+            entries * 2,
+            [],
+            [(name + "/run.py", b"modified")],
+            [("../other", b"demo")],
+        ]:
+            raw = self.payload(files).read()
+            spec["release"]["sha256"] = ui.digest(raw)
+            target = self.root / (ui.digest(raw) + ".tar.gz")
+            target.write_bytes(raw)
+            if files == entries:
+                self.assertEqual(
+                    ui.released_files(spec, self.root), {"run.py": b"demo"}
+                )
+                target.write_bytes(b"partial")
+            with self.assertRaises(ValueError):
+                ui.released_files(spec, self.root)
 
     def test_cache_is_private_idempotent_and_verified_on_each_install(self):
         folder = ui.cache_root(self.root)
