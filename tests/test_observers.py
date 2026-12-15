@@ -14,6 +14,7 @@ from desktop import apps
 from layout import positions, target_frames
 from observer import draw_docker, draw_podman, draw_cluster, draw_logs, throughput
 import observe
+import terminal_window
 import journal_view
 from unittest.mock import patch
 from terminal_view import fit, Screen
@@ -60,6 +61,36 @@ class ObserverTests(unittest.TestCase):
         self.assertEqual(len(set(panels)), 3)
         with self.assertRaises(ValueError):
             apps("host")
+
+    def test_terminal_tracks_window_geometry_and_launcher_preferences(self):
+        for name, command in (
+            ("Codex Agents", "agents-terminal.sh"),
+            ("STRIX OBSERVE", "observe.sh"),
+        ):
+            args = apps("right")[name]()
+            self.assertTrue(args[1].endswith("/terminal_window.py"))
+            self.assertEqual(args[-1], name)
+            self.assertEqual(terminal_window.COMMANDS[name].name, command)
+            with tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                launcher = root / terminal_window.LAUNCHERS[name]
+                launcher.parent.mkdir(parents=True)
+                launcher.write_text(
+                    "x -fn 'xft:Demo:size=8' -bg '#000001' -fg '#AAaacc'"
+                )
+                self.assertEqual(
+                    terminal_window.preferences(name, root),
+                    ("Demo", 8, "000001", "AAaacc"),
+                )
+                launcher.write_text("x -fn 'xft:Changed:size=42'")
+                with self.assertRaises(ValueError):
+                    terminal_window.preferences(name, root)
+        point = terminal_window.font_points
+        self.assertEqual([point(8, w, 350) for w in (610, 928, 1248)], [7.5, 8.5, 10])
+        self.assertEqual(point(9, 620, 120), 8)
+        self.assertEqual(point(9, 920, 535, 1), point(8, 920, 535, 2))
+        self.assertEqual(point(9, 1000, 120, -4), 7.5)
+        self.assertEqual(point(9, 1600, 500, 50), 20)
 
     def test_local_usage_only_projects_allowlisted_fields(self):
         with tempfile.TemporaryDirectory() as directory:

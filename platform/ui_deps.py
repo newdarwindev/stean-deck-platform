@@ -76,7 +76,7 @@ def cached(row, directory):
 
 def install(role, remote, cache):
     probe = "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk"
-    if role == "viewer":
+    if role != "kiosk":
         probe += "; gi.require_version('Vte', '2.91'); from gi.repository import Vte"
     kali = role in ("left", "right")
     if kali:

@@ -107,6 +107,14 @@ class RetainedInstallation(unittest.TestCase):
         self.assertNotIn("gir1.2-vte-2.91", {p["package"] for p in kiosk})
         self.assertEqual(ui_deps.packages("right"), ui_deps.packages("left"))
         self.assertEqual(ui_deps.packages("left")[0]["package"], "python3-gi-cairo")
+        kali = {p["package"]: p for p in ui_deps.packages("right")}
+        vte = kali["gir1.2-vte-2.91"]
+        self.assertEqual(vte["version"], "0.84.1-1")
+        self.assertEqual(len(vte["sha256"]), 64)
+        self.assertIn("snapshot.debian.org", vte["url"])
+        probe = Mock(return_value="available")
+        ui_deps.install("right", probe, None)
+        self.assertIn("from gi.repository import Vte", probe.call_args.args[1])
         with self.assertRaises(ValueError):
             ui_deps.packages("unknown")
         self.assertEqual(

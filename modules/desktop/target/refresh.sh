@@ -128,7 +128,7 @@ DESKTOP
     }
     launcher dashboards 'Stean Dashboards' "/usr/bin/python3 $base/monitoring/left/browser.py" web-browser
     launcher device-usage 'Usage by device' "/usr/bin/python3 $base/monitoring/left/usage_panel.py" utilities-system-monitor
-    launcher local-usage 'Local Codex usage' "/usr/bin/xfce4-terminal --title=\"Local Codex usage\" --execute /bin/bash $base/telemetry/local-usage.sh" utilities-terminal
+    launcher local-usage 'Local Codex usage' "/usr/bin/python3 $base/monitoring/terminal_window.py \"Local Codex usage\"" utilities-terminal
     cat >/etc/systemd/system/stean-browser-login.service <<'UNIT'
 [Unit]
 Description=Check the two Stean Langfuse browser sessions
@@ -156,7 +156,7 @@ stamp=/var/lib/stean/managed-desktop.sha256
 cd "$base"
 fingerprint=$(
     { find monitoring desktop/target -type f ! -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum
-      sha256sum desktop/{kiosk-client.sh,viewer/desktop-preferences,viewer/edge_panels.py}
+      sha256sum desktop/{kiosk-client.sh,viewer/desktop-preferences,viewer/edge_panels.py,viewer/terminal.py}
       find ../packaged -type f ! -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum
     } | sha256sum | cut -d' ' -f1
 )

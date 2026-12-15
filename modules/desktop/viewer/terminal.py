@@ -1,4 +1,4 @@
-"""A cell-aligned, DPI-aware VTE client for the persistent viewer tmux server."""
+"""DPI-aware VTE windows shared by the viewer and managed guest terminals."""
 
 import os
 from pathlib import Path
@@ -18,7 +18,18 @@ def font_points(width, height, offset=0):
     return max(8, min(20, size + offset))
 
 
-def main():
+def run(
+    title,
+    command,
+    font,
+    size,
+    background="191b25",
+    foreground="dce8f6",
+    *,
+    focus=False,
+    padding=(5, 9),
+    fullscreen=False,
+):
     import gi
 
     gi.require_version("Gtk", "3.0")
@@ -31,22 +42,24 @@ def main():
         entry.parse("#" + value)
         return entry
 
-    window = Gtk.Window(title="SSH Workbench")
+    window = Gtk.Window(title=title)
     # Match the terminal selector understood by the shared Lima tiler.
     window.set_wmclass("xfce4-terminal", "Xfce4-terminal")
-    window.set_default_size(1200, 260)
-    window.set_focus_on_map(False)
+    window.set_default_size(*size)
+    window.set_focus_on_map(focus)
     term = Vte.Terminal()
     window.add(term)
     css = Gtk.CssProvider()
-    css.load_from_data(b"""
-    window, vte-terminal { background: #191b25; }
-    vte-terminal { padding: 5px 9px; }
-    """)
+    css.load_from_data(
+        (
+            "window, vte-terminal { background: #%s; } "
+            "vte-terminal { padding: %dpx %dpx; }" % (background, *padding)
+        ).encode("ascii")
+    )
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 600)
     palette = "19283c ff8698 74e2bb f7c976 68bbff c3a7fc 64dbeb b7c8d9 748da9 ffabb5 9df0c4 ffde9b 9fd1ff d7c0ff 9defff f0f6fc"
     term.set_colors(
-        color("dce8f6"), color("191b25"), [color(c) for c in palette.split()]
+        color(foreground), color(background), [color(c) for c in palette.split()]
     )
     term.set_color_cursor(color("53c6ff"))
     term.set_color_highlight(color("235578"))
@@ -59,21 +72,24 @@ def main():
 
     def scale(_widget, rect):
         nonlocal font_size
-        points = font_points(rect.width, rect.height, offset)
+        family, points = font(rect.width, rect.height, offset)
         if points == font_size:
             return
         font_size = points
-        family = (
-            "JetBrainsMono Nerd Font Mono"
-            if Path(
-                "/usr/local/share/fonts/stean/JetBrainsMonoNerdFontMono-Regular.ttf"
-            ).exists()
-            else "DejaVu Sans Mono"
-        )
         term.set_font(Pango.FontDescription.from_string(f"{family} {points}"))
 
     def keypress(_widget, event):
         nonlocal offset
+        if (
+            fullscreen
+            and event.keyval == Gdk.KEY_F11
+            and not event.state & Gtk.accelerator_get_default_mod_mask()
+        ):
+            if window.get_window().get_state() & Gdk.WindowState.FULLSCREEN:
+                window.unfullscreen()
+            else:
+                window.fullscreen()
+            return True
         if not event.state & Gdk.ModifierType.CONTROL_MASK:
             return False
         if event.keyval in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_minus, Gdk.KEY_0):
@@ -106,7 +122,7 @@ def main():
     term.spawn_async(
         Vte.PtyFlags.DEFAULT,
         os.path.expanduser("~"),
-        ["/usr/bin/tmux", "-u", "attach-session", "-t", "=remote-ssh"],
+        command,
         ["TERM=xterm-256color", "COLORTERM=truecolor"],
         GLib.SpawnFlags.DEFAULT,
         None,
@@ -119,6 +135,22 @@ def main():
     window.show_all()
     term.grab_focus()
     Gtk.main()
+
+
+def main():
+    family = (
+        "JetBrainsMono Nerd Font Mono"
+        if Path(
+            "/usr/local/share/fonts/stean/JetBrainsMonoNerdFontMono-Regular.ttf"
+        ).exists()
+        else "DejaVu Sans Mono"
+    )
+    run(
+        "SSH Workbench",
+        ["/usr/bin/tmux", "-u", "attach-session", "-t", "=remote-ssh"],
+        lambda w, h, offset: (family, font_points(w, h, offset)),
+        (1200, 260),
+    )
 
 
 if __name__ == "__main__":
