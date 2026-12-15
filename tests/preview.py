@@ -23,7 +23,9 @@ def activity():
 
     class Project:
         def __init__(self, file):
-            self.project = Path(file).stem
+            self.project = (
+                "conversations" if file == "monitor.json" else Path(file).stem
+            )
             self.trace_url = (
                 "https://localhost:8443/project/" + self.project + "/traces"
             )
@@ -55,11 +57,18 @@ def activity():
                     startTime=stamp.isoformat(),
                     isRootObservation=True,
                     type="SPAN",
+                    level="DEFAULT",
+                    traceName="Codex Turn",
+                    totalUsage=12 + i,
                     name="Codex Turn",
                     environment=env,
                     input=card["id"].replace("-", " ").capitalize(),
                     output=card["reply"],
-                    metadata={"codex.host": role},
+                    metadata={
+                        "codex.host": role,
+                        "codex.step_index": 1,
+                        "codex.reasoning_effort": "low",
+                    },
                 )
                 tool = dict(
                     root,
@@ -67,7 +76,7 @@ def activity():
                     isRootObservation=False,
                     parentObservationId=str(i),
                     type="TOOL",
-                    name="read_card",
+                    name="read_file",
                     input={"id": card["id"]},
                     output=card["tool_output"],
                 )
@@ -75,12 +84,67 @@ def activity():
             return rows
 
     app.Project = Project
+    now = int(datetime.now(timezone.utc).timestamp())
+    end = now // 300 * 300
+    app.GRAPHS = Path.home() / "graphs"
+    app.GRAPHS.mkdir()
+    app.HEALTH = Path.home() / "health.json"
+    app.HEALTH.write_text(
+        json.dumps(
+            {
+                "services": dict(
+                    time=datetime.now(timezone.utc).isoformat(),
+                    health=["", 200],
+                    ready=["", 200],
+                    workloads=[["Worker", 0, 0, 1, 1]],
+                    collector="Server available",
+                    containers=[],
+                )
+            }
+        )
+    )
+    for name, rows in (
+        (
+            "threads",
+            [
+                dict(
+                    host=host,
+                    model="demo",
+                    project="demo",
+                    thread=host + "-demo",
+                    observations=(n * 3 + i) % 5 + 1,
+                    latest=now - n * 10,
+                    bucket=now // 10 * 10 - n * 10,
+                )
+                for i, host in enumerate(("left", "right"))
+                for n in range(i, 30, 2)
+            ],
+        ),
+        (
+            "history",
+            [
+                dict(bucket=end - (n + 1) * 300, host=host, traces=(n * 7 + i) % 9 + 1)
+                for i, host in enumerate(("left", "right"))
+                for n in range(72)
+            ],
+        ),
+    ):
+        (app.GRAPHS / (name + ".json")).write_text(
+            json.dumps(
+                dict(
+                    rows=rows,
+                    checked=now,
+                    end=now if name == "threads" else end,
+                    status="OK",
+                )
+            )
+        )
     app.CONFIG.mkdir(parents=True)
     for file, _name in app.CATALOG:
         (app.CONFIG / file).touch()
     pane = app.Pane()
-    pane.connect("destroy", app.Gtk.main_quit)
-    app.Gtk.main()
+    if not pane.stop.is_set():
+        app.Gtk.main()
 
 
 def panel(name):

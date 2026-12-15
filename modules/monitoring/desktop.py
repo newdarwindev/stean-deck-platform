@@ -49,7 +49,6 @@ def apps(role):
     }
     if role == "left":
         for title, file in (
-            ("Langfuse Monitor", "observations.py"),
             ("Deck controls", "controls.py"),
             ("Report", "report.py"),
             ("Dashboards", "browsers.py"),

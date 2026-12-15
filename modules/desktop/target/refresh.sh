@@ -77,6 +77,7 @@ UNIT
 fi
 
 if [[ "$role" == left ]]; then
+    bash "$base/monitoring/left/install-graphs.sh"
     dir=/home/operator/.local/share/applications
     install -d -m 0750 -o operator -g operator "$dir"
     launcher() {
@@ -135,6 +136,9 @@ if [[ ! -e "$stamp" ]]; then
     done
 elif [[ $(cat "$stamp") != "$fingerprint" ]]; then
     as_operator systemctl --user try-restart stean-ui
+fi
+if [[ "$role" == left ]] && as_operator systemctl --user is-active --quiet stean-ui; then
+    as_operator systemctl --user start stean-langfuse
 fi
 if [[ "$role" != kiosk ]]; then
     as_operator systemctl --user enable --now stean-monitor-tmux stean-shell

@@ -233,6 +233,66 @@ def incidents():
     return previous[-20:]
 
 
+def status_code(path):
+    try:
+        with urlopen(
+            "https://localhost:8443/api/public/" + path, timeout=3
+        ) as response:
+            return response.status
+    except ERRORS:
+        return None
+
+
+def services(now):
+    """The packaged monitor accepts a small, non-secret projection of pod health."""
+    names = {
+        "langfuse-web": "Web",
+        "langfuse-worker": "Worker",
+        "codex-otel-collector": "OTel",
+    }
+    workloads = []
+    for d in kube("get", "deploy")["items"]:
+        key = d["metadata"]["name"]
+        if key in names:
+            workloads.append(
+                [
+                    names[key],
+                    None,
+                    None,
+                    d.get("status", {}).get("readyReplicas", 0),
+                    d["spec"].get("replicas", 1),
+                ]
+            )
+    containers = []
+    events = []
+    for pod in kube("get", "pods")["items"]:
+        if pod.get("status", {}).get("phase") in ("Succeeded", "Failed") or pod[
+            "metadata"
+        ].get("deletionTimestamp"):
+            continue
+        for c in pod.get("status", {}).get("containerStatuses", []):
+            name = names.get(c["name"], c["name"])
+            containers.append([name, None, None, None, None, c.get("ready") is True])
+            last = c.get("lastState", {}).get("terminated")
+            if last:
+                events.append(
+                    [
+                        name,
+                        last.get("finishedAt", ""),
+                        last.get("reason", "unknown"),
+                        last.get("exitCode"),
+                    ]
+                )
+    return dict(
+        time=now,
+        health=[None, status_code("health")],
+        ready=[None, status_code("ready")],
+        workloads=workloads,
+        events=events,
+        containers=containers,
+    )
+
+
 def collect():
     STATE.mkdir(mode=0o755, exist_ok=True)
     uid = kube("get", "namespace", "kube-system")["metadata"]["uid"]
@@ -266,6 +326,14 @@ def collect():
                     )
         except ERRORS + (StopIteration,):
             data[name] = None
+    try:
+        data["services"] = services(data["checked"])
+        # Reachability is measured by the collector's own exporter metrics.
+        data["services"]["collector"] = (
+            "Server available" if data.get("ingestionQueue") else "Unavailable"
+        )
+    except ERRORS:
+        data["services"] = None
     tmp = target.with_suffix(".new")
     tmp.write_text(json.dumps(data))
     tmp.chmod(0o644)

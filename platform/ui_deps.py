@@ -84,7 +84,7 @@ def install(role, remote, cache):
     check = f'python3 -c "{probe}"'
     if kali:
         check += " && dpkg-query -W -f='${db:Status-Status}\\n' fonts-lato fonts-liberation fonts-firacode fonts-cantarell | grep -cx installed | grep -qx 4"
-    if remote(role, f"{check} 2>/dev/null && echo available || true") == "available":
+    if remote(role, f"({check}) 2>/dev/null && echo available || true") == "available":
         return
     if remote(
         role,
