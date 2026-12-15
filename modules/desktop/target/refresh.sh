@@ -79,7 +79,7 @@ ConditionUser=operator
 StartLimitIntervalSec=0
 [Service]
 UMask=0077
-ExecStart=/usr/bin/tmux -u -L stean-shell -f /opt/stean/modules/desktop/target/shell.conf -D
+ExecStart=/usr/bin/python3 /opt/stean/modules/desktop/target/shell_server.py
 Restart=always
 RestartSec=3
 [Install]

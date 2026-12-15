@@ -2,5 +2,15 @@
 set -eu
 dir=/opt/stean/modules/desktop/target
 export TERM=xterm-256color
-exec /usr/bin/tmux -u -L stean-shell -f "$dir/shell.conf" new-session -A \
+# The user service owns server creation. A fast SSH connection must never
+# daemonize a competing server in an ephemeral login scope.
+flags=()
+if [[ -e /opt/stean/.persistent-workstation ]]; then
+    flags=(-N)
+    for _ in {1..20}; do
+        /usr/bin/tmux -N -L stean-shell display-message -p '#{pid}' >/dev/null 2>&1 && break
+        sleep 0.25
+    done
+fi
+exec /usr/bin/tmux -u -L stean-shell "${flags[@]}" -f "$dir/shell.conf" new-session -A \
     -s terminal -n Shell "exec /bin/bash --rcfile $dir/shell.bash -i"
