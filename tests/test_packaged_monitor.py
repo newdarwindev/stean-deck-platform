@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "modules/monitoring/left"))
 import graph_source as graphs
 import memory_guard
-from monitor_data import current, normalize, opening, recent, reading
+from monitor_data import index_tools, current, normalize, opening, recent, reading
 
 
 class MonitorTests(unittest.TestCase):
@@ -64,6 +64,26 @@ class MonitorTests(unittest.TestCase):
         entries["codex-cli-direct"] = {}
         self.assertEqual(opening(entries, "missing"), "codex-cli-direct")
         self.assertIsNone(opening({}, "first"))
+
+    def test_nested_observations_link_without_cross_project_or_double_count(self):
+        root = dict(self.row, id="root")
+        generation = dict(root, id="g", parentObservationId="root")
+        tool = dict(root, id="t", type="TOOL", parentObservationId="g")
+        foreign = dict(root, id="g", projectId="another", parentObservationId="other")
+        direct = lambda rows: {("conversation", "a/b", "g"): [tool]}
+        rows = [
+            root,
+            generation,
+            tool,
+            foreign,
+            dict(root, id="cycle", parentObservationId="cycle"),
+        ]
+        groups = index_tools(rows, direct)
+        self.assertEqual(groups[("conversation", "a/b", "root")], [tool])
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(
+            index_tools(rows, lambda _: groups)[("conversation", "a/b", "root")], [tool]
+        )
 
     def test_graph_caps_and_verified_cluster(self):
         binding = self.store / "uid"

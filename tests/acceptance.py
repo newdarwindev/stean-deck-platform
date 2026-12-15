@@ -335,7 +335,7 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
         raise ValueError("Missing active left display")
     guest(
         "left",
-        f"sudo -Hu operator env DISPLAY={display} python3 -",
+        f"sudo -Hu operator env DISPLAY={display} NO_AT_BRIDGE=1 python3 -",
         (ROOT / "tests/monitor_guest.py").read_bytes(),
     )
 

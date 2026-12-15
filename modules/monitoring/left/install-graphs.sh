@@ -42,7 +42,7 @@ UMask=0077
 EnvironmentFile=%t/stean-ui.env
 Environment=TZ=UTC
 ExecCondition=/usr/bin/test ! -f %h/.cache/conky/monitor-memory-blocked
-ExecCondition=/usr/bin/xset q
+ExecCondition=/bin/sh -c '/usr/bin/xset q >/dev/null'
 ExecStart=/usr/bin/python3 /opt/stean/modules/monitoring/left/observations.py
 ExecStopPost=/usr/bin/python3 /opt/stean/modules/monitoring/left/memory_guard.py
 MemoryHigh=380M

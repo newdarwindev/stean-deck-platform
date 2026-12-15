@@ -22,11 +22,12 @@ sys.path[:0] = [str(UPSTREAM), str(BASE)]
 
 import langfuse_pane as monitor
 import host_colors
+import activity
 from activity import detail, key as row_key
 from browsers import open_managed, request
 from design import label, button
 from observations_api import Project
-from monitor_data import recent, opening, current, reading
+from monitor_data import recent, opening, current, reading, index_tools
 from memory_guard import permitted, warning, WARN_MB
 
 # The two short host names hash to nearly identical yellow hues. Use one
@@ -40,6 +41,15 @@ def guest_rgb(name):
 
 
 host_colors.host_rgb = monitor.host_rgb = guest_rgb
+direct_tools = monitor.tools_by_parent
+
+
+def linked_tools(rows):
+    return index_tools(rows, direct_tools)
+
+
+# Both the packaged row renderer and our detail dialog use this same lineage.
+activity.tools_by_parent = monitor.tools_by_parent = linked_tools
 
 CONFIG = Path.home() / ".config/stean"
 GRAPHS = Path("/var/lib/stean-graphs")
@@ -520,6 +530,7 @@ class Pane(monitor.Pane):
         else:
             self.current_status = "PENDING"
         self.table_offset = self.offsets.get(next_key, (0, 0))
+        self.publish()
         self.request_refresh()
 
     def publish(self):

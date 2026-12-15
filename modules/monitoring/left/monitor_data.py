@@ -7,6 +7,26 @@ from urllib.parse import quote
 from activity import key
 
 
+def index_tools(rows, direct):
+    """Also associate a tool nested under a generation with its parent turn."""
+    groups = direct(rows)
+    parents = {
+        (r["projectId"], r["traceId"], r["id"]): r.get("parentObservationId")
+        for r in rows
+    }
+    for (project, trace, child), tools in list(groups.items()):
+        visited = {child}
+        parent = parents.get((project, trace, child))
+        while parent and parent not in visited:
+            visited.add(parent)
+            linked = groups.setdefault((project, trace, parent), [])
+            seen = {r["id"] for r in linked}
+            linked.extend(t for t in tools if t["id"] not in seen)
+            linked.sort(key=lambda r: r.get("startTime") or "")
+            parent = parents.get((project, trace, parent))
+    return groups
+
+
 def normalize(row, client, environment):
     if row.get("projectId") != client.project or row.get("environment") != environment:
         raise ValueError("Unexpected observation identity")
