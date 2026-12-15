@@ -7,15 +7,368 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 processors:
+  filter/native-conversations:
+    error_mode: propagate
+    traces:
+      span:
+      - UnixNano(span.start_time) < Int("${env:STEAN_TRACE_START_NS}")
+      - instrumentation_scope.name != "codex.native.conversation" or instrumentation_scope.version != "1"
+      - span.name != "codex.native.user_message" and span.name != "codex.native.assistant_message"
+      - Len(span.links) > 0
+      - not IsString(span.attributes["session.id"])
+      - span.attributes["langfuse.observation.type"] != "event"
+      - span.name == "codex.native.user_message" and (not IsString(span.attributes["langfuse.observation.input"])
+        or span.attributes["langfuse.observation.output"] != nil)
+      - span.name == "codex.native.assistant_message" and (not IsString(span.attributes["langfuse.observation.output"])
+        or span.attributes["langfuse.observation.input"] != nil)
+      spanevent:
+      - 'true'
+  transform/native-conversations:
+    error_mode: propagate
+    trace_statements:
+    - context: span
+      statements:
+      - keep_keys(resource.attributes, [])
+      - keep_keys(instrumentation_scope.attributes, [])
+      - keep_keys(span.attributes, ["session.id", "langfuse.observation.type", "langfuse.observation.input", "langfuse.observation.output"])
+      - set(span.status.message, "")
+      - set(span.trace_state, "")
+  filter/conversations:
+    error_mode: propagate
+    traces:
+      span:
+      - UnixNano(span.start_time) < Int("${env:STEAN_TRACE_START_NS}")
+      - Len(span.links) > 0
+      - not IsString(span.attributes["session.id"])
+      - span.attributes["langfuse.observation.type"] != "agent" and span.attributes["langfuse.observation.type"]
+        != "generation"
+      - span.attributes["langfuse.observation.input"] != nil and not IsString(span.attributes["langfuse.observation.input"])
+      - span.attributes["langfuse.observation.output"] != nil and not IsString(span.attributes["langfuse.observation.output"])
+      spanevent:
+      - 'true'
+  transform/conversations:
+    error_mode: propagate
+    trace_statements:
+    - context: span
+      statements:
+      - keep_keys(resource.attributes, [])
+      - keep_keys(instrumentation_scope.attributes, [])
+      - set(instrumentation_scope.name, "codex.conversation")
+      - set(instrumentation_scope.version, "1")
+      - keep_keys(span.attributes, ["session.id", "langfuse.observation.type", "langfuse.observation.input", "langfuse.observation.output"])
+      - delete_key(span.attributes, "langfuse.observation.input") where span.attributes["langfuse.observation.type"]
+        == "generation"
+      - set(span.name, "codex.conversation")
+      - set(span.status.message, "")
+      - set(span.trace_state, "")
   memory_limiter:
     check_interval: 2s
     limit_mib: 200
-  batch: {}
+  filter/privacy:
+    error_mode: propagate
+    traces:
+      span:
+      - UnixNano(span.start_time) < Int("${env:STEAN_TRACE_START_NS}")
+      - Len(span.links) > 0
+      spanevent:
+      - 'true'
+  transform/privacy:
+    error_mode: propagate
+    trace_statements:
+    - context: resource
+      statements:
+      - keep_keys(resource.attributes, [])
+      - set(resource.schema_url, "")
+    - context: scope
+      statements:
+      - keep_keys(scope.attributes, [])
+      - set(scope.schema_url, "")
+    - context: span
+      statements:
+      - set(span.cache["native"], span.attributes)
+      - keep_keys(span.attributes, ["langfuse.environment"])
+      - set(span.attributes["dots.accounting.role"], "diagnostic-noncanonical")
+      - set(span.name, "codex.operation")
+      - set(span.status.message, "")
+      - set(span.trace_state, "")
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.event_count"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.event_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.event_count"]) and
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.event_count"] >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.event_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.unclassified_event_count"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.unclassified_event_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.unclassified_event_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.unclassified_event_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.unclassified_event_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.timeline_omitted_count"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.timeline_omitted_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.timeline_omitted_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.timeline_omitted_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.timeline_omitted_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.startup_phase"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.startup_phase"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.startup_phase"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.startup_phase"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.startup_phase"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_ttft"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_ttft"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_ttft"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_ttft"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_ttft"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_cost"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_cost"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_cost"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_cost"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.turn_cost"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_elicitation_sent"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_elicitation_sent"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_elicitation_sent"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_elicitation_sent"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_elicitation_sent"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_suggestion"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_suggestion"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_suggestion"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_suggestion"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.plugin_install_suggestion"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.conversation_starts"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.conversation_starts"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.conversation_starts"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.conversation_starts"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.conversation_starts"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.api_request"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.api_request"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.api_request"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.api_request"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.api_request"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_connect"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_connect"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_connect"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_connect"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_connect"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_request"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_request"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_request"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_request"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.websocket_request"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.auth_recovery"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.auth_recovery"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.auth_recovery"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.auth_recovery"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.auth_recovery"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sse_event"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sse_event"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sse_event"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sse_event"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sse_event"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.user_prompt"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.user_prompt"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.user_prompt"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.user_prompt"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.user_prompt"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_decision"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_decision"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_decision"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_decision"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_decision"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sandbox_outcome"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sandbox_outcome"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sandbox_outcome"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sandbox_outcome"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.sandbox_outcome"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_result"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_result"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_result"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_result"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.tool_result"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.multi_agent.spawn.failure"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.multi_agent.spawn.failure"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.multi_agent.spawn.failure"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.multi_agent.spawn.failure"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.multi_agent.spawn.failure"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.agent_response"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.agent_response"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.agent_response"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.agent_response"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.agent_response"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.count.codex.guardian_assessment"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.guardian_assessment"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.guardian_assessment"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.guardian_assessment"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.count.codex.guardian_assessment"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.duration_ms"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.duration_ms"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.duration_ms"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.duration_ms"] >= 0 and
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.duration_ms"] <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.input_token_count"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.input_token_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.input_token_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.input_token_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.input_token_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.output_token_count"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_token_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_token_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_token_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_token_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.cached_token_count"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.cached_token_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.cached_token_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.cached_token_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.cached_token_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.cache_write_token_count"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.cache_write_token_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.cache_write_token_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.cache_write_token_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.cache_write_token_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.reasoning_token_count"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.reasoning_token_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.reasoning_token_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.reasoning_token_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.reasoning_token_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.reported_total_token_count"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.reported_total_token_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.reported_total_token_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.reported_total_token_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.reported_total_token_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.ttft_ms"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.ttft_ms"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.ttft_ms"]) and
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.ttft_ms"] >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.ttft_ms"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.arguments_length"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.arguments_length"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.arguments_length"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.arguments_length"] >=
+        0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.arguments_length"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.output_length"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_length"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_length"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_length"] >= 0
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_length"] <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.output_line_count"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_line_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_line_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_line_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.output_line_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.text_input_count"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.text_input_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.text_input_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.text_input_count"] >=
+        0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.text_input_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.image_input_count"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.image_input_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.image_input_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.image_input_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.image_input_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.sum.local_image_input_count"],
+        span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.local_image_input_count"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsInt(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.local_image_input_count"])
+        and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.local_image_input_count"]
+        >= 0 and span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.sum.local_image_input_count"]
+        <= 10000000000000)
+      - set(span.attributes["langfuse.observation.metadata.codex.native.diagnostic.timeline_json"], span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.timeline_json"])
+        where (instrumentation_scope.name == "codex.native.diagnostics" and instrumentation_scope.version == "1")
+        and (IsString(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.timeline_json"])
+        and Len(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.timeline_json"]) <=
+        4096 and IsMatch(span.cache["native"]["langfuse.observation.metadata.codex.native.diagnostic.timeline_json"],
+        "^\\[(?:\\{(?:\"name\":\"(?:codex\\.startup_phase|codex\\.turn_ttft|codex\\.turn_cost|codex\\.plugin_install_elicitation_sent|codex\\.plugin_install_suggestion|codex\\.conversation_starts|codex\\.api_request|codex\\.websocket_connect|codex\\.websocket_request|codex\\.auth_recovery|codex\\.sse_event|codex\\.user_prompt|codex\\.tool_decision|codex\\.sandbox_outcome|codex\\.tool_result|codex\\.multi_agent\\.spawn\\.failure|codex\\.agent_response|codex\\.guardian_assessment|codex\\.event\\.unclassified)\"|\"(?:duration_ms|input_token_count|output_token_count|cached_token_count|cache_write_token_count|reasoning_token_count|reported_total_token_count|ttft_ms|arguments_length|output_length|output_line_count|text_input_count|image_input_count|local_image_input_count)\":(?:[0-9]{1,9}|1000000000)|\"time_unix_nano\":\"[0-9]{1,19}\")(?:,(?:\"name\":\"(?:codex\\.startup_phase|codex\\.turn_ttft|codex\\.turn_cost|codex\\.plugin_install_elicitation_sent|codex\\.plugin_install_suggestion|codex\\.conversation_starts|codex\\.api_request|codex\\.websocket_connect|codex\\.websocket_request|codex\\.auth_recovery|codex\\.sse_event|codex\\.user_prompt|codex\\.tool_decision|codex\\.sandbox_outcome|codex\\.tool_result|codex\\.multi_agent\\.spawn\\.failure|codex\\.agent_response|codex\\.guardian_assessment|codex\\.event\\.unclassified)\"|\"(?:duration_ms|input_token_count|output_token_count|cached_token_count|cache_write_token_count|reasoning_token_count|reported_total_token_count|ttft_ms|arguments_length|output_length|output_line_count|text_input_count|image_input_count|local_image_input_count)\":(?:[0-9]{1,9}|1000000000)|\"time_unix_nano\":\"[0-9]{1,19}\"))*\\}(?:,\\{(?:\"name\":\"(?:codex\\.startup_phase|codex\\.turn_ttft|codex\\.turn_cost|codex\\.plugin_install_elicitation_sent|codex\\.plugin_install_suggestion|codex\\.conversation_starts|codex\\.api_request|codex\\.websocket_connect|codex\\.websocket_request|codex\\.auth_recovery|codex\\.sse_event|codex\\.user_prompt|codex\\.tool_decision|codex\\.sandbox_outcome|codex\\.tool_result|codex\\.multi_agent\\.spawn\\.failure|codex\\.agent_response|codex\\.guardian_assessment|codex\\.event\\.unclassified)\"|\"(?:duration_ms|input_token_count|output_token_count|cached_token_count|cache_write_token_count|reasoning_token_count|reported_total_token_count|ttft_ms|arguments_length|output_length|output_line_count|text_input_count|image_input_count|local_image_input_count)\":(?:[0-9]{1,9}|1000000000)|\"time_unix_nano\":\"[0-9]{1,19}\")(?:,(?:\"name\":\"(?:codex\\.startup_phase|codex\\.turn_ttft|codex\\.turn_cost|codex\\.plugin_install_elicitation_sent|codex\\.plugin_install_suggestion|codex\\.conversation_starts|codex\\.api_request|codex\\.websocket_connect|codex\\.websocket_request|codex\\.auth_recovery|codex\\.sse_event|codex\\.user_prompt|codex\\.tool_decision|codex\\.sandbox_outcome|codex\\.tool_result|codex\\.multi_agent\\.spawn\\.failure|codex\\.agent_response|codex\\.guardian_assessment|codex\\.event\\.unclassified)\"|\"(?:duration_ms|input_token_count|output_token_count|cached_token_count|cache_write_token_count|reasoning_token_count|reported_total_token_count|ttft_ms|arguments_length|output_length|output_line_count|text_input_count|image_input_count|local_image_input_count)\":(?:[0-9]{1,9}|1000000000)|\"time_unix_nano\":\"[0-9]{1,19}\"))*\\}){0,31})?\\]$"))
+      - set(resource.attributes["service.name"], "codex-native")
+      - set(instrumentation_scope.name, "codex.native.diagnostics")
+      - set(instrumentation_scope.version, "1")
+      - set(span.attributes["langfuse.trace.name"], "Codex native diagnostics")
+      - set(span.attributes["langfuse.environment"], "local-codex") where not ContainsValue(["mac-codex", "strix-codex"],
+        span.attributes["langfuse.environment"])
+      - set(span.attributes["session.id"], span.cache["native"]["thread_id"]) where IsString(span.cache["native"]["thread_id"])
+        and IsMatch(span.cache["native"]["thread_id"], "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+      - set(span.attributes["session.id"], span.cache["native"]["thread.id"]) where IsString(span.cache["native"]["thread.id"])
+        and IsMatch(span.cache["native"]["thread.id"], "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+      - set(span.attributes["session.id"], span.cache["native"]["conversation.id"]) where IsString(span.cache["native"]["conversation.id"])
+        and IsMatch(span.cache["native"]["conversation.id"], "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+      - set(span.attributes["session.id"], span.cache["native"]["session.id"]) where IsString(span.cache["native"]["session.id"])
+        and IsMatch(span.cache["native"]["session.id"], "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+  filter/direct:
+    error_mode: propagate
+    traces:
+      span:
+      - UnixNano(span.start_time) < Int("${env:STEAN_TRACE_START_NS}")
+      - Len(span.links) > 0
+      - not IsString(span.attributes["session.id"])
+      - span.name == "Codex Turn" and span.attributes["langfuse.observation.type"] != "span"
+      - span.name == "Fixture generation" and span.attributes["langfuse.observation.type"] != "generation"
+      - span.name == "fixture-read" and span.attributes["langfuse.observation.type"] != "tool"
+      - span.attributes["langfuse.observation.input"] != nil and not IsString(span.attributes["langfuse.observation.input"])
+      - span.attributes["langfuse.observation.output"] != nil and not IsString(span.attributes["langfuse.observation.output"])
+      spanevent:
+      - 'true'
+  transform/direct:
+    error_mode: propagate
+    trace_statements:
+    - context: span
+      statements:
+      - keep_keys(resource.attributes, [])
+      - keep_keys(instrumentation_scope.attributes, [])
+      - keep_keys(span.attributes, ["session.id", "langfuse.observation.type", "langfuse.observation.input", "langfuse.observation.output",
+        "host.name", "codex.cwd", "langfuse.trace.name", "codex.host", "codex.directory", "codex.model",
+        "codex.turn_id", "codex.step_index", "codex.session_turns", "codex.session_completed_turns", "codex.session_tokens",
+        "codex.session_input_tokens", "codex.session_output_tokens", "codex.reasoning_effort", "codex.tool_call_count",
+        "codex.call_id", "codex.tool_name", "langfuse.observation.model.name", "langfuse.observation.usage_details"])
+      - set(span.attributes["langfuse.environment"], "codex-cli-direct")
+      - set(span.status.message, "")
+      - set(span.trace_state, "")
 exporters:
   otlphttp/langfuse:
-    traces_endpoint: http://langfuse-web:3000/api/public/otel/v1/traces
+    traces_endpoint: ${env:LANGFUSE_TRACES_ENDPOINT}
     headers:
-      Authorization: ${env:AUTHORIZATION}
+      Authorization: ${env:LANGFUSE_CONVERSATION_AUTHORIZATION}
+    tls:
+      ca_file: /stean-ca/ca.crt
     sending_queue:
       storage: file_storage
       sizer: bytes
@@ -24,8 +377,47 @@ exporters:
     retry_on_failure:
       enabled: true
       max_elapsed_time: 0s
+  otlphttp/diagnostics:
+    traces_endpoint: ${env:LANGFUSE_TRACES_ENDPOINT}
+    headers:
+      Authorization: ${env:LANGFUSE_DIAGNOSTIC_AUTHORIZATION}
+    tls:
+      ca_file: /stean-ca/ca.crt
+    sending_queue:
+      storage: file_storage
+      sizer: bytes
+      queue_size: 67108864
+      num_consumers: 2
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
+connectors:
+  routing/conversations:
+    error_mode: propagate
+    default_pipelines:
+    - traces/diagnostics
+    table:
+    - context: span
+      condition: instrumentation_scope.name == "codex.native.conversation" and instrumentation_scope.version ==
+        "1" and (span.name == "codex.native.user_message" or span.name == "codex.native.assistant_message")
+      action: move
+      pipelines:
+      - traces/native-conversations
+    - context: span
+      condition: instrumentation_scope.name == "codex.conversation" and instrumentation_scope.version == "1" and
+        span.name == "codex.conversation"
+      action: move
+      pipelines:
+      - traces/conversations
+    - context: span
+      condition: instrumentation_scope.name == "codex.conversation" and instrumentation_scope.version == "1" and
+        (span.name == "Codex Turn" or span.name == "fixture-read" or span.name == "Fixture generation")
+      action: move
+      pipelines:
+      - traces/direct
 service:
-  extensions: [file_storage]
+  extensions:
+  - file_storage
   telemetry:
     metrics:
       level: detailed
@@ -36,7 +428,46 @@ service:
                 host: 0.0.0.0
                 port: 8888
   pipelines:
-    traces:
-      receivers: [otlp]
-      processors: [memory_limiter, batch]
-      exporters: [otlphttp/langfuse]
+    traces/ingress:
+      receivers:
+      - otlp
+      processors:
+      - memory_limiter
+      exporters:
+      - routing/conversations
+    traces/diagnostics:
+      receivers:
+      - routing/conversations
+      processors:
+      - memory_limiter
+      - filter/privacy
+      - transform/privacy
+      exporters:
+      - otlphttp/diagnostics
+    traces/conversations:
+      receivers:
+      - routing/conversations
+      processors:
+      - memory_limiter
+      - filter/conversations
+      - transform/conversations
+      exporters:
+      - otlphttp/langfuse
+    traces/native-conversations:
+      receivers:
+      - routing/conversations
+      processors:
+      - memory_limiter
+      - filter/native-conversations
+      - transform/native-conversations
+      exporters:
+      - otlphttp/langfuse
+    traces/direct:
+      receivers:
+      - routing/conversations
+      processors:
+      - memory_limiter
+      - filter/direct
+      - transform/direct
+      exporters:
+      - otlphttp/langfuse

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import time
 
 NS = "stean"
 
@@ -74,6 +75,25 @@ def storage():
 
 
 def bootstrap():
+    policy = subprocess.check_output(
+        [
+            "kubectl",
+            "-n",
+            NS,
+            "get",
+            "configmap",
+            "stean-telemetry-policy",
+            "--ignore-not-found",
+            "-o",
+            "name",
+        ]
+    )
+    if not policy.strip():
+        apply(
+            "ConfigMap",
+            "stean-telemetry-policy",
+            data={"start-ns": str(time.time_ns())},
+        )
     ensure("stean-project", project)
     ensure(
         "langfuse-bootstrap",
@@ -105,8 +125,7 @@ def bootstrap():
         },
     )
 
-    def tok_auth():
-        password = random()
+    def bcrypt(password):
         import ctypes
 
         lib = ctypes.CDLL("libcrypt.so.1")
@@ -116,15 +135,25 @@ def bootstrap():
         hashed = lib.crypt(password.encode(), salt).decode()
         if not hashed.startswith("$2b$"):
             raise RuntimeError("bcrypt generation failed")
+        return hashed
+
+    def tok_auth():
+        password = random()
         return {
             "client-id": random(),
             "client-secret": random(),
             "secret": random(),
             "gateway-password": password,
-            "gateway-hash": hashed,
+            "gateway-hash": bcrypt(password),
         }
 
     ensure("tokscale-auth", tok_auth)
+
+    def reader_auth():
+        password = random()
+        return {"password": password, "hash": bcrypt(password)}
+
+    ensure("tokscale-reader", reader_auth)
     certdir = Path("/var/lib/stean/certs")
     certdir.mkdir(mode=0o700, parents=True, exist_ok=True)
     ca = certdir / "ca.crt"

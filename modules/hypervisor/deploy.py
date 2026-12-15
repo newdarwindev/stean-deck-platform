@@ -24,15 +24,6 @@ from guest import (
 )
 
 
-HOSTS_COMMAND = """sudo sh -ec '
-for file in /etc/hosts /etc/cloud/templates/hosts.debian.tmpl; do
-    test -f "$file" || continue
-    sed -i "/# stean begin/,/# stean end/d" "$file"
-    { echo "# stean begin"; cat /etc/hosts.stean; echo "# stean end"; } >> "$file"
-done
-'"""
-
-
 def converge(name, role):
     port = role["ssh"]
     base = STATE / ("factory-" + role["os"])
@@ -84,7 +75,7 @@ def converge(name, role):
         )
     entries = "".join(f"{r['ip']} {label}\n" for label, r in PROFILE["roles"].items())
     ssh(port, "sudo tee /etc/hosts.stean >/dev/null", input=entries.encode())
-    ssh(port, HOSTS_COMMAND)
+    ssh(port, "sudo sh /opt/stean/modules/hypervisor/install-hosts.sh")
     if name != "viewer":
         ssh(
             port,

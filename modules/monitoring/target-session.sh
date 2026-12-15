@@ -4,6 +4,9 @@ export K3S_CONFIG_FILE=/dev/null KUBECONFIG="$HOME/.kube/config"
 role=$(hostname -s)
 [[ $role != kiosk ]] || exec sh /opt/stean/modules/monitoring/kiosk/start.sh
 base=/opt/stean/modules/monitoring
+if [[ ! -e /opt/stean/.persistent-workstation ]]; then
+    exec bash "$base/console-desktop.sh"
+fi
 agents() {
     while xset q >/dev/null 2>&1; do
         xfce4-terminal --disable-server --title='Codex Agents' --hide-menubar --hide-toolbar --hide-scrollbar \

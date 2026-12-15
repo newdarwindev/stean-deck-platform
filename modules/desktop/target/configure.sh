@@ -1,6 +1,22 @@
 #!/bin/bash
 set -euo pipefail
 role=$1
+configure_swap() {
+    local name=$1
+    local size=$2
+    local swap=/var/lib/stean/$name.swap
+    install -d -m 0700 /var/lib/stean
+    if [[ ! -f $swap ]]; then
+        (umask 077; dd if=/dev/zero of="$swap.new" bs=1M count="$size" status=none)
+        mkswap "$swap.new" >/dev/null
+        mv "$swap.new" "$swap"
+    fi
+    swapon --noheadings --show=NAME | grep -Fxq "$swap" || swapon "$swap"
+    grep -Fq "$swap " /etc/fstab || printf '%s none swap sw 0 0\n' "$swap" >> /etc/fstab
+}
+if [[ $role == left ]]; then
+    configure_swap left 3072
+fi
 old_ini=$(sha256sum /etc/xrdp/xrdp.ini)
 unit_changed=false
 old_sessions=$(sha256sum /etc/xrdp/sesman.ini)
@@ -27,15 +43,19 @@ UNIT
     systemctl daemon-reload
     # This seat is reached through xrdp. Reserve memory for its signed-in desktop.
     systemctl disable --now lightdm >/dev/null
-    install -d -m 0700 /var/lib/stean
-    swap=/var/lib/stean/kiosk.swap
-    if [[ ! -f $swap ]]; then
-        (umask 077; dd if=/dev/zero of="$swap.new" bs=1M count=512 status=none)
-        mkswap "$swap.new" >/dev/null
-        mv "$swap.new" "$swap"
-    fi
-    swapon --noheadings --show=NAME | grep -Fxq "$swap" || swapon "$swap"
-    grep -Fq "$swap " /etc/fstab || printf '%s none swap sw 0 0\n' "$swap" >> /etc/fstab
+    configure_swap kiosk 512
+fi
+if [[ $role != kiosk ]]; then
+    install -d /etc/lightdm/lightdm.conf.d
+    cat > /etc/lightdm/lightdm.conf.d/80-stean-target.conf <<'CONF'
+[Seat:*]
+autologin-user=operator
+autologin-user-timeout=0
+user-session=xfce
+session-wrapper=/usr/local/bin/stean-console-session
+CONF
+    install -m 0755 /opt/stean/modules/desktop/target/console-session.sh /usr/local/bin/stean-console-session
+    systemctl enable lightdm
 fi
 getent group operator >/dev/null || groupadd operator
 id operator >/dev/null 2>&1 || useradd -m -g operator -s /bin/bash operator
@@ -74,6 +94,33 @@ else
     systemctl start xrdp
 fi
 if [[ $role == left ]]; then
+    install -d -o operator -g operator -m 0750 /home/operator/.local/share/applications
+    cat > /home/operator/.local/share/applications/stean-dashboards.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Stean Dashboards
+Exec=/usr/bin/python3 /opt/stean/modules/monitoring/left/browser.py
+Icon=web-browser
+Categories=System;Monitor;
+DESKTOP
+    chown operator:operator /home/operator/.local/share/applications/stean-dashboards.desktop
+    cat > /home/operator/.local/share/applications/stean-device-usage.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Usage by device
+Exec=/usr/bin/python3 /opt/stean/modules/monitoring/left/usage_panel.py
+Icon=utilities-system-monitor
+Categories=System;Monitor;
+DESKTOP
+    cat > /home/operator/.local/share/applications/stean-local-usage.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Local Codex usage
+Exec=/usr/bin/xfce4-terminal --title "Local Codex usage" --execute /bin/bash /opt/stean/modules/telemetry/local-usage.sh
+Icon=utilities-terminal
+Categories=System;Monitor;
+DESKTOP
+    chown operator:operator /home/operator/.local/share/applications/stean-{device,local}-usage.desktop
     install -d -o operator -g operator /home/operator/.config/systemd/user
     cat > /home/operator/.config/systemd/user/stean-kiosk.service <<'UNIT'
 [Unit]
@@ -104,3 +151,9 @@ Exec=/bin/bash /opt/stean/modules/monitoring/target-session.sh
 OnlyShowIn=XFCE;
 DESKTOP
 chown -R operator:operator /home/operator/.config
+if [[ $role != kiosk ]]; then
+    console_config=/home/operator/.config/stean-console
+    install -d -m 0700 -o operator -g operator "$console_config" "$console_config/autostart"
+    install -m 0644 -o operator -g operator /home/operator/.config/autostart/stean.desktop "$console_config/autostart/stean.desktop"
+    systemctl start lightdm
+fi

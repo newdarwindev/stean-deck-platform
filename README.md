@@ -28,6 +28,14 @@ ssh bazzite 'cd ~/.local/src/stean-deck-platform && make verify'
 
 A passing deployment writes `~/.local/state/stean-deck-platform/acceptance.json` on Bazzite. It records the source fingerprint, cluster identities, application results, tested traces, nested slot results and viewer frames. A release records the tested fingerprint in [deployment evidence](specs/deployment.md#release-evidence).
 
+## Launch on Bazzite
+
+From the checkout on the controller, run `TARGET_HOST=bazzite make launch`. Sign in to the Bazzite graphical desktop with the same account used by the SSH alias. The command checks the installed profile and its release receipt, starts the guest units, opens **Stean Deck Workstation** in that desktop session, and prints the acceptance timestamp and source fingerprint after the viewer connects to its private socket. A subsequent launch reuses the connected viewer. Run `TARGET_HOST=bazzite make target` first to install or update the target.
+
+[Agent prompt for launching Stean](specs/launch-prompt.md)
+
+Run `TARGET_HOST=bazzite make simulate-codex` to replay four real Codex turns with fixture tool calls and retrieve their exact Langfuse traces. See [mock inference verification](specs/services.md#mock-inference-for-end-to-end-codex-tests).
+
 ## Customize the template
 
 Copy [the Bazzite profile](profiles/bazzite.json) to `profiles/<name>.json` and select it with `SDP_PROFILE=profiles/<name>.json TARGET_HOST=bazzite make target`. The profile defines guest roles, addresses, memory in MiB, disk limits in GiB, vCPUs and loopback SSH ports. Use a separate installation when changing topology. An existing disk keeps its provisioned geometry and identity.

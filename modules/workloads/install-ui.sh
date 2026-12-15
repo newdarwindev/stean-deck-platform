@@ -58,5 +58,22 @@ Categories=System;TerminalEmulator;
 Terminal=false
 DESKTOP
 
-mkdir -p "$HOME/.config/autostart"
-cp "$appdir/stean-viewer.desktop" "$HOME/.config/autostart/stean-viewer.desktop"
+
+if [[ $(python3 "$base/modules/hypervisor/installation.py" --get SDP_STATE) == /srv/stean-deck/state ]]; then
+    mkdir -p "$HOME/.config/autostart"
+    cp "$appdir/stean-viewer.desktop" "$HOME/.config/autostart/stean-viewer.desktop"
+    exit 0
+fi
+sed -i 's@/workspace.py@/console.py@' "$appdir/stean-viewer.desktop"
+
+for role in left right; do
+    cat > "$appdir/stean-$role-console.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Stean Deck ${role^} Console
+Exec=/usr/bin/python3 "$base/modules/desktop/console.py" $role
+Icon=computer
+Categories=System;RemoteAccess;
+Terminal=false
+DESKTOP
+done

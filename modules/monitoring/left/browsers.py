@@ -10,7 +10,7 @@ import json
 from html import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from layout import fit, output, workarea
+from layout import place as fit, output, workarea
 
 
 def rectangles(w, h):

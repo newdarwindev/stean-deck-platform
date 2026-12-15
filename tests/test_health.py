@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from unittest import TestCase
+from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +16,6 @@ sys.path[:0] = [
 ]
 import capacity
 from verify_boot import verify_mapping
-import health
 
 
 def module(name, path):
@@ -29,6 +28,8 @@ def module(name, path):
 disk = module("disk_status", "modules/monitoring/right/disk-status.py")
 migration = module("guest_claim_move", "modules/workloads/claim_move.py")
 
+
+health = module("left_health", "modules/monitoring/left/health.py")
 
 class HealthTests(TestCase):
     def test_host_boot_gate_requires_delay_workspace_and_focus(self):
@@ -168,6 +169,7 @@ class HealthTests(TestCase):
             with self.assertRaisesRegex(ValueError, "identity changed"):
                 migration.ensure_target(state)
 
+    @skipUnless(sys.platform.startswith("linux"), "Linux xattrs and GNU sparse cp on the guest host")
     def test_interrupted_copy_verified_cutover_and_rollback(self):
         from types import SimpleNamespace
         import os

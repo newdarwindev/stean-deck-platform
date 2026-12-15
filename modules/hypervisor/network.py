@@ -13,21 +13,24 @@ def runtime_units(ip, port, subnet):
     files = []
     for index, (name, address) in enumerate(zip(("mgmt0", "lab0"), addresses)):
         # virtio supplies a current MAC. Drivers may expose no permanent hardware MAC.
+        match = f"[Match]\nMACAddress={mac(port, index)}\n"
         content = (
-            f"[Match]\nMACAddress={mac(port, index)}\n\n"
+            match + "\n"
             "[Link]\nRequiredForOnline=no\n\n"
             f"[Network]\nAddress={address}\nDHCP=no\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n"
         )
-        files.append({
-            "path": f"/etc/systemd/network/05-stean-{name}.link",
-            "permissions": "0644",
-            "content": f"[Match]\nMACAddress={mac(port, index)}\n\n[Link]\nNamePolicy=\nName={name}\n",
-        })
         files.append(
             {
                 "path": f"/etc/systemd/network/05-stean-{name}.network",
                 "permissions": "0644",
                 "content": content,
+            }
+        )
+        files.append(
+            {
+                "path": f"/etc/systemd/network/05-stean-{name}.link",
+                "permissions": "0644",
+                "content": match + f"\n[Link]\nNamePolicy=\nName={name}\n",
             }
         )
     return files

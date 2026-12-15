@@ -39,17 +39,17 @@ contexts:
   context: {cluster: local, user: dashboard}
 CONF
 chown operator:operator /home/operator/.kube/config
-cat <<'YAML' | kubectl apply -f -
+kubectl apply -f - <<'YAML'
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: stean-host-read
 rules:
 - apiGroups: [""]
-  resources: [nodes, persistentvolumes]
-  verbs: [get, list, watch]
-- apiGroups: [metrics.k8s.io]
-  resources: [nodes, pods]
-  verbs: [get, list, watch]
+  resources: ["nodes", "persistentvolumes"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["metrics.k8s.io"]
+  resources: ["nodes", "pods"]
+  verbs: ["get", "list", "watch"]
 YAML
 kubectl create clusterrolebinding stean-host-read --clusterrole=stean-host-read --serviceaccount=default:dashboard-reader --dry-run=client -o yaml | kubectl apply -f -

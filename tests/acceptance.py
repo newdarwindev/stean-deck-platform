@@ -31,14 +31,14 @@ DEPLOYMENTS = (
 )
 
 
-def guest(role, command, data=None):
+def guest(role, command, data=None, *, timeout=100):
     return (
         ssh(
             ROLES[role]["ssh"],
             "set -eu\ncd /\n" + command,
             input=data,
             stdout=subprocess.PIPE,
-            timeout=100,
+            timeout=timeout,
         )
         .stdout.decode()
         .strip()
@@ -358,7 +358,11 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
 
 
 if __name__ == "__main__":
-    report = verify()
+    if PROFILE.get("host", {}).get("os") == "kali":
+        report = verify()
+    else:
+        from bazzite_gate import verify as verify_bazzite
+        report = verify_bazzite()
     path = STATE / "acceptance.json"
     tmp = path.with_suffix(".new")
     tmp.write_text(json.dumps(report, indent=2) + "\n")

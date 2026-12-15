@@ -125,10 +125,13 @@ def pair():
                 "python3 /opt/stean/modules/desktop/viewer/secret-service.py enroll",
                 json.dumps(credentials).encode(),
             )
-            return
+            break
         except subprocess.CalledProcessError:
             time.sleep(1)
-    raise TimeoutError("Viewer secret service did not accept enrollment")
+    else:
+        raise TimeoutError("Viewer secret service did not accept enrollment")
+    for role in ("left", "right"):
+        remote(role, "sudo bash /opt/stean/modules/monitoring/reconcile-session.sh")
 
 
 if __name__ == "__main__":
