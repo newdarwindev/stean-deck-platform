@@ -6,7 +6,14 @@ from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from urllib.parse import quote, unquote, urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+
+class NoRedirect(HTTPRedirectHandler):
+    """Keep the authorization header on the enrolled private origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class Project:
@@ -34,7 +41,9 @@ class Project:
         request = Request(
             self.origin + path, headers={"Authorization": "Basic " + self.auth}
         )
-        with urlopen(request, timeout=5) as response:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(
+            request, timeout=5
+        ) as response:
             return json.load(response)
 
     def get(self, path):

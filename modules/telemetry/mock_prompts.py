@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from mock_dash import ACTIONS
+from mock_langfuse import REPORTS
 from mock_sources import entries, render
 
 ROOT = Path(__file__).with_name("fixtures")
@@ -31,6 +32,7 @@ def catalog():
     books = {
         "hi": {f"{i:02}": text for i, text in enumerate(GREETINGS, 1)},
         "dash": ACTIONS,
+        "langfuse": REPORTS,
     }
     for path in sorted(ROOT.glob("*/index.json")):
         records = entries(path.parent.name)
@@ -123,7 +125,7 @@ def direct_reply(prompts, cards):
         return {**item, "reply": book[name]}
     if family == "card":
         return {"card": name}
-    if family == "dash":
-        return {**item, "dash": name}
+    if family in {"dash", "langfuse"}:
+        return {**item, family: name}
 
     return {**item, "reply": render(family, name)}

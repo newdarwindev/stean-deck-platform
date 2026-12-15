@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from mock_prompts import direct_reply
 import mock_dash
+import mock_langfuse
 
 ADDRESS = ("127.0.0.1", 17601)
 MODEL = "gpt-5.5"
@@ -39,9 +40,11 @@ def content_text(content):
 
 
 def tool_arguments(fixture_id):
-    if fixture_id.startswith("dash-") and fixture_id[5:] in mock_dash.ACTIONS:
-        script = Path(__file__).with_name("mock_dash.py").resolve()
-        fixture_id = fixture_id[5:]
+    family, _, name = fixture_id.partition("-")
+    live = {"dash": mock_dash.ACTIONS, "langfuse": mock_langfuse.REPORTS}
+    if family in live and name in live[family]:
+        script = Path(__file__).with_name(f"mock_{family}.py").resolve()
+        fixture_id = name
     else:
         script = Path(__file__).with_name("mock_tool.py").resolve()
     return {
@@ -58,13 +61,21 @@ def tool_output(text):
     )
 
 
-def view_turn(direct, result, ordinal):
+def live_turn(direct, result, ordinal):
     role = socket.gethostname().partition(".")[0]
-    name = direct["dash"]
-    label = mock_dash.ACTIONS[name]
+    if "dash" in direct:
+        name = direct["dash"]
+        label = mock_dash.ACTIONS[name]
+        allowed = mock_dash.enabled(name, role)
+    else:
+        name = direct["langfuse"]
+        label = mock_langfuse.REPORTS[name]
+        allowed = role in ("left", "right") and (
+            role == "left" or name not in mock_langfuse.PROJECTS
+        )
     tag = sha256(f"{direct['id']}:{ordinal}".encode()).hexdigest()[:24]
     call_id = "call_" + tag
-    if not mock_dash.enabled(name, role):
+    if not allowed:
         return (
             {
                 **direct,
@@ -78,6 +89,12 @@ def view_turn(direct, result, ordinal):
     if result.get("call_id") != call_id:
         raise ValueError("View call ID does not match")
     output = tool_output(content_text(result.get("output")))
+    if "langfuse" in direct:
+        return (
+            {**direct, "reply": mock_langfuse.result(name, role, output)},
+            call_id,
+            "reply",
+        )
     receipt = re.fullmatch(
         rf"STEAN-VIEW {name} {role} ([1-4]) (\d{{2,5}}x\d{{2,5}})", output.strip()
     )
@@ -107,8 +124,8 @@ def turn_request(items):
     direct = direct_reply(prompts, FIXTURES)
     if direct and "card" in direct:
         prompt = "[stean:" + direct["card"] + "]"
-    elif direct and "dash" in direct:
-        return view_turn(direct, result, len(prompts))
+    elif direct and ("dash" in direct or "langfuse" in direct):
+        return live_turn(direct, result, len(prompts))
     elif direct:
         if result is not None:
             raise ValueError("This fixture does not request tool output")
