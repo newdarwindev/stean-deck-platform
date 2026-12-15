@@ -14,6 +14,7 @@ import time
 from fingerprint import fingerprint
 from payload import write_payload
 import ui_deps
+import ui_packages
 from qualify import ROOT, qualify, receipt, require
 
 from guest import PROFILE, PROFILE_PATH, STATE, run, service, ssh, start, wait_guest
@@ -137,6 +138,10 @@ def install_package():
         path = Path("/usr/share/fonts/truetype") / name
         if path.exists():
             fonts[path.name] = path
+    require(
+        {"OpenMoji-black-glyf.ttf", "SymbolsNerdFontMono-Regular.ttf"} <= fonts.keys(),
+        "Stage the pinned Lima fonts from the controller",
+    )
     require("NotoColorEmoji.ttf" in fonts, "Install fonts-noto-color-emoji on the host")
     for role in ROLES:
         remote(
@@ -148,8 +153,10 @@ if ! sudo test -e /opt/stean/.persistent-workstation; then
     mv /var/backups/stean-original.new /var/backups/stean-original.tgz)'
 fi""",
         )
-        push_files(role, files, "/opt/stean")
-        verify_package(role, files)
+        ui = ui_packages.for_guest(STATE, role)
+        payload = {**files, **ui}
+        push_files(role, payload, "/opt/stean")
+        verify_package(role, payload)
         remote(role, "sudo touch /opt/stean/.persistent-workstation")
         font_root = "/usr/local/share/fonts/stean"
         font_id = digest(fonts.values())
@@ -160,7 +167,15 @@ fi""",
                 f"sudo chmod 0644 {font_root}/*.ttf; sudo fc-cache -f {font_root}; "
                 f"echo {font_id} | sudo tee {font_root}/.version >/dev/null",
             )
-        print(f"{role}: {len(files)} files verified, {len(fonts)} fonts", flush=True)
+        checks = "".join(
+            f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {name}\n"
+            for name, p in fonts.items()
+        )
+        remote(role, f"cd {font_root} && sha256sum -c --quiet", checks.encode())
+        print(
+            f"{role}: {len(files)} files and {len(ui)} UI dependencies verified, {len(fonts)} fonts",
+            flush=True,
+        )
 
 
 def reconcile_telemetry():
@@ -292,8 +307,8 @@ def main():
             publish(STATE / "installed-profile", PROFILE_PATH)
         install_package()
         reconcile_telemetry()
-        for ubuntu in ("viewer", "kiosk"):
-            ui_deps.install(ubuntu, remote, STATE / "cache")
+        for guest in ROLES:
+            ui_deps.install(guest, remote, STATE / "cache")
         reconcile_ui()
         require(fingerprint(ROOT) == original, "Source changed during deployment")
         run("make", "verify")

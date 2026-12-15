@@ -1,0 +1,106 @@
+{
+  "langfuse-monitor": {
+    "repository": "newdarwindev/langfuse-monitor",
+    "commit": "89007bab7773f3e50a6cbe9edd510a373ee7cff3",
+    "root": "langfuse_monitor/",
+    "roles": [
+      "left"
+    ],
+    "files": {
+      "conky_format.py": "8dde10d225a86ce0f6be8c3b1b27f6d6e788ed8495b625e468d210f661b3e8e3",
+      "host_activity.py": "cf54b4e0baeaa6dc5a14348bda715cf11ece8c786ea635f23e996c3ff0f4d3a1",
+      "host_colors.py": "dab29b204426545ee41f97dffed1716a9c93bcb34d0c12fc6fed4590f032234b",
+      "langfuse_pane.py": "e01a77fbd2a141f12eabaacd9a8b10d110499130576395d71a4d826f1e5b7ce7",
+      "langfuse_status.py": "8d0e7b3bc9d2d825f60aee17e70ab1a84d2876455c507783e6402e5de73825f2",
+      "monitor_support.py": "d540bf2e09575a240feec6af5722140e5371aaed784edd616343d3f7f02cf273",
+      "observation_probe.sql": "adef6a124bcadaa8ca57b228c6abab336ac9d87694684d87875e89f6fdb35257",
+      "observation_table.py": "eaa2560efa0ae5989e120223b4e25cdc624e7fe4591d4404dc343dce68b1236d",
+      "query_cache.py": "e23edbb6aac1337180066cb37a94c12bf57d68408e72995101633d7f174d2599",
+      "tool_emojis.json": "124969d1009b0a914f9ddba14567cde39a1809184eb32570a75180d7439c2bf3",
+      "trace_activity.py": "4076c533d569288b4844cb1a3f3baaf1fd1866f28fd8e2e0ec4a5d9d40bfd779"
+    }
+  },
+  "homelike-kpi-conky": {
+    "repository": "newdarwindev/homelike-kpi-conky",
+    "commit": "1d8f7907f59ba4278efa72e70b4e17929b462b55",
+    "root": ".config/conky/",
+    "roles": [
+      "left",
+      "right"
+    ],
+    "files": {
+      "actions_collector.py": "b920e322502ec4301a02bad55a4699ee507bf1ab58a83c4c3cbbd70ea9ed2db6",
+      "actions_health.py": "34501b3250e4ddc9343068ebc46f8da8a37b2f6fc31909a880d67e932f906021",
+      "clock.conf": "62188d6fe800d585dc4318b058d7653fad1ea37657b9dfdf327da1735f505439",
+      "conky_style.py": "3927ef074c05a35b0ed0f027f838b652ac4729184f087f58bd2399413685da7f",
+      "desktop_metrics.py": "b5ef38123c6c95cc9f2b9357a90b944c601f51f5c91dcace9252aad53a7166c9",
+      "disk-status.py": "82f8b59c505f0cc8b5d201537cdfc3159154ba058fb9e603b63cc72863f896a2",
+      "github-repos.py": "4a8dc9d73fef5a52ea1a4c07b698d25cdc1b812fc1d126e6421955caf7dc86b4",
+      "github-runners.py": "51c218bb29a419e12344370634ec454b54da5998a889097086ec8015d373b281",
+      "kpi-x11.py": "c8a7204dc34b7a7172156cd4ac2bbd9a790bb5285e10d4bc83333d4cf0989b20",
+      "kpi.conf": "49124e69972f159d5de3d0dda8efb1fd79d865e6383d13345dde1480ede9a159",
+      "kpi.lua": "a2847f105c22097be3c9337063bc4f0f31ce293fd3023f69046269cb79c9d131",
+      "kpi_collector.py": "92634de537b3fe3e4e7b7946157b6c9d26929aa4e18612159a3ebae678828833",
+      "kpi_render.py": "25ed796d27776d3d1ba54bca1bd1aaff5769fdc3436f168a58daa2dc3ddad61d",
+      "kpi_svg.py": "7e3d7e8e8af8687d62c06fb871ef3e80e1172b17671d44fd7d42fe9292343e5b",
+      "layout.lua": "11f97d43806f8b1735dc21c753e03445c677688276ec0aa04a92f7662bcffe27",
+      "live_actions.py": "9089e177e9905594dcaabf5509cd2c5866292f12cff3249f5f179b0b7f7fdb38",
+      "panel.py": "c8fdffd724baa75079e322913905396aa6c02c7eb1f8ded15d4f185ce7f4085a",
+      "repos.conf": "35c024613207aa36cc0d1386a2a13913a7058112e268c1a616f69521533b43df",
+      "workload-status.py": "1180e1a2a0070afca9871191f083004215c98bea004758338158e913123e4eca"
+    }
+  },
+  "desktop-dashboard": {
+    "repository": "newdarwindev/dots-local-sidecar-cloud-infrastructure",
+    "commit": "21afe55744539d972f45b41bd77b83497453804a",
+    "root": "desktop-dashboard/",
+    "roles": [
+      "left"
+    ],
+    "files": {
+      "dashboard.py": "2da9eec76008c51b190d0496e4fb8c11e57b6e713b872b55d3579851205fdee4",
+      "health_otel.py": "22be0eb58b164c343192485d03e26d0dfe4dcb84507686b2bd8cbff7a5e2f245",
+      "live_status.py": "fdb20403628913c417a85cbbe630df95fc825b3c00a58b72f58e0ee6eb60a299"
+    }
+  },
+  "lima-remote-desktop": {
+    "repository": "newdarwindev/dots-local-sidecar-cloud-infrastructure",
+    "commit": "21afe55744539d972f45b41bd77b83497453804a",
+    "root": "lima-remote-desktop/guest/",
+    "roles": [
+      "viewer",
+      "left",
+      "right",
+      "kiosk"
+    ],
+    "files": {
+      "bounded-log.py": "112403bdbd1fea0ac8695091957c4f8c9f82de6d92a22154e1fa7f61c4f599fd",
+      "dark-theme.py": "aec7dfc4dfe93abe7e96d755d5a0b82e74a2f0c58d8acc4b93eae41e8560ea35",
+      "dashboard-status.py": "784c990efd5aeac0218e58df6be01f2e43088fb2e009025b13f754f449016d56",
+      "rdp-dashboard-tile.sh": "b0e27f714de0e2657caacb9bde458a4d7fb59f9a97e30a338126fc87f1fbcad4",
+      "secret-service.py": "30e4e772358ea52a32699ad71c98b78ba820c5aea6aa452b263dd23465f6de9a"
+    }
+  },
+  "lima-remote-desktop-fonts": {
+    "repository": "newdarwindev/lima-remote-desktop-fonts",
+    "commit": "db7635b7c61fc74cc657eee89e75945b43ef3bdc",
+    "root": "",
+    "roles": [
+      "viewer"
+    ],
+    "files": {
+      "config/70-lima-monochrome.conf": "7fb29d2e96451ffb0c424cbde3bf7b9f05d2028a913a3f349287315c988120e9",
+      "scripts/install-fonts.py": "e6f2dbe15ce209ef7411a37b44b00e1a712bb2f86cc4abaac1dfdc47c0a24941"
+    }
+  },
+  "strix-observe": {
+    "roles": [
+      "right"
+    ],
+    "installed": true,
+    "files": {
+      ".config/strix-observe/tmux.conf": "2e117f50aec4f45ce3d9fde2c47879ed8e3a6fb392ebff7ed3880b526199a4cb",
+      ".local/bin/monitoring-terminal-layout": "94647c06fe6937226cf429c6482972e9c3ef0faa3102ed73788c9ef767d80278"
+    }
+  }
+}

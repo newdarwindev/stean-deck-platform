@@ -1,0 +1,33 @@
+[
+  {
+    "package": "python3-gi-cairo",
+    "version": "3.57.1-1+b1",
+    "sha256": "04aea7c2a2ca1ad7ad4ed95f8866d248c17609c0b6d9feeb76a32b105905a427",
+    "filename": "pool/main/p/pygobject/python3-gi-cairo_3.57.1-1+b1_amd64.deb",
+    "url": "https://snapshot.debian.org/file/8c6ece99e93742ffe8170284698a20aa21005333"
+  },
+  {
+    "package": "fonts-cantarell",
+    "version": "0.311-3",
+    "sha256": "5a36233eeee8aa2ebfb61baf615d805b89c120f40e2fbf350e9c8ae14d8367fc",
+    "filename": "pool/main/f/fonts-cantarell/fonts-cantarell_0.311-3_all.deb"
+  },
+  {
+    "package": "fonts-firacode",
+    "version": "6.2-3",
+    "sha256": "d78e416f2afbb9544701dd8c2bdd210a2e621e66b81ed00707baedddac98aa7a",
+    "filename": "pool/main/f/fonts-firacode/fonts-firacode_6.2-3_all.deb"
+  },
+  {
+    "package": "fonts-lato",
+    "version": "2.015-1",
+    "sha256": "0bd1c095d4646f51ce3e5c002df3cd322c0fbabf13c76a694a0360e1191221e8",
+    "filename": "pool/main/f/fonts-lato/fonts-lato_2.015-1_all.deb"
+  },
+  {
+    "package": "fonts-liberation",
+    "version": "1:2.1.5-3",
+    "sha256": "3d5c47480067b9615f6bf9b0eda6eefcab9d837af609827015445e8e759b5b8c",
+    "filename": "pool/main/f/fonts-liberation/fonts-liberation_2.1.5-3_all.deb"
+  }
+]

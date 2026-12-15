@@ -71,8 +71,10 @@ class RetainedInstallation(unittest.TestCase):
         kiosk = ui_deps.packages("kiosk")
         self.assertEqual((len(pins), len(kiosk)), (9, 8))
         self.assertNotIn("gir1.2-vte-2.91", {p["package"] for p in kiosk})
+        self.assertEqual(ui_deps.packages("right"), ui_deps.packages("left"))
+        self.assertEqual(ui_deps.packages("left")[0]["package"], "python3-gi-cairo")
         with self.assertRaises(ValueError):
-            ui_deps.packages("right")
+            ui_deps.packages("unknown")
         self.assertEqual(
             ui_deps.missing(pins, {p["package"]: p["version"] for p in pins}), []
         )

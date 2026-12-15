@@ -1,4 +1,4 @@
-"""Add matching introspection typelibs to the retained Ubuntu Noble guests offline."""
+"""Add verified bindings and fonts to retained desktops without guest Internet access."""
 
 import hashlib
 import json
@@ -13,8 +13,10 @@ ORIGIN = "https://archive.ubuntu.com/ubuntu/"
 
 
 def packages(role):
+    if role in {"left", "right"}:
+        return json.loads(PINS.with_name("kali-ui.json").read_text())
     if role not in {"viewer", "kiosk"}:
-        raise ValueError("Only Ubuntu desktops use these bindings")
+        raise ValueError("Unknown desktop role")
     return [
         row
         for row in json.loads(PINS.read_text())
@@ -52,17 +54,23 @@ def cached(row, directory):
                 "60",
                 "--proto",
                 "=https",
-                ORIGIN + row["filename"],
+                row.get("url")
+                or (
+                    "https://deb.debian.org/debian/"
+                    if row["package"].startswith("fonts-")
+                    else ORIGIN
+                )
+                + row["filename"],
                 "-o",
                 str(pending),
             ],
             check=True,
         )
         if hashlib.sha256(pending.read_bytes()).hexdigest() != row["sha256"]:
-            raise RuntimeError("Invalid Ubuntu package digest for " + row["package"])
+            raise RuntimeError("Invalid UI package digest for " + row["package"])
         pending.replace(path)
     if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
-        raise RuntimeError("Invalid Ubuntu package in cache: " + row["package"])
+        raise RuntimeError("Invalid UI package in cache: " + row["package"])
     return path
 
 
@@ -70,25 +78,30 @@ def install(role, remote, cache):
     probe = "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk"
     if role == "viewer":
         probe += "; gi.require_version('Vte', '2.91'); from gi.repository import Vte"
+    kali = role in ("left", "right")
+    if kali:
+        probe += "; gi.require_foreign('cairo')"
     check = f'python3 -c "{probe}"'
+    if kali:
+        check += " && dpkg-query -W -f='${db:Status-Status}\\n' fonts-lato fonts-liberation fonts-firacode fonts-cantarell | grep -cx installed | grep -qx 4"
     if remote(role, f"{check} 2>/dev/null && echo available || true") == "available":
         return
-    if (
-        remote(
-            role,
-            ". /etc/os-release; echo $ID-$VERSION_CODENAME; dpkg --print-architecture",
-        )
-        != "ubuntu-noble\namd64"
-    ):
+    if remote(
+        role,
+        ". /etc/os-release; echo $ID-$VERSION_CODENAME; dpkg --print-architecture",
+    ) != ("kali-kali-rolling\namd64" if kali else "ubuntu-noble\namd64"):
         raise RuntimeError(f"Unsupported desktop dependency set for {role}")
     inventory = remote(
         role,
         r"""dpkg-query -W -f='${Package} ${Version} ${db:Status-Status}\n' | awk '$3=="installed"{print $1,$2}'""",
     )
-    required = missing(
-        packages(role), dict(line.split() for line in inventory.splitlines())
-    )
-    cache = cache / "ubuntu-ui"
+    installed = dict(line.split() for line in inventory.splitlines())
+    if kali and installed.get("python3-gi") != packages(role)[0]["version"]:
+        raise ValueError(
+            "The approved Cairo binding requires the matching PyGObject version"
+        )
+    cache = cache / ("kali-ui" if kali else "ubuntu-ui")
+    required = missing(packages(role), installed)
     cache.mkdir(exist_ok=True, mode=0o700)
     files = {f"{row['package']}.deb": cached(row, cache) for row in required}
     if files:

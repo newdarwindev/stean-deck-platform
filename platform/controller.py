@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "modules/hypervisor"), str(ROOT / "platform")]
 from lab_profile import load_profile
 from fingerprint import fingerprint
+import ui_packages
 
 SSH = [
     "ssh",
@@ -89,9 +90,18 @@ test "$(python3 platform/fingerprint.py)" = {fingerprint(ROOT)}
         run(["git", "bundle", "create", "-", "HEAD"], stdout=bundle)
         bundle.seek(0)
         run([*ssh, command], stdin=bundle)
+    with ui_packages.bundle() as payload:
+        run(
+            [
+                *ssh,
+                f"set -eu; cd {PERSISTENT}; SDP_PROFILE={profile} python3 platform/ui_packages.py --receive",
+            ],
+            stdin=payload,
+        )
+    fallback = ui_packages.reference_fonts()
     directory = Path(os.environ.get("SDP_FONT_DIR", Path.home() / "Library/Fonts"))
     for name, digest in json.loads((ROOT / "platform/fonts.json").read_text()).items():
-        font = directory / name
+        font = fallback.get(name, directory / name)
         if font.is_file():
             import hashlib
 
