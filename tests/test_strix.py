@@ -103,7 +103,7 @@ class RetainedInstallation(unittest.TestCase):
 
         pins = ui_deps.packages("viewer")
         kiosk = ui_deps.packages("kiosk")
-        self.assertEqual((len(pins), len(kiosk)), (9, 8))
+        self.assertEqual((len(pins), len(kiosk)), (16, 8))
         self.assertNotIn("gir1.2-vte-2.91", {p["package"] for p in kiosk})
         self.assertEqual(ui_deps.packages("right"), ui_deps.packages("left"))
         self.assertEqual(ui_deps.packages("left")[0]["package"], "python3-gi-cairo")
@@ -125,6 +125,10 @@ class RetainedInstallation(unittest.TestCase):
         run = Mock(return_value="available")
         ui_deps.install("viewer", run, None)
         self.assertEqual(run.call_count, 1)
+        self.assertIn("libinput_drv.so", run.call_args.args[1])
+        for package in ("xserver-xorg-input-libinput", "xinput", "libinput10"):
+            self.assertIn(package, {p["package"] for p in pins})
+            self.assertNotIn(package, {p["package"] for p in kiosk})
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / Path(pins[0]["filename"]).name).write_text("corrupt")
             with self.assertRaises(RuntimeError):

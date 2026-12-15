@@ -1,0 +1,44 @@
+[
+  {
+    "package": "libwacom-common",
+    "version": "2.10.0-2",
+    "filename": "pool/main/libw/libwacom/libwacom-common_2.10.0-2_all.deb",
+    "sha256": "416099ceae870ec8ce13f875dfdf71f81a884b3641e404a74eafd378c15a78b4"
+  },
+  {
+    "package": "libwacom9",
+    "version": "2.10.0-2",
+    "filename": "pool/main/libw/libwacom/libwacom9_2.10.0-2_amd64.deb",
+    "sha256": "87c707e4e7cbef1080b7c6cfb14acb0e5b0a4b07b19ce5545923952fbcf82298"
+  },
+  {
+    "package": "libinput-bin",
+    "version": "1.25.0-1ubuntu3.7",
+    "filename": "pool/main/libi/libinput/libinput-bin_1.25.0-1ubuntu3.7_amd64.deb",
+    "sha256": "c5abfbe403051ab17721cf21369919a18bf83024c9594248ebb30375ca7d0d0b"
+  },
+  {
+    "package": "libmtdev1t64",
+    "version": "1.1.6-1.1build1",
+    "filename": "pool/main/m/mtdev/libmtdev1t64_1.1.6-1.1build1_amd64.deb",
+    "sha256": "fa86080d67defabc076ead97d86ccff14c906d21fe4cc1625ba73a8cf8022dfa"
+  },
+  {
+    "package": "libinput10",
+    "version": "1.25.0-1ubuntu3.7",
+    "filename": "pool/main/libi/libinput/libinput10_1.25.0-1ubuntu3.7_amd64.deb",
+    "sha256": "dd76b865f149d0b072d21a532539effefdce7983feb232b25e2adf354207237b"
+  },
+  {
+    "package": "xserver-xorg-input-libinput",
+    "version": "1.4.0-1ubuntu24.04.1",
+    "filename": "pool/main/x/xserver-xorg-input-libinput/xserver-xorg-input-libinput_1.4.0-1ubuntu24.04.1_amd64.deb",
+    "sha256": "e3b07527148d2c6679aa2cf89dea52685adf447d4391194f184d4ed583308a1c"
+  },
+  {
+    "package": "xinput",
+    "version": "1.6.4-1build1",
+    "filename": "pool/main/x/xinput/xinput_1.6.4-1build1_amd64.deb",
+    "sha256": "9bdea92f6f257982a7c0c06fa0b2b40e15ab53350445bb830e7991f65a2a2512"
+  }
+]

@@ -17,10 +17,14 @@ def packages(role):
         return json.loads(PINS.with_name("kali-ui.json").read_text())
     if role not in {"viewer", "kiosk"}:
         raise ValueError("Unknown desktop role")
+    if role == "viewer":
+        return json.loads(PINS.read_text()) + json.loads(
+            PINS.with_name("ubuntu-input.json").read_text()
+        )
     return [
         row
         for row in json.loads(PINS.read_text())
-        if role == "viewer" or row["package"] != "gir1.2-vte-2.91"
+        if row["package"] != "gir1.2-vte-2.91"
     ]
 
 
@@ -82,6 +86,8 @@ def install(role, remote, cache):
     if kali:
         probe += "; gi.require_foreign('cairo')"
     check = f'python3 -c "{probe}"'
+    if role == "viewer":
+        check += " && test -s /usr/lib/xorg/modules/input/libinput_drv.so && test -x /usr/bin/xinput"
     if kali:
         check += " && dpkg-query -W -f='${db:Status-Status}\\n' fonts-lato fonts-liberation fonts-firacode fonts-cantarell | grep -cx installed | grep -qx 4"
     if remote(role, f"({check}) 2>/dev/null && echo available || true") == "available":
@@ -122,3 +128,8 @@ sudo env DEBIAN_FRONTEND=noninteractive dpkg -i --refuse-downgrade ./*.deb""",
                 stream=bundle,
             )
     remote(role, check)
+    if role == "viewer" and "xserver-xorg-input-libinput.deb" in files:
+        remote(
+            role,
+            "DISPLAY=:0 python3 /opt/stean/modules/desktop/viewer/input_seat.py --activate",
+        )

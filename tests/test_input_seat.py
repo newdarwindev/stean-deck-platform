@@ -1,0 +1,60 @@
+"""Never accept XTEST slaves or the power switch as actual desktop input."""
+
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/desktop/viewer"))
+import input_seat
+
+
+LIST = """Virtual core pointer id=2 [master pointer (3)]
+Virtual core XTEST pointer id=4 [slave pointer (2)]
+Virtual core XTEST keyboard id=5 [slave keyboard (3)]
+Power Button id=6 [slave keyboard (3)]
+VirtualPS/2 VMware VMMouse id=7 [slave  pointer  (2)]
+AT Translated Set 2 keyboard id=8 [slave  keyboard (3)]"""
+ENABLED = 'Device Node (262):    "/dev/input/event1"\nDevice Enabled (176):\t1'
+
+
+class SeatTests(unittest.TestCase):
+    def test_existing_driverless_image_is_rejected(self):
+        props = Mock(return_value=ENABLED)
+        self.assertFalse(input_seat.devices(LIST.split("VirtualPS")[0], props))
+        props.assert_not_called()
+        self.assertEqual(input_seat.devices(LIST, props), {"pointer", "keyboard"})
+        self.assertEqual(
+            input_seat.devices(
+                LIST, lambda n: ENABLED if n == "7" else ENABLED[:-1] + "0"
+            ),
+            {"pointer"},
+        )
+        self.assertFalse(input_seat.devices(LIST, lambda n: "Device Enabled (10): 1"))
+
+    def test_only_an_unlocked_managed_viewer_may_restart_for_driver_activation(self):
+        for active, inputs in (
+            (False, set()),
+            (True, {"pointer", "keyboard"}),
+            (True, {"keyboard"}),
+        ):
+            with (
+                patch("input_seat.socket.gethostname", return_value="viewer"),
+                patch("input_seat.Path.exists", return_value=True),
+                patch("input_seat.managed_seat", return_value=active),
+                patch("input_seat.connected", return_value=inputs),
+                patch("input_seat.subprocess.run") as run,
+            ):
+                input_seat.activate()
+                run.assert_not_called()
+        for locked, service in (
+            ("yes", "lightdm-autologin"),
+            ("no", "lightdm-greeter"),
+            ("no", "lightdm-autologin"),
+        ):
+            source = f"Name=deck\nType=x11\nService={service}\nLockedHint={locked}\nActive=yes"
+            with patch("input_seat.output", side_effect=["c1", source]):
+                self.assertEqual(
+                    input_seat.managed_seat(),
+                    locked == "no" and service == "lightdm-autologin",
+                )

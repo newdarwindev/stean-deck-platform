@@ -131,6 +131,9 @@ def network(role):
 
 
 def desktops():
+    guest(
+        "viewer", "DISPLAY=:0 python3 /opt/stean/modules/desktop/viewer/input_seat.py"
+    )
     power = guest("viewer", "DISPLAY=:0 LC_ALL=C xset q")
     if "DPMS is Disabled" not in power or "timeout:  0" not in power:
         raise ValueError("The viewer console must keep its display output active")

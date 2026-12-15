@@ -34,6 +34,9 @@ def main():
     display = GtkVnc.Display()
     display.set_shared_flag(args.shared)
     display.set_scaling(True)
+    display.set_read_only(False)
+    display.set_can_focus(True)
+    display.set_focus_on_click(True)
     display.set_keyboard_grab(True)
     display.set_force_size(False)
     window.add(display)
@@ -50,6 +53,7 @@ def main():
     else:
         window.set_default_size(1200, 750)
     window.show_all()
+    window.set_focus(display)
     display.open_fd(client.detach())
     Gtk.main()
 
