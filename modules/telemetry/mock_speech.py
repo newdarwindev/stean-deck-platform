@@ -20,7 +20,26 @@ def parse(prompt):
     if not match:
         return None
     name, text = match[1].lower(), match[2].strip()
-    if name not in entries("tts") or not 0 < len(text) <= 240 or not text.isprintable():
+    if name not in entries("tts"):
+        from difflib import get_close_matches
+
+        suggestions = (
+            get_close_matches(name, entries("tts"), n=2, cutoff=0.48)
+            if len(name) <= 32
+            else []
+        )
+        hint = (
+            " Try "
+            + " or ".join(f"`.tts {voice} Hello`" for voice in suggestions)
+            + "."
+            if suggestions
+            else ""
+        )
+        return {
+            "id": "tts-help",
+            "reply": f"Unknown voice.{hint} Use `.tts list` to see every voice.",
+        }
+    if not 0 < len(text) <= 240 or not text.isprintable():
         return {"id": "tts-help", "reply": HELP}
     return {"id": "tts-" + name, "speech": (name, text)}
 

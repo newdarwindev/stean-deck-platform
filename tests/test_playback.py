@@ -62,6 +62,12 @@ class TestPlayback(unittest.TestCase):
         for msg in (".tts english", ".tts list", ".tts unknown foo", ".tts ../.. xyz"):
             self.assertNotIn("speech", turn_request(msg)[0])
 
+    def test_unknown_voice_suggests_names_without_speaking_or_echoing_the_text(self):
+        item, _, _ = turn_request(".tts lh do not repeat this")
+        self.assertNotIn("speech", item)
+        self.assertIn(".tts lj Hello", item["reply"])
+        self.assertNotIn("repeat", item["reply"])
+
     def test_container_is_ephemeral_offline_and_bound_to_approved_weights(self):
         cache = Path("/tmp/stean-test")
         cmd = speech.container(cache, "sha256:" + "1" * 64)
