@@ -277,6 +277,7 @@ def reconcile_ui():
         for p in (
             "modules/desktop/workspace.py",
             "modules/desktop/console.py",
+            "modules/desktop/placement.py",
             "modules/workloads/install-ui.sh",
             "platform/capacity.py",
         )

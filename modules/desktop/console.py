@@ -8,21 +8,11 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("GtkVnc", "2.0")
-from gi.repository import Gtk, GtkVnc
+from gi.repository import Gtk, GtkVnc, GLib
+from placement import fullscreen_on_secondary_monitor, before_mapping, accept_input
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hypervisor"))
 from guest import PROFILE, STATE
-
-
-def fullscreen_on_secondary_monitor(window):
-    display = window.get_display()
-    # GTK 3 on Wayland may report no primary monitor.
-    primary = display.get_primary_monitor() or display.get_monitor_at_point(0, 0)
-    for index in range(display.get_n_monitors()):
-        if display.get_monitor(index) != primary:
-            window.fullscreen_on_monitor(window.get_screen(), index)
-            return
-    window.fullscreen()
 
 
 def main():
@@ -50,13 +40,11 @@ def main():
     window.connect("destroy", Gtk.main_quit)
     display.connect("vnc-disconnected", lambda *_: window.destroy())
     if role == "viewer" and PROFILE.get("host", {}).get("os") == "kali":
-        window.set_focus_on_map(False)
         window.set_default_size(1160, 760)
-        window.realize()
-        gdk_window = window.get_window()
-        if hasattr(gdk_window, "move_to_desktop"):
-            gdk_window.move_to_desktop(PROFILE["host"]["workspace"])
+        workspace = PROFILE["host"]["workspace"]
+        before_mapping(window, workspace)
         fullscreen_on_secondary_monitor(window)
+        GLib.timeout_add(450, accept_input, window, workspace)
     elif role == "viewer":
         fullscreen_on_secondary_monitor(window)
     else:

@@ -108,19 +108,19 @@ def main():
                     if line.endswith("Stean Deck · Workstation"):
                         window = line.split()[0]
                         if not mapped:
-                            subprocess.run(
-                                ["wmctrl", "-ir", window, "-t", str(index)], check=True
-                            )
-                            subprocess.run(
-                                [
-                                    "wmctrl",
-                                    "-ir",
-                                    window,
-                                    "-b",
-                                    "add,fullscreen",
-                                ],
-                                check=True,
-                            )
+                            if int(line.split()[1]) != index:
+                                subprocess.run(
+                                    ["wmctrl", "-ir", window, "-t", str(index)],
+                                    check=True,
+                                )
+                                continue
+                            state = output("xprop", "-id", window, "_NET_WM_STATE")
+                            if "_NET_WM_STATE_FULLSCREEN" not in state:
+                                subprocess.run(
+                                    ["wmctrl", "-ir", window, "-b", "add,fullscreen"],
+                                    check=True,
+                                )
+                                continue
                         # A hidden host workspace may not deliver a GTK size-allocate event.
                         width, height = map(int, line.split()[4:6])
                         if (
