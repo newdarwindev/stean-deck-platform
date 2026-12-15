@@ -145,7 +145,7 @@ def main(args):
         command = target(args)
         if tty and not args:
             print(
-                f"Stean {role.upper()}  ·  Isolated Codex fixtures. Try hi or [stean:starlight-pier]",
+                f"Stean {role.upper()}  ·  Isolated Codex fixtures. Try hi or .. for the directory",
                 flush=True,
             )
     os.execv(command[0], command)

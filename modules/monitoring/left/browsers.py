@@ -147,6 +147,23 @@ class Manager:
 
         now = time.monotonic()
         try:
+            atom = self.conn.intern_atom("_STEAN_VIEW")
+            nav = self.conn.create_resource_object("window", int(self.nav, 0))
+            message = nav.get_full_property(atom, 0)
+            if message is not None:
+                nav.delete_property(atom)
+                self.conn.flush()
+                if message.format == 8 and message.value in (
+                    b"home",
+                    b"portal",
+                    b"native",
+                    b"traces",
+                    b"sessions",
+                    b"board",
+                    b"activity",
+                    b"report",
+                ):
+                    self.switch(message.value.decode("ascii"))
             command = self.prefix.with_suffix(".request")
             if command.is_file():
                 raw = command.read_text()

@@ -1,4 +1,4 @@
-Hi! 👋 You’re on the Stean Deck fixture channel. Try [stean:starlight-pier] for a tiny night trip.
+Hi! 👋 You’re on the Stean Deck fixture channel. Try .. for the directory or .dash list for live views.
 Hello, operator. 🐧 The penguins have a book for you. Try [stean:penguin-library].
 Hi! 🪩 One free turn at the arcade. Send [stean:pinball-arcade] to play the exhibit card.
 Ahoy! ⛵ This is a local replay. [stean:starlight-pier] is a good place to start.

@@ -6,11 +6,13 @@ import json
 from pathlib import Path
 import re
 import shlex
+import socket
 import sys
 import uuid
 from urllib.parse import urlsplit
 
 from mock_prompts import direct_reply
+import mock_dash
 
 ADDRESS = ("127.0.0.1", 17601)
 MODEL = "gpt-5.5"
@@ -37,7 +39,11 @@ def content_text(content):
 
 
 def tool_arguments(fixture_id):
-    script = Path(__file__).with_name("mock_tool.py").resolve()
+    if fixture_id.startswith("dash-") and fixture_id[5:] in mock_dash.ACTIONS:
+        script = Path(__file__).with_name("mock_dash.py").resolve()
+        fixture_id = fixture_id[5:]
+    else:
+        script = Path(__file__).with_name("mock_tool.py").resolve()
     return {
         "cmd": shlex.join((sys.executable, str(script), fixture_id)),
         "yield_time_ms": 10000,
@@ -47,7 +53,41 @@ def tool_arguments(fixture_id):
 
 def tool_output(text):
     # exec_command prefixes its stdout with exit status and timing information.
-    return re.split(r"\n(?:Final output|Output):\n", text, maxsplit=1)[-1].rstrip("\n")
+    return re.split(r"(?:^|\n)(?:Final output|Output):\n", text, maxsplit=1)[-1].rstrip(
+        "\n"
+    )
+
+
+def view_turn(direct, result, ordinal):
+    role = socket.gethostname().partition(".")[0]
+    name = direct["dash"]
+    label = mock_dash.ACTIONS[name]
+    tag = sha256(f"{direct['id']}:{ordinal}".encode()).hexdigest()[:24]
+    call_id = "call_" + tag
+    if not mock_dash.enabled(name, role):
+        return (
+            {
+                **direct,
+                "reply": f"{label}. Select the matching guest in the Workbench.",
+            },
+            call_id,
+            "direct",
+        )
+    if result is None:
+        return direct, call_id, "tool"
+    if result.get("call_id") != call_id:
+        raise ValueError("View call ID does not match")
+    output = tool_output(content_text(result.get("output")))
+    receipt = re.fullmatch(
+        rf"STEAN-VIEW {name} {role} ([1-4]) (\d{{2,5}}x\d{{2,5}})", output.strip()
+    )
+    if receipt:
+        message = (
+            f"**{role.upper()}** · Workspace {receipt[1]} · {receipt[2]}  \n{label}"
+        )
+    else:
+        message = f"Could not confirm the {role} desktop. Check the RDP session and try `.dash status`."
+    return {**direct, "reply": message}, call_id, "reply"
 
 
 def turn_request(items):
@@ -64,8 +104,12 @@ def turn_request(items):
             result = item
 
     prompt = prompts[-1] if prompts else ""
-    direct = direct_reply(prompts)
-    if direct:
+    direct = direct_reply(prompts, FIXTURES)
+    if direct and "card" in direct:
+        prompt = "[stean:" + direct["card"] + "]"
+    elif direct and "dash" in direct:
+        return view_turn(direct, result, len(prompts))
+    elif direct:
         if result is not None:
             raise ValueError("This fixture does not request tool output")
         tag = sha256(direct["id"].encode()).hexdigest()[:24]
@@ -73,7 +117,7 @@ def turn_request(items):
 
     marker = MARKER.search(prompt)
     if not marker or marker[1] not in FIXTURES:
-        raise ValueError("Unknown local fixture. Try hi or [stean:starlight-pier].")
+        raise ValueError("Unknown local fixture. Try hi or .. to list the fixtures.")
     fixture = FIXTURES[marker[1]]
     call_id = "call_" + sha256(prompt.encode()).hexdigest()[:24]
     if result is not None and (

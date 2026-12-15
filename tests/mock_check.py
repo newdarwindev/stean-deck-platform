@@ -86,7 +86,14 @@ def mock_llm(guest, progress=lambda message: None):
         )
         assert turn["guest"] == role
         assert tuple(record["fixture"] for record in turn["turns"]) == scenarios
-        requests = mock_requests(guest, role, cursor)
+        # A live interactive fixture may overlap this acceptance run.
+        # Verify every request bearing either of our unique call IDs.
+        tags = {record["callId"] for record in turn["turns"]}
+        requests = [
+            request
+            for request in mock_requests(guest, role, cursor)
+            if request["callId"] in tags
+        ]
         expected = [
             (200, record["fixture"], phase, record["callId"])
             for record in turn["turns"]

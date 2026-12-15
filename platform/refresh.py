@@ -205,7 +205,7 @@ def reconcile_telemetry():
             remote(
                 role,
                 "sudo systemctl restart stean-mock-llm && "
-                "curl -fsS --retry 5 --retry-connrefused --retry-delay 1 "
+                "curl -fs --retry 5 --retry-connrefused --retry-delay 1 "
                 "--max-time 3 http://127.0.0.1:17601/healthz >/dev/null",
             )
     else:
