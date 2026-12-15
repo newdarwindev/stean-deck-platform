@@ -60,6 +60,60 @@ class RetainedInstallation(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "thin pool"):
                     check(*usage)
 
+    def test_updating_mock_assets_keeps_the_existing_gateways(self):
+        spec = importlib.util.spec_from_file_location(
+            "retained_refresh", ROOT / "platform/refresh.py"
+        )
+        refresh = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(refresh)
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(refresh, "STATE", Path(tmp)),
+            patch.object(refresh, "ROOT", Path(tmp)),
+            patch.object(refresh, "remote") as remote,
+            patch.object(refresh, "run") as run,
+        ):
+            folder = Path(tmp) / "modules/telemetry"
+            folder.mkdir(parents=True)
+            core, mock = folder / "source.sh", folder / "mock_llm.py"
+            files = [core, mock]
+            for path in files:
+                path.write_text("original")
+            marker = Path(tmp) / "split-telemetry.sha256"
+            marker.write_text(refresh.digest(files))
+            with patch.object(refresh, "tracked", return_value=files):
+                refresh.reconcile_telemetry()
+                refresh.reconcile_telemetry()
+                remote.assert_not_called()
+                asset = folder / "fixtures/game.html"
+                asset.parent.mkdir()
+                files.append(asset)
+                for path in (asset, mock):
+                    remote.reset_mock()
+                    path.write_text("changed")
+                    refresh.reconcile_telemetry()
+                    refresh.reconcile_telemetry()
+                    run.assert_not_called()
+                    self.assertEqual(
+                        [
+                            c.args[0]
+                            for c in remote.call_args_list
+                            if "restart stean-mock-llm" in c.args[1]
+                        ],
+                        ["left", "right"],
+                    )
+                saved = marker.read_text()
+                remote.side_effect = OSError()
+                asset.write_text("retry")
+                with self.assertRaises(OSError):
+                    refresh.reconcile_telemetry()
+                self.assertEqual(marker.read_text(), saved)
+                remote.side_effect = None
+                core.write_text("changed")
+                refresh.reconcile_telemetry()
+                self.assertEqual(run.call_count, 2)
+
     def test_strix_selects_only_its_matching_profile(self):
         self.assertEqual(selection("strix", None), ("profiles/strix.json", "kali"))
         self.assertEqual(

@@ -179,20 +179,42 @@ fi""",
 
 
 def reconcile_telemetry():
+    files = tracked()
     paths = [
         p
-        for p in tracked()
+        for p in files
         if p.parent.name in ("telemetry", "workloads")
         or p.name in ("desktop-tools.json", "tools.py")
     ]
-    version = digest(paths)
+    # Updating sample content must not redeploy the collectors or gateways.
+    fixtures = [p for p in paths if p.name.startswith("mock_")]
+    core = digest(set(paths) - set(fixtures))
+    assets = [p for p in files if ROOT / "modules/telemetry/fixtures" in p.parents]
+    version = f"v2:{core}:{digest(fixtures + assets)}"
     marker = STATE / "split-telemetry.sha256"
-    if marker.is_file() and marker.read_text() == version:
+    current = marker.read_text() if marker.is_file() else ""
+    if current == version:
         return
-    print("Checking pinned CLI tools and project routing", flush=True)
-    run(sys.executable, ROOT / "modules/desktop/tools.py")
-    remote("left", "sudo python3 /opt/stean/modules/workloads/refresh.py", timeout=360)
-    run(sys.executable, ROOT / "modules/telemetry/install.py")
+    if not assets and current == digest(paths):
+        # Adopt the previous complete digest without changing running services.
+        publish(marker, version)
+        return
+    if current.startswith(f"v2:{core}:"):
+        print("Updating only the loopback fixture services", flush=True)
+        for role in ("left", "right"):
+            remote(
+                role,
+                "sudo systemctl restart stean-mock-llm && "
+                "curl -fsS --retry 5 --retry-connrefused --retry-delay 1 "
+                "--max-time 3 http://127.0.0.1:17601/healthz >/dev/null",
+            )
+    else:
+        print("Checking pinned CLI tools and project routing", flush=True)
+        run(sys.executable, ROOT / "modules/desktop/tools.py")
+        remote(
+            "left", "sudo python3 /opt/stean/modules/workloads/refresh.py", timeout=360
+        )
+        run(sys.executable, ROOT / "modules/telemetry/install.py")
     for role in ("left", "right"):
         remote(
             role,
