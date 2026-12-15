@@ -8,6 +8,7 @@ from mock_dash import ACTIONS
 from mock_langfuse import REPORTS
 from mock_sources import entries, render
 import mock_speech
+from mock_display import CONTROLLED, CONTROLS
 
 ROOT = Path(__file__).with_name("fixtures")
 GREETINGS = (ROOT / "hi.txt").read_text(encoding="utf-8").splitlines()
@@ -106,10 +107,15 @@ def directory(books, full=False):
 
 def listing(family, book):
     first = f".{family} {next(iter(book))}" + (" Hello" if family == "tts" else "")
+    controls = (
+        f" Use `.{family} focus` to return or `.{family} exit` to close."
+        if family in CONTROLLED
+        else ""
+    )
     return "\n\n".join(
         (
             f"**.{family} · {len(book)} fixtures**  {SYNOPSIS[family]}",
-            f"Enter `{first}` to try the first one. Use `..` for all families.",
+            f"Enter `{first}` to try the first one.{controls} Use `..` for all families.",
             table(
                 ["Command", "Description"],
                 [
@@ -168,6 +174,8 @@ def direct_reply(prompts, cards):
         return {"id": "tts-help", "reply": mock_speech.HELP}
     if family == "hi" and name.isdigit():
         name = name.zfill(2)
+    if family in CONTROLLED and name in CONTROLS:
+        return {"id": family + "-" + name, "display": family + "-" + name}
     if name not in book:
         return {
             "id": family + "-help",

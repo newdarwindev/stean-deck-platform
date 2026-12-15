@@ -59,6 +59,58 @@ class TestDisplayFixtures(unittest.TestCase):
                         "Opened on", follow(receipt.replace(" left ", " right "))
                     )
 
+    def test_only_control_one_active_tagged_launch_in_the_requesting_guest(self):
+        import fcntl
+        from unittest.mock import call
+
+        with patch("mock_llm.socket.gethostname", return_value="right"):
+            for family in show.CONTROLLED:
+                for action in show.CONTROLS:
+                    item, _, phase = turn_request(f".{family} {action}")
+                    self.assertEqual(
+                        (item["display"], phase), (f"{family}-{action}", "tool")
+                    )
+        self.assertIn(
+            "normal close",
+            show.message("game-exit", "left", "STEAN-APP game-exit left closing"),
+        )
+        self.assertNotIn(
+            "Closed",
+            show.message("game-exit", "left", "STEAN-APP game-exit right closed"),
+        )
+        with (
+            TemporaryDirectory() as d,
+            patch.object(show.subprocess, "run") as run,
+            patch.object(show.subprocess, "check_output") as props,
+            patch.object(show, "windows") as windows,
+        ):
+            root = Path(d)
+            f = root / "game-tiles.lock"
+            f.write_text("0x42")
+            windows.return_value = {"0x42": 2}
+            self.assertEqual(show.control_window("game", "exit", root), "absent")
+            props.assert_not_called()
+            with f.open() as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                props.return_value = "WM_DELETE_WINDOW"
+                self.assertEqual(show.control_window("game", "exit", root), "absent")
+                run.assert_not_called()
+                props.return_value = '_STEAN_LAUNCH(UTF8_STRING) = "game-tiles"\n'
+                self.assertEqual(show.control_window("game", "exit", root), "manual")
+                self.assertEqual(show.control_window("game", "focus", root), "focused")
+                self.assertEqual(
+                    [c.args[0][1] for c in run.call_args_list],
+                    ["-ia", "windowraise"] * 2,
+                )
+                run.reset_mock()
+                props.return_value += "WM_DELETE_WINDOW"
+                windows.side_effect = [{"0x42": 2}, {}]
+                self.assertEqual(show.control_window("game", "exit", root), "closed")
+                self.assertEqual(
+                    run.call_args_list,
+                    [call(["wmctrl", "-ic", "0x42"], check=True, timeout=2)],
+                )
+
     def test_launch_rejects_untrusted_arguments_before_talking_to_tmux(self):
         with patch.object(show, "local_display") as display:
             for key in (

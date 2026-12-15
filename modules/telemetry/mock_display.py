@@ -20,13 +20,17 @@ from fixtures import arcade
 
 GUIDES = {"pdf": "PDF", "html": "HTML", "both": "PDF and HTML"}
 GUIDE_ROOT = Path("/opt/stean/guide")
-FAMILIES = ("game", "ss", "js", "elisp", "img", "guide", *mock_sites.SITES)
+CONTROLLED = ("game", "ss", "js", "elisp", "img")
+CONTROLS = ("focus", "exit")
+FAMILIES = (*CONTROLLED, "guide", *mock_sites.SITES)
 
 
 def parse(key):
     family, _, name = key.partition("-")
     if family not in FAMILIES or not re.fullmatch("[a-z0-9-]+", name):
         raise ValueError("Not a display fixture")
+    if family in CONTROLLED and name in CONTROLS:
+        return family, name, 1
     variant = 1
     if family == "ss" and name[-2:] in ("-1", "-2", "-3"):
         name, variant = name[:-2], int(name[-1])
@@ -37,6 +41,10 @@ def parse(key):
 
 def title(key):
     family, name, variant = parse(key)
+    if family in CONTROLLED and name in CONTROLS:
+        return (
+            "Return to" if name == "focus" else "Close"
+        ) + f" the last .{family} window"
     if family == "guide":
         return "Fixture handbook · " + GUIDES[name]
     if family == "ss":
@@ -47,6 +55,22 @@ def title(key):
 def message(key, role, output):
     family, name, _ = parse(key)
     state = output.strip().split()[-1:] or [""]
+    if family in CONTROLLED and name in CONTROLS:
+        action = {
+            "closed": "Closed the window.",
+            "closing": "Requested a normal close. Check for a save prompt.",
+            "focused": "Brought the window forward.",
+            "absent": f"No open .{family} window here.",
+            "manual": "This application needs its own quit key. Check the window.",
+        }
+        result = (
+            action.get(state[0])
+            if output.strip() == f"STEAN-APP {key} {role} {state[0]}"
+            else None
+        )
+        return f"**.{family} {name} · {role.upper()}**  \n" + (
+            result or "Could not confirm the window state."
+        )
     feedback = {
         "opened": "Opened on " + role.upper(),
         "focused": "Already open on " + role.upper(),
@@ -81,7 +105,12 @@ def message(key, role, output):
             f"```bash\npython3 /opt/stean/modules/telemetry/mock_sources.py {family} {name} > {name}.{ext}\n```"
         )
     if family in ("game", "ss"):
-        return status + "\n\n" + render(family, name)
+        return (
+            status
+            + "\n\n"
+            + render(family, name)
+            + f"\n\nUse `.{family} focus` to return or `.{family} exit` to close."
+        )
     if family == "img":
         if status.startswith("Already open"):
             status = "Selected in the gallery on " + role.upper()
@@ -241,7 +270,7 @@ def place(windows, full):
                     capture_output=True,
                     timeout=2,
                 )
-        subprocess.run(["wmctrl", "-ia", wid], capture_output=True, timeout=2)
+        foreground(wid)
 
 
 def mapped(child, before, progress, seconds=26):
@@ -325,6 +354,50 @@ def select_art(wid, name):
     return False
 
 
+def control_window(family, action, base):
+    """Address one visible, locked launch only. Never terminate an application."""
+    if family not in CONTROLLED or action not in CONTROLS:
+        raise ValueError("Unknown window action")
+    candidates = (
+        base.glob(f"{family}-*.lock") if family != "img" else base.glob("img.lock")
+    )
+    for path in sorted(candidates, key=lambda f: f.stat().st_mtime_ns, reverse=True):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open("r") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                continue  # An unlocked file can point at a recycled XID.
+            except BlockingIOError:
+                pass
+            wid = lock.read(60).strip()
+            if not re.fullmatch("0x[0-9a-f]+", wid) or wid not in windows():
+                continue
+            props = subprocess.check_output(
+                ["xprop", "-id", wid, "_STEAN_LAUNCH", "WM_PROTOCOLS"],
+                text=True,
+                timeout=2,
+            )
+            if f'_STEAN_LAUNCH(UTF8_STRING) = "{path.stem}"' not in props.splitlines():
+                continue
+            if action == "focus" or "WM_DELETE_WINDOW" not in props:
+                foreground(wid)
+                path.touch()
+                return "focused" if action == "focus" else "manual"
+            subprocess.run(["wmctrl", "-ic", wid], check=True, timeout=2)
+            for _ in range(12):
+                time.sleep(0.08)
+                if wid not in windows():
+                    return "closed"
+            return "closing"
+    return "absent"
+
+
+def foreground(wid):
+    subprocess.run(["wmctrl", "-ia", wid], check=True, timeout=2)
+    subprocess.run(["xdotool", "windowraise", wid], check=True, timeout=2)
+
+
 def launch(key, ticket):
     family, name, _ = parse(key)
     base = runtime()
@@ -343,6 +416,9 @@ def launch(key, ticket):
                     old.unlink(missing_ok=True)
             except OSError:
                 pass
+    if family in CONTROLLED and name in CONTROLS:
+        receipt(control_window(family, name, base))
+        return
     if family in mock_sites.SITES:
         try:
             receipt(mock_sites.request(key, ticket, base))
@@ -370,7 +446,8 @@ def launch(key, ticket):
                     receipt("failed")
                     return
             for wid in ids:
-                subprocess.run(["wmctrl", "-ia", wid], timeout=3)
+                foreground(wid)
+                os.utime(lock.fileno())
             receipt("focused" if ids else "preparing")
             return
         lock.seek(0)
@@ -397,6 +474,22 @@ def launch(key, ticket):
                         wid = mapped(child, before, overlay)
                         before[wid] = child.pid
                         ids.append(wid)
+                    if family in CONTROLLED:
+                        subprocess.run(
+                            [
+                                "xprop",
+                                "-id",
+                                ids[0],
+                                "-f",
+                                "_STEAN_LAUNCH",
+                                "8u",
+                                "-set",
+                                "_STEAN_LAUNCH",
+                                lock_name,
+                            ],
+                            check=True,
+                            timeout=2,
+                        )
                     lock.write(" ".join(ids))
                     lock.flush()
                     place(
