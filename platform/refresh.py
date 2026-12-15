@@ -318,6 +318,11 @@ def main():
             publish(STATE / "installed-profile", PROFILE_PATH)
         install_package()
         reconcile_telemetry()
+        for role in ("left", "right", "viewer"):
+            remote(
+                role,
+                "sudo /opt/stean/modules/desktop/codex_cli.py --install-stean-launcher",
+            )
         for guest in ROLES:
             ui_deps.install(guest, remote, STATE / "cache")
         reconcile_ui()

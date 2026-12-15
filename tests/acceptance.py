@@ -162,6 +162,10 @@ tmux -N -L stean-shell has-session -t =terminal
         for n in ("left", "right")
     )
     guest("viewer", ssh_checks)
+    for name in ("left", "right"):
+        version = guest("viewer", f"/usr/local/bin/codex --{name} --version")
+        if version != "codex-cli 0.171.0":
+            raise ValueError("The viewer cannot reach the pinned Codex on " + name)
     for attempt in range(45):
         viewer = guest("viewer", "DISPLAY=:0 wmctrl -lGx")
         if all(title in viewer for title in ("Left RDP", "Right RDP", "SSH Workbench")):
