@@ -22,11 +22,8 @@ from mock_llm import (
     turn_request,
 )
 
-COLLECTOR = "http://127.0.0.1:17445/v1/traces"
-PLUGIN = "tracing@codex-observability-plugin"
-HOOK = PLUGIN + ":hooks/hooks.json:stop:0:0"
-HOOK_HASH = "sha256:69a05cbfa6984ec5f1433343b45480d5239c119e7332ae863f9865edc2efec74"
-CONTENT_HASH = "sha256:f8112f4fac96878e77429ad0bda9b766822d00717df91f99dcbf6c589d0c15fd"
+from mock_tracing import enrolled, overrides as trace_overrides, trace_env
+
 TURN_TIMEOUT_SECONDS = 120
 
 
@@ -107,9 +104,8 @@ def run_turns(scenarios):
     origin = f"http://{ADDRESS[0]}:{ADDRESS[1]}"
     with urlopen(origin + "/healthz", timeout=5) as health:
         assert json.load(health) == {"status": "ok", "fixture": True}
-    project = Path.home() / ".codex/langfuse.json"
-    assert project.stat().st_mode & 0o077 == 0
-    assert json.loads(project.read_text())["base_url"] == "https://left:8443"
+    if not enrolled(Path.home(), os.environ):
+        raise RuntimeError("Missing private fixture tracing project")
 
     overrides = [
         'model_provider="stean_fixture"',
@@ -120,13 +116,7 @@ def run_turns(scenarios):
         "check_for_update_on_startup=false",
         "analytics.enabled=false",
         "feedback.enabled=false",
-        "features.hooks=true",
-        f'hooks.state={{"{HOOK}"={{enabled=true,trusted_hash="{HOOK_HASH}",'
-        f'trusted_content_hash="{CONTENT_HASH}"}}}}',
-        f'otel.environment="stean-fixture-{host}"',
-        "otel.trace_exporter={otlp-http={"
-        f'endpoint="{COLLECTOR}",protocol="binary"'
-        "}}",
+        *trace_overrides(host),
     ]
     options = ["--json", "--ignore-rules", "--skip-git-repo-check", "-m", MODEL]
     for override in overrides:
@@ -139,14 +129,9 @@ def run_turns(scenarios):
             if key in os.environ
         },
         "PATH": "/usr/local/bin:/usr/bin:/bin",
-        "TRACE_TO_LANGFUSE": "true",
-        "LANGFUSE_CODEX_FAIL_ON_ERROR": "true",
-        "NODE_EXTRA_CA_CERTS": "/usr/local/share/ca-certificates/stean-ca.crt",
     }
     with tempfile.TemporaryDirectory(prefix="stean-codex-turn-") as work:
-        env["LANGFUSE_CODEX_METADATA"] = json.dumps(
-            {"codex.host": host, "codex.directory": work}
-        )
+        env = trace_env(host, work, env, strict=True)
         first = invoke(command, work, env, scenarios[0])
         second = invoke(command, work, env, scenarios[1], first["thread"])
     for completions, record in ((2, first), (4, second)):

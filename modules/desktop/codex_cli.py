@@ -91,7 +91,27 @@ def viewer(args, tty):
     ]
 
 
-def target(args):
+def tracing(args, host, home, env):
+    # Administrative commands, especially plugin installation, can run before
+    # enrollment. Never change options passed explicitly by the simulator.
+    if (
+        args[:1] == ["--no-daemon"]
+        or any(arg in {"--version", "-V", "--help", "-h"} for arg in args)
+        or (args and args[0] in {"plugin", "mcp", "login", "logout", "app-server"})
+        or home != Path("/home/operator")
+        or host not in TARGETS
+    ):
+        return [], env
+    sys.path.insert(0, str(ROOT / "modules/telemetry"))
+    import mock_tracing
+
+    if not mock_tracing.enrolled(home, env):
+        return [], env
+    options = [part for value in mock_tracing.overrides(host) for part in ("-c", value)]
+    return options, mock_tracing.trace_env(host, os.getcwd(), env)
+
+
+def target(args, trace=()):
     # The simulation runner and the plugin installer already pass their own
     # explicitly pinned options. Never override their hook or tracing settings.
     if args[:1] == ["--no-daemon"]:
@@ -123,8 +143,7 @@ def target(args):
         "analytics.enabled=false",
         "-c",
         "feedback.enabled=false",
-        "--disable",
-        "hooks",
+        *(trace or ["--disable", "hooks"]),
         *args,
     ]
 
@@ -140,6 +159,7 @@ def main(args):
         install(role)
         return
     tty = sys.stdin.isatty() and sys.stdout.isatty()
+    env = os.environ
     if role == "viewer":
         command = viewer(args, tty)
         if tty:
@@ -148,13 +168,14 @@ def main(args):
                 flush=True,
             )
     else:
-        command = target(args)
+        options, env = tracing(args, role, Path.home(), env)
+        command = target(args, options)
         if tty and not args:
             print(
                 f"Stean {role.upper()}  ·  Isolated Codex fixtures. Try hi or .. for the directory",
                 flush=True,
             )
-    os.execv(command[0], command)
+    os.execve(command[0], command, env)
 
 
 if __name__ == "__main__":
