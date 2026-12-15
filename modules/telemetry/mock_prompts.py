@@ -24,6 +24,7 @@ SYNOPSIS = {
     "langfuse": "Live aggregate reports from the guest’s Langfuse project.",
     "game": "Open-source Linux games and emulators paired with homebrew ROMs.",
     "ss": "Windowed screensaver collections. No idle or lock settings change.",
+    "img": "Browse original artwork, prompts, diagrams and interface studies.",
     "tts": "Speak one line on Strix with .tts voice text. CPU and CUDA voices.",
     "spindle": "Runspindle sites, fullscreen in this guest. Type .spindle for home.",
     "mlabs": "Meeting Lab sites, fullscreen in this guest. .mlab also works.",

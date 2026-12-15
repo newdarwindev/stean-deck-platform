@@ -71,6 +71,8 @@ def message(key, role, output):
     if family in ("game", "ss", "js", "elisp"):
         return status + "\n\n" + render(family, name)
     if family == "img":
+        if status.startswith("Already open"):
+            status = "Selected in the gallery on " + role.upper()
         return f"**{title(key)}**  \n{status}\n\n{entries(family)[name]['body']}\n\nUse ← and → to browse. Esc closes the gallery."
     return f"**{title(key)}**  \n{status}\n\nUse the PDF’s bookmarks or search the website by command and topic."
 
@@ -145,6 +147,9 @@ def spawn(key, folder):
     family, name, variant = parse(key)
     py = "/usr/bin/python3"
     if family == "guide":
+        for fmt, file in (("pdf", "stean-fixtures.pdf"), ("html", "index.html")):
+            if name in (fmt, "both") and not (GUIDE_ROOT / file).is_file():
+                raise FileNotFoundError("Guide is not installed")
         if name in ("pdf", "both"):
             yield reader(GUIDE_ROOT / "stean-fixtures.pdf")
         if name in ("html", "both"):
@@ -277,8 +282,27 @@ def dialog(key, error=False):
     Gtk.main()
 
 
+def select_art(wid, name):
+    if name not in entries("img"):
+        raise ValueError("No such artwork")
+    subprocess.run(
+        ["xprop", "-id", wid, "-f", "_STEAN_ART", "8u", "-set", "_STEAN_ART", name],
+        check=True,
+        timeout=2,
+    )
+    expected = f'_NET_WM_NAME(UTF8_STRING) = "Stean Studio · {name}"'
+    for _ in range(20):
+        title = subprocess.check_output(
+            ["xprop", "-id", wid, "_NET_WM_NAME"], timeout=2, text=True
+        ).strip()
+        if title == expected:
+            return True
+        time.sleep(0.08)
+    return False
+
+
 def launch(key, ticket):
-    family, _, _ = parse(key)
+    family, name, _ = parse(key)
     base = runtime()
     base.mkdir(mode=0o700, exist_ok=True)
     notice = base / ticket
@@ -288,13 +312,6 @@ def launch(key, ticket):
         tmp.write_text(state)
         tmp.replace(notice)
 
-    if family in mock_sites.SITES:
-        try:
-            receipt(mock_sites.request(key, ticket, base))
-        except (OSError, ValueError, subprocess.SubprocessError):
-            receipt("failed")
-        return
-
     for old in base.iterdir():
         if re.fullmatch("[0-9a-f]{32}", old.name):
             try:
@@ -302,7 +319,15 @@ def launch(key, ticket):
                     old.unlink(missing_ok=True)
             except OSError:
                 pass
-    with (base / (key + ".lock")).open("a+") as lock:
+    if family in mock_sites.SITES:
+        try:
+            receipt(mock_sites.request(key, ticket, base))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            receipt("failed")
+        return
+
+    lock_name = family if family == "img" else key
+    with (base / (lock_name + ".lock")).open("a+") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -312,6 +337,14 @@ def launch(key, ticket):
                 for wid in lock.read().split()
                 if re.fullmatch("0x[0-9a-f]+", wid) and wid in windows()
             ]
+            if family == "img" and ids:
+                try:
+                    if not select_art(ids[0], name):
+                        receipt("failed")
+                        return
+                except (OSError, subprocess.SubprocessError):
+                    receipt("failed")
+                    return
             for wid in ids:
                 subprocess.run(["wmctrl", "-ia", wid], timeout=3)
             receipt("focused" if ids else "preparing")

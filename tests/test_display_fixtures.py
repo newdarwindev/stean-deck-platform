@@ -101,6 +101,58 @@ class TestDisplayFixtures(unittest.TestCase):
                 self.assertEqual(show.request("game-xjump"), "opened")
             self.assertFalse(list(folder.iterdir()))
 
+    def test_guide_does_not_open_a_partial_or_blank_pair(self):
+        with (
+            TemporaryDirectory() as t,
+            patch.object(show, "GUIDE_ROOT", Path(t)),
+            patch.object(show, "reader") as reader,
+            patch.object(show, "browser") as browser,
+        ):
+            (Path(t) / "stean-fixtures.pdf").touch()
+            with self.assertRaises(FileNotFoundError):
+                list(show.spawn("guide-both", Path(t)))
+            reader.assert_not_called()
+            browser.assert_not_called()
+
+    def test_art_gallery_has_every_cell_and_valid_distinct_vectors(self):
+        import struct
+        import xml.etree.ElementTree as ET
+        from fixtures.img import scenes
+
+        book = show.entries("img")
+        self.assertEqual(len(book), 30)
+        for sheet in ("atlas", "blueprints"):
+            data = (show.ROOT / "img" / (sheet + ".png")).read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II", data[16:24]), (1254, 1254))
+            self.assertEqual(
+                sorted(
+                    item["cell"] for item in book.values() if item.get("sheet") == sheet
+                ),
+                list(range(9)),
+            )
+        diagrams = [
+            scenes.draw(item["scene"]) for item in book.values() if "scene" in item
+        ]
+        self.assertEqual(len(set(diagrams)), 12)
+        self.assertTrue(all(ET.fromstring(v).tag.endswith("svg") for v in diagrams))
+
+    def test_gallery_requires_exact_selection_acknowledgment(self):
+        with (
+            patch.object(show.subprocess, "run") as send,
+            patch.object(
+                show.subprocess,
+                "check_output",
+                return_value='_NET_WM_NAME(UTF8_STRING) = "Stean Studio · rail"',
+            ),
+            patch.object(show.time, "sleep"),
+        ):
+            self.assertFalse(show.select_art("0x71", "garden"))
+            self.assertTrue(show.select_art("0x71", "rail"))
+            self.assertEqual(send.call_args.args[0][-2:], ["_STEAN_ART", "rail"])
+            with self.assertRaises(ValueError):
+                show.select_art("0x71", "invalid")
+
     def test_window_detection_ignores_the_progress_indicator(self):
         class Program:
             pid = 20

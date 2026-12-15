@@ -1,0 +1,200 @@
+{
+  "pilot": {
+    "title": "Last ferry",
+    "body": "A young adult courier in a tangerine flight helmet watches the last ferry leave. Cel shading, amber goggles, wind and late-summer clouds.",
+    "style": "Anime · golden hour",
+    "sheet": "atlas",
+    "cell": 0
+  },
+  "night-train": {
+    "title": "Twenty past midnight",
+    "body": "A lone commuter on a rain-glazed elevated platform. Deep blue towers and pink reflections lead into the distance.",
+    "style": "Anime · neon noir",
+    "sheet": "atlas",
+    "cell": 1
+  },
+  "seaside": {
+    "title": "A table by the sea",
+    "body": "A white cat looks out at the bay from a sunlit kitchen. Paint the shadows of the vines across the breakfast table.",
+    "style": "Anime · everyday life",
+    "sheet": "atlas",
+    "cell": 2
+  },
+  "rider": {
+    "title": "Ridge descent",
+    "body": "An adult mountain biker leans into a steep trail. Use high-contrast brushwork, tight halftones and diagonal speed lines.",
+    "style": "Manga · black ink",
+    "sheet": "atlas",
+    "cell": 3
+  },
+  "garden": {
+    "title": "Solar gardener",
+    "body": "A small maintenance robot examines sunflowers under a glass dome. Earth hangs in the distance. Hard-surface details in ivory and gold.",
+    "style": "Mecha · orbital garden",
+    "sheet": "atlas",
+    "cell": 4
+  },
+  "lanterns": {
+    "title": "The festival",
+    "body": "Hand-painted indigo sky above a summer festival. A visitor in a floral robe watches paper lanterns float over the shrine.",
+    "style": "Anime · night painting",
+    "sheet": "atlas",
+    "cell": 5
+  },
+  "tea": {
+    "title": "One cup of tea",
+    "body": "A cheerful tanuki serves green tea at a woodland café. A soft blue apron, cheerful cheeks and warm wood grain.",
+    "style": "Chibi · café",
+    "sheet": "atlas",
+    "cell": 6
+  },
+  "shuttle": {
+    "title": "The long orbit",
+    "body": "An ivory shuttle crosses the rings of a peach-colored planet. A vintage space-travel poster with grainy gouache and crisp silhouettes.",
+    "style": "Retro science fiction",
+    "sheet": "atlas",
+    "cell": 7
+  },
+  "stag": {
+    "title": "November moon",
+    "body": "A white stag framed by bright maple leaves and a crescent moon. Flat vermilion, ink and gold, with a curling river of mist.",
+    "style": "Woodblock · autumn",
+    "sheet": "atlas",
+    "cell": 8
+  },
+  "observatory": {
+    "title": "On the meridian",
+    "body": "Cut through a hilltop observatory to reveal the telescope, domed roof, circular stairs and the bedrock below.",
+    "style": "Blueprint · section",
+    "sheet": "blueprints",
+    "cell": 0
+  },
+  "watch": {
+    "title": "A minute in pieces",
+    "body": "Explode a wristwatch into floating gears, hands, crystal and bezel. Indigo drafting ink on warm ivory paper.",
+    "style": "Blueprint · watchmaking",
+    "sheet": "blueprints",
+    "cell": 1
+  },
+  "brewer": {
+    "title": "First pour",
+    "body": "Draw the section of a pour-over brewer with glass carafe, fluted cone and a side study of steam and filters.",
+    "style": "Blueprint · industrial design",
+    "sheet": "blueprints",
+    "cell": 2
+  },
+  "bridge": {
+    "title": "The garden crossing",
+    "body": "Show a Japanese footbridge in perspective. Include the plan, elevation and an enlarged detail of the timber joint.",
+    "style": "Blueprint · joinery",
+    "sheet": "blueprints",
+    "cell": 3
+  },
+  "console": {
+    "title": "Pocket console",
+    "body": "Separate a folding console into translucent layers of circuit boards, controls, case and dual screens on cobalt paper.",
+    "style": "Blueprint · electronics",
+    "sheet": "blueprints",
+    "cell": 4
+  },
+  "glasshouse": {
+    "title": "Winter garden",
+    "body": "Victorian greenhouse in a detailed pen elevation. Show glazing bars, iron finials, a ridge detail and potted plants.",
+    "style": "Blueprint · architecture",
+    "sheet": "blueprints",
+    "cell": 5
+  },
+  "rover": {
+    "title": "Botany on wheels",
+    "body": "Six-wheeled garden robot carrying a flower in a bell jar. Axonometric view and separate wheel and motor studies.",
+    "style": "Blueprint · mechanics",
+    "sheet": "blueprints",
+    "cell": 6
+  },
+  "music-box": {
+    "title": "The brass cylinder",
+    "body": "A wind-up music box with an inlaid case, polished brass comb and cylinder. Draw the crank as a separate assembly.",
+    "style": "Blueprint · cutaway",
+    "sheet": "blueprints",
+    "cell": 7
+  },
+  "lighthouse": {
+    "title": "At the edge of land",
+    "body": "Draw a lighthouse in architectural section with a bright lantern, a spiral staircase and a foundation cut into the rocks.",
+    "style": "Blueprint · coastal engineering",
+    "sheet": "blueprints",
+    "cell": 8
+  },
+  "topology": {
+    "title": "A private workstation",
+    "body": "A network diagram of the Strix workstation. Show the viewer, the two independent guests and the nested kiosk.",
+    "style": "Diagram · topology",
+    "scene": "topology"
+  },
+  "trace": {
+    "title": "From turn to trace",
+    "body": "Draw a sequence diagram of an isolated Codex tool call, including the fixture service, a local tool and Langfuse.",
+    "style": "Diagram · sequence",
+    "scene": "trace"
+  },
+  "phases": {
+    "title": "The lunar month",
+    "body": "Eight phases around a circular orbit. Use ivory, deep blue and a small gold sun. Mark new and full moons.",
+    "style": "Diagram · astronomy",
+    "scene": "phases"
+  },
+  "rail": {
+    "title": "The harbor line",
+    "body": "A fictional waterfront transit map with three colored lines. Show transfer stations and a simple legend.",
+    "style": "Diagram · transit",
+    "scene": "rail"
+  },
+  "values": {
+    "title": "A year in color",
+    "body": "Plot a year of fictional reading activity as a calendar of tiny squares with a green intensity scale.",
+    "style": "Diagram · calendar",
+    "scene": "values"
+  },
+  "spectrum": {
+    "title": "Concert pitch",
+    "body": "Compare a sine wave, the first three harmonics and their sum. Draw a period marker against a paper grid.",
+    "style": "Diagram · acoustics",
+    "scene": "spectrum"
+  },
+  "mix": {
+    "title": "After hours",
+    "body": "Design a dark mixer with backlit faders, animated-looking meters, a music timeline and a transport strip.",
+    "style": "Interface · sound",
+    "scene": "mix"
+  },
+  "forecast": {
+    "title": "Cape weather",
+    "body": "A marine forecast on pale blue paper. Pair a tide chart with an illustrated sun, temperature and wind readings.",
+    "style": "Interface · weather",
+    "scene": "forecast"
+  },
+  "orbit": {
+    "title": "Orbit desk",
+    "body": "A tracking console for a fictional survey satellite. Use cyan orbital paths, longitude lines and a pass schedule.",
+    "style": "Interface · mission",
+    "scene": "orbit"
+  },
+  "reading": {
+    "title": "Field notes",
+    "body": "A warm editorial reading list with color-block book spines, quiet serif headlines and progress marks.",
+    "style": "Interface · library",
+    "scene": "reading"
+  },
+  "journey": {
+    "title": "A coastal itinerary",
+    "body": "A compact rail app with a journey timeline, ticket details, a perforated stub and a car and seat assignment.",
+    "style": "Interface · tickets",
+    "scene": "journey"
+  },
+  "patches": {
+    "title": "Color laboratory",
+    "body": "A contemporary color sampler with swatches from a night garden. Show hex values, a tonal scale and the selected contrast pair.",
+    "style": "Interface · palette",
+    "scene": "patches"
+  }
+}
