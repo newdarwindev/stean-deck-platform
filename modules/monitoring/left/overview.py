@@ -3,12 +3,47 @@
 from datetime import datetime, timezone
 from html import escape
 import json
+import os
+import time
 from pathlib import Path
 import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observations_api import Project
+from pages import page
+
+
+def inventory(project, path):
+    """Keep only IDs and timestamps in an owner-only checkpoint outside the web root."""
+    try:
+        state = json.loads(path.read_text())
+        age = time.time() - state["fullAt"]
+        if state["project"] == project.project and 0 <= age < 3600:
+            project._checked_at = datetime.fromisoformat(state["checked"])
+            project._full_at = time.monotonic() - age
+            project._snapshot = {
+                env: dict(item, traces=set(item["traces"]))
+                for env, item in state["values"].items()
+            }
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    result = project.inventory()
+    payload = dict(
+        project=project.project,
+        checked=project._checked_at.isoformat(),
+        fullAt=time.time() - (time.monotonic() - project._full_at),
+        values={
+            env: dict(item, traces=sorted(item["traces"]))
+            for env, item in result.items()
+        },
+    )
+    temp = path.with_suffix(".tmp")
+    with temp.open("w") as stream:
+        os.fchmod(stream.fileno(), 0o600)
+        json.dump(payload, stream)
+    temp.replace(path)
+    return result
 
 
 def publish(dest):
@@ -19,13 +54,21 @@ def publish(dest):
         )
 
     activity = []
-    for file in ("monitor.json", "archive.json"):
+    for file in ("monitor.json", "diagnostics.json", "archive.json"):
         config = Path("/home/operator/.config/stean") / file
         try:
             project = Project(config)
-            for env, item in project.inventory().items():
+            entries = inventory(project, dest.parent / ("inventory-" + file))
+            for env, item in entries.items():
                 activity.append(
-                    (project.project, env, len(item["traces"]), item["latest"])
+                    (
+                        "Diagnostics"
+                        if file == "diagnostics.json"
+                        else project.project,
+                        env,
+                        len(item["traces"]),
+                        item["latest"][:19].replace("T", " "),
+                    )
                 )
         except (OSError, ValueError, KeyError):
             activity.append((file, "Unavailable", "—", "—"))
@@ -89,7 +132,12 @@ def publish(dest):
             [(r["name"], r["status"]) for r in fleet["runners"]],
         ),
     ]
-    html = "<meta charset=utf-8><meta http-equiv=refresh content=30><title>Deck overview</title><style>body{color:#edf3fc;background:#101923;font:15px sans-serif}h2,a{color:#67dfff}th,td{text-align:left;padding:4px 12px 4px 0}table{border-collapse:collapse}</style><h1>Deck overview</h1>"
+    html = page(
+        "Deck overview",
+        "Activity & device usage",
+        "Stean Deck   /   Homarr",
+        refresh=True,
+    )
     for name, columns, data in sections:
         html += (
             f"<h2>{name}</h2><table><tr>"

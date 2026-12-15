@@ -54,6 +54,9 @@ def desktop():
     gi.require_version("Gtk", "3.0")
     from gi.repository import GLib, Gtk
 
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from design import label, style, tone
+
     headers = (
         "Device",
         "Total tokens",
@@ -63,10 +66,22 @@ def desktop():
         "Submitted · UTC",
     )
     window = Gtk.Window(title="Usage by device")
-    window.set_default_size(700, 330)
+    style(window, compact=True)
+    window.set_focus_on_map(True)
+    screen = window.get_screen()
+    window.set_default_size(
+        min(760, screen.get_width() - 40), min(270, screen.get_height() - 32)
+    )
+    window.set_position(Gtk.WindowPosition.CENTER)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
     window.add(box)
-    status = Gtk.Label(label="Connecting to Tokscale")
+    stripe = Gtk.Box(spacing=8)
+    stripe.pack_start(label("Tokscale   /   Usage by device", "title"), True, True, 0)
+    dismiss = Gtk.Button(label="Close")
+    dismiss.connect("clicked", lambda *_: window.destroy())
+    stripe.pack_end(dismiss, False, False, 0)
+    box.pack_start(stripe, False, False, 0)
+    status = label("Connecting to Tokscale", "muted")
     box.pack_start(status, False, False, 0)
     store = Gtk.ListStore(*([str] * len(headers)))
     view = Gtk.TreeView(model=store)
@@ -85,11 +100,13 @@ def desktop():
         nonlocal busy, last
         busy = False
         if rows is None:
+            tone(status, "warning")
             status.set_text(f"Stale · {last}" if last else "Tokscale unavailable")
             return False
         last = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+        tone(status, "live")
         status.set_text(
-            f"{len(rows)} devices · {last}"
+            f"{len(rows)} devices   ·   {sum(r['totalTokens'] for r in rows):,} tokens   ·   {last}"
             if rows
             else "No devices have submitted usage"
         )

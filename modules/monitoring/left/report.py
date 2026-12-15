@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import time
+from pages import page
 
 
 def collect():
@@ -44,6 +45,20 @@ def collect():
             value = data.get(key)
             if value == []:
                 content = "No recorded incidents"
+            elif key.endswith("Queue") and isinstance(value, dict):
+                labels = []
+                for project, sample in (
+                    ("Conversations", value),
+                    ("Diagnostics", value.get("diagnostics") or {}),
+                ):
+                    pct = sample.get("percent")
+                    occupancy = f"{pct:.2f}%" if pct is not None else "Unavailable"
+                    status = " · occupancy warning" if sample.get("warning") else ""
+                    sent = sample.get("sent")
+                    labels.append(
+                        f"{project}   {occupancy}{status}   ·   sent {sent if sent is not None else 'unknown'}"
+                    )
+                content = "\n".join(labels)
             elif isinstance(value, dict):
                 content = "\n".join(
                     f"{field}   {reading if reading is not None else 'Unknown'}"
@@ -76,8 +91,11 @@ def collect():
     target = dest / "report.html"
     tmp = target.with_suffix(".new")
     tmp.write_text(
-        "<meta charset=utf-8><title>Cluster monitor</title><style>body{background:#101923;color:#edf3fc;font:16px sans-serif;padding:24px}h2{color:#67dfff}</style><h1>Cluster monitor</h1><p><a href='home.html'>Deck home</a> · <a href='https://localhost:8443'>Langfuse</a> · <a href='https://localhost:8445'>Usage</a></p>"
-        + datetime.now(timezone.utc).isoformat()
+        page("Cluster monitor", "Cluster monitor", "Stean Deck   /   Left")
+        + "<p><a href='home.html'>Deck home</a> · <a href='https://localhost:8444/deck/overview.html'>Usage and inventory</a></p>"
+        + "<p>Updated "
+        + datetime.now(timezone.utc).strftime("%Y-%m-%d · %H:%M:%S UTC")
+        + "</p>"
         + "".join(sections)
     )
     tmp.replace(target)

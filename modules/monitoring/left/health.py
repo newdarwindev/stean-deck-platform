@@ -117,9 +117,6 @@ def queue(ns, app):
         exporters = metrics(f.read(2**20).decode())
     if not exporters:
         raise ValueError("Queue metrics missing")
-    value = exporters["otlphttp/langfuse"]
-    size, cap = value.get("queue_size"), value.get("queue_capacity")
-    percent = 100 * size / cap if size is not None and cap else None
     retries = None
     try:
         logs = subprocess.check_output(
@@ -143,6 +140,17 @@ def queue(ns, app):
         )
     except ERRORS:
         pass
+    conversations = queue_sample(exporters.get("otlphttp/langfuse", {}))
+    conversations["diagnostics"] = queue_sample(
+        exporters.get("otlphttp/diagnostics", {})
+    )
+    conversations["retryLogEntries5m"] = retries
+    return conversations
+
+
+def queue_sample(value):
+    size, cap = value.get("queue_size"), value.get("queue_capacity")
+    percent = 100 * size / cap if size is not None and cap else None
     return dict(
         bytes=size,
         capacityBytes=cap,
@@ -151,7 +159,6 @@ def queue(ns, app):
         enqueueFailed=value.get("enqueue_failed_spans"),
         sendFailed=value.get("send_failed_spans"),
         sent=value.get("sent_spans"),
-        retryLogEntries5m=retries,
     )
 
 
@@ -249,10 +256,14 @@ def collect():
             data[name] = fn()
             if name.endswith("Queue"):
                 previous = old.get(name) or {}
-                a, b = previous.get("bytes"), data[name]["bytes"]
-                data[name]["drainedBytesSinceSample"] = (
-                    max(0, a - b) if a is not None and b is not None else None
-                )
+                for before, current in (
+                    (previous, data[name]),
+                    (previous.get("diagnostics") or {}, data[name]["diagnostics"]),
+                ):
+                    a, b = before.get("bytes"), current["bytes"]
+                    current["drainedBytesSinceSample"] = (
+                        max(0, a - b) if a is not None and b is not None else None
+                    )
         except ERRORS + (StopIteration,):
             data[name] = None
     tmp = target.with_suffix(".new")

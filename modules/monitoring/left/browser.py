@@ -200,4 +200,10 @@ if __name__ == "__main__":
     parser.add_argument("--home", action="store_true")
     parser.add_argument("--background", action="store_true")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    run(parser.parse_args())
+    args = parser.parse_args()
+    if Path("/opt/stean/.persistent-workstation").exists():
+        from browsers import request
+
+        request("portal" if args.home else "native")
+    else:
+        run(args)
