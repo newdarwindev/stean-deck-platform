@@ -134,8 +134,8 @@ mv -f "$file" {shlex.quote(name)}""",
 def main(action):
     target = os.environ.get("TARGET_HOST", "bazzite")
     profile, platform = selection(target, os.environ.get("SDP_PROFILE"))
-    if action == "verify-displays" and platform != "kali":
-        raise ValueError("The live resize gate requires the retained Strix viewer")
+    if action in {"verify-input", "verify-displays"} and platform != "kali":
+        raise ValueError("The live display gate requires the retained Strix viewer")
     ssh = [*SSH, target]
     actual = output(*ssh, "set -eu; . /etc/os-release; printf '%s' \"$ID\"")
     if actual != platform:
@@ -152,6 +152,7 @@ def main(action):
         "simulate-codex": "python3 tests/mock_check.py",
         "verify": "make verify",
         "verify-displays": "python3 tests/display_check.py",
+        "verify-input": "python3 tests/input_check.py",
         "qualify": "python3 platform/qualify.py",
     }[action]
     check = f'test "$(python3 platform/fingerprint.py)" = {fingerprint(ROOT)} || {{ echo "Source differs. Run make target." >&2; exit 1; }}'

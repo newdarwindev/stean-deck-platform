@@ -19,6 +19,43 @@ ENABLED = 'Device Node (262):    "/dev/input/event1"\nDevice Enabled (176):\t1'
 
 
 class SeatTests(unittest.TestCase):
+    def test_probe_targets_only_an_isolated_window(self):
+        import input_check
+
+        for env in (
+            {"DISPLAY": ":0", "STEAN_PRIVATE_TEST": "1"},
+            {"DISPLAY": ":1"},
+            {},
+        ):
+            with (
+                patch.dict("os.environ", env, clear=True),
+                patch("input_check.run") as run,
+            ):
+                with self.assertRaises(RuntimeError):
+                    input_check.exercise(None, 3)
+                run.assert_not_called()
+        for w, h in [
+            (1280, 800),
+            (1365, 769),
+            (1920, 1080),
+            (1920, 1200),
+            (2560, 1600),
+        ]:
+            for role in ["left", "right", "viewer"]:
+                x, y = input_check.point(role, w, h)
+                if role == "viewer":
+                    self.assertGreater(y - 52, h * 72 // 100)
+                    self.assertLess(y + 52, h)
+                else:
+                    self.assertEqual(x < w // 2, role == "left")
+                    self.assertLess(y + 52, h * 72 // 100)
+        for fn, args in [
+            (input_check.point, (1920, 1080)),
+            (input_check.remote, ("cmd",)),
+        ]:
+            with self.assertRaises(ValueError):
+                fn("host", *args)
+
     def test_existing_driverless_image_is_rejected(self):
         props = Mock(return_value=ENABLED)
         self.assertFalse(input_seat.devices(LIST.split("VirtualPS")[0], props))

@@ -15,9 +15,11 @@ export TMPDIR := $(CONFIG_TMPDIR)
 endif
 export SDP_STATE := $(STATE)
 .PHONY: preflight media render factories stage machines clusters workloads desktops verify deploy test
-.PHONY: qualify verify-target verify-displays refresh bootstrap-guard
+.PHONY: qualify verify-target verify-input verify-displays refresh bootstrap-guard
 qualify:
 	@$(PYTHON) platform/controller.py qualify
+verify-input:
+	@$(PYTHON) platform/controller.py verify-input
 verify-displays:
 	@$(PYTHON) platform/controller.py verify-displays
 verify-target:
