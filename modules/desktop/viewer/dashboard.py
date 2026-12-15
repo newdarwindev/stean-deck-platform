@@ -88,7 +88,7 @@ class Dashboard:
         width, height = map(int, query("xdotool", "getdisplaygeometry").split())
         rows = {}
         windows = query("wmctrl", "-lG").splitlines()
-        self.panels.check(windows, height)
+        self.panels.check(windows, height, width)
         for line in windows:
             row = line.split(None, 7)
             if len(row) == 8 and row[7] in CLIENTS:

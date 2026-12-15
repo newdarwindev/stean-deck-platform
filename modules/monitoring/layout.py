@@ -246,7 +246,7 @@ def main():
                 last_area = area
             seen = {}
             entries = output("wmctrl", "-lG").splitlines()
-            panels.check(entries, h)
+            panels.check(entries, h, w)
             for line in entries:
                 parts = line.split(None, 7)
                 if len(parts) < 8 or parts[7] not in frames:
