@@ -76,6 +76,9 @@ After=stean-monitor-tmux.service
 UNIT
 fi
 
+if [[ "$role" == right ]]; then
+    bash "$base/monitoring/right/install-journal.sh"
+fi
 if [[ "$role" == left ]]; then
     bash "$base/monitoring/left/install-graphs.sh"
     dir=/home/operator/.local/share/applications

@@ -22,8 +22,13 @@ LOCK = Path(__file__).with_name("ui-sources.json")
 PREFIX = "packaged"
 MAX_FILE = 8 * 1024 * 1024
 SOURCE_PATHS = {
-    ".local/bin/monitoring-terminal-layout",
-    ".config/strix-observe/tmux.conf",
+    "strix-observe": {
+        ".local/bin/monitoring-terminal-layout",
+        ".local/bin/strix-observe-open",
+        ".local/bin/strix-observe",
+        ".config/strix-observe/tmux.conf",
+    },
+    "codex-agents": {".local/bin/codex-agents-desktop"},
 }
 
 
@@ -59,9 +64,9 @@ def manifest():
         }:
             raise ValueError("Invalid package or deployment role")
         if spec.get("installed"):
-            if set(spec["files"]) != SOURCE_PATHS or name != "strix-observe":
+            if set(spec["files"]) != SOURCE_PATHS.get(name):
                 raise ValueError(
-                    "Only the two reviewed Strix UI files may be packaged locally"
+                    "Only the reviewed Strix UI files may be packaged locally"
                 )
         else:
             if not re.fullmatch(

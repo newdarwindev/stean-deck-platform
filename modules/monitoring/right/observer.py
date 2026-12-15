@@ -1,4 +1,4 @@
-"""Concise read-only live views for STRIX OBSERVE's Overview, Storage and Logs."""
+"""Read-only data readers for the pane layout from the packaged STRIX OBSERVE."""
 
 from datetime import datetime, timezone
 import json
@@ -9,8 +9,10 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "desktop/target"), str(ROOT / "monitoring")]
-from metrics import HOST, host_sample, memory, run, running
+from metrics import HOST, host_sample, memory, run
 from terminal_view import watch, AMBER, GREEN, MUTED, PURPLE, RED, tone
+import journal_view
+import fleet
 
 
 def system(names, user=False):
@@ -20,6 +22,15 @@ def system(names, user=False):
     return dict(
         zip(names, states if len(states) == len(names) else ["unknown"] * len(names))
     )
+
+
+def services(view, items):
+    for name, state in items.items():
+        view.pair(
+            name,
+            state,
+            GREEN if state == "active" else RED if state == "failed" else AMBER,
+        )
 
 
 def cluster():
@@ -40,147 +51,164 @@ def cluster():
         node=node,
         pods=pods,
         usage=memory(),
-        services=system(
-            [
-                "k3s",
-                "docker",
-                "stean-source-forward",
-                "stean-mock-llm",
-                "stean-usage.timer",
-            ]
-        ),
+        stamp=datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
     )
-
-
-def services(view, items):
-    for name, state in items.items():
-        view.pair(
-            name,
-            state,
-            GREEN if state == "active" else RED if state == "failed" else AMBER,
-        )
 
 
 def draw_cluster(view, data):
-    view.section("STRIX OBSERVE   /   RIGHT")
-    node = data.get("node")
-    columns = node.split() if node else []
-    view.pair(
-        "K3s  ·  " + (columns[0] if columns else "node"),
-        columns[1] if len(columns) > 1 else "unavailable",
-        GREEN if len(columns) > 1 and columns[1] == "Ready" else AMBER,
-    )
+    node = (data.get("node") or "").split()
     usage = data["usage"]
+    ready = node[1] if len(node) > 1 else "unavailable"
+    name = node[0] if node else "node"
     view.pair(
-        "Available memory", f"{usage['availableMiB']:,} MiB", tone(usage["memory"])
+        f"K3s · {name}   {ready}     {usage['availableMiB']:,} MiB available",
+        data.get("stamp", ""),
+        GREEN if ready == "Ready" else AMBER,
     )
-    view.line()
-    view.section("KUBERNETES")
     if not data["pods"]:
         view.line("No current pod sample", AMBER)
-    for name, count, status in data["pods"][: max(2, view.height - 14)]:
-        healthy = status == "Running" and count.split("/")[0] == count.split("/")[-1]
-        view.pair(
-            name,
-            count + "  " + ("ready" if healthy else status),
-            GREEN if healthy else AMBER,
+        return
+    rows = []
+    for name, count, status in data["pods"]:
+        healthy = (
+            status == "Running" and count.partition("/")[0] == count.partition("/")[2]
         )
-    view.line()
-    view.section("SYSTEM SERVICES")
-    services(view, data["services"])
-    view.line()
-    view.line("Alt+2   Resources", MUTED)
-    view.line("Alt+3   Repositories & Actions", MUTED)
-    view.line("Alt+4   Engineering KPIs", MUTED)
+        rows.append((name, count, status, healthy))
+    rows.sort(key=lambda row: row[3])
+    if len(rows) > view.height - 1 and view.width >= 72:
+        size = (view.width - 5) // 2
+        for i in range(0, len(rows), 2):
+            pair = rows[i : i + 2]
+            left, right = (
+                [(name[: size - 8] + "  " + count) for name, count, _, _ in pair] + [""]
+            )[:2]
+            view.pair(left, right, GREEN if all(row[3] for row in pair) else AMBER)
+    else:
+        for name, count, status, healthy in rows:
+            view.pair(name, f"{count}   {status}", GREEN if healthy else AMBER)
 
 
-def runtime():
-    slots = system(["sdp-slot@0", "sdp-slot@2"])
-    processes = run("ps", "-eo", "comm=")
-    vms = (
-        sum(line.strip().startswith("qemu-system") for line in processes.splitlines())
-        if processes
+def engine(kind):
+    output = run(
+        kind, "ps", "-a", "--format", "{{.Names}}|{{.State}}|{{.Status}}|{{.Image}}"
+    )
+    return (
+        [line.split("|", 3) for line in output.splitlines() if line.count("|") == 3]
+        if output is not None
         else None
     )
+
+
+def docker():
+    processes = run("ps", "-eo", "comm=")
     return dict(
-        docker=running("docker"),
-        podman=running("podman"),
-        slots=slots,
-        vms=vms,
-        user=system(["stean-fixture", "stean-shell", "stean-monitor-tmux"], True),
-        host=host_sample(),
-        updated=datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
+        rows=engine("docker"),
+        slots=system(["sdp-slot@0", "sdp-slot@2"]),
+        vms=sum(row.strip().startswith("qemu-system") for row in processes.splitlines())
+        if processes
+        else None,
     )
 
 
-def draw_runtime(view, data):
-    view.section("CONTAINERS")
-    for engine, label in (("docker", "Docker"), ("podman", "Rootless Podman")):
-        rows = data[engine]
-        if rows:
-            view.pair(label, rows[0], GREEN)
-            for name in rows[1:3]:
-                view.line(name)
-        else:
-            view.pair(label, "unavailable" if rows is None else "idle", AMBER)
-    view.line()
-    view.section("NESTED JOBS   /   LOCAL FIXTURE")
+def podman():
+    pods = run("podman", "pod", "ps", "-q")
+    return dict(
+        rows=engine("podman"),
+        pods=len(pods.splitlines()) if pods is not None else None,
+        host=host_sample(),
+    )
+
+
+def render_containers(view, data):
+    if not data["rows"]:
+        view.line(
+            "Engine unavailable" if data["rows"] is None else "No containers", AMBER
+        )
+        return
+    for name, state, status, image in data["rows"][: max(1, view.height - 4)]:
+        view.pair(name, state, GREEN if state.lower() == "running" else AMBER)
+        if view.height >= 6:
+            view.pair(image.rsplit("/", 1)[-1], status, MUTED)
+
+
+def draw_docker(view, data):
+    render_containers(view, data)
+    if view.height > 6:
+        view.line()
     view.pair(
-        "QEMU guests",
+        "Nested QEMU · guest",
         str(data["vms"]) if data["vms"] is not None else "unavailable",
         PURPLE,
     )
     services(view, data["slots"])
-    view.line()
-    view.section("USER SERVICES")
-    services(view, data["user"])
-    view.line()
-    view.section("STRIX   /   PHYSICAL HOST")
+
+
+def draw_podman(view, data):
+    render_containers(view, data)
     host = data.get("host") or {}
+    if view.height >= 6:
+        view.pair("Podman pods", str(data["pods"]) if data["pods"] is not None else "–")
+    if view.height > 7:
+        view.line()
     gpu = host.get("gpu")
     if gpu:
         view.pair(
-            "GPU",
+            "Strix GPU",
             f"{gpu['load']}%   {gpu['temperature']}°C",
             tone(gpu["temperature"], 75, 90),
         )
-        view.pair("GPU memory", f"{gpu['usedMiB']:,}/{gpu['totalMiB']:,} MiB")
+        if view.height >= 5:
+            view.pair("VRAM", f"{gpu['usedMiB']:,}/{gpu['totalMiB']:,} MiB")
     else:
-        view.pair("GPU", "unavailable", AMBER)
+        view.pair("Strix GPU", "unavailable", AMBER)
     value = host.get("runnerVMs")
-    view.pair(
-        "Runspindle VMs", str(value) if value is not None else "unavailable", PURPLE
+    view.pair("Runspindle VMs", str(value) if value is not None else "–", PURPLE)
+
+
+def system_units():
+    return system(
+        [
+            "k3s",
+            "docker",
+            "stean-source-forward",
+            "stean-mock-llm",
+            "stean-usage.timer",
+            "stean-journal.timer",
+            "ssh",
+            "xrdp",
+        ]
     )
-    view.line()
-    view.line("Sampled  " + data["updated"], MUTED)
+
+
+def user_units():
+    items = system(
+        ["stean-fixture", "stean-shell", "stean-monitor-tmux", "stean-ui"], True
+    )
+    try:
+        slots = fleet.slots(fleet.get("/snapshot"))
+    except (KeyError, ValueError, TypeError, OSError):
+        slots = ["Slot association unavailable"]
+    return items, slots
+
+
+def draw_user(view, data):
+    units, slots = data
+    services(view, units)
+    if view.height >= 9:
+        view.line()
+    for row in slots:
+        view.line(row, AMBER if "unverified" in row or "unavailable" in row else PURPLE)
 
 
 def storage():
-    usage = shutil.disk_usage("/")
     disks = run("lsblk", "-b", "-o", "NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS", "-J")
-    host = None
-    if host_sample() is not None:
-        host = json.loads(HOST.read_text())
-    activity = {}
-    for line in Path("/proc/diskstats").read_text().splitlines():
-        fields = line.split()
-        if fields[2].startswith(("vd", "sd", "nvme")) and fields[2][-1].isalpha():
-            activity[fields[2]] = (int(fields[5]), int(fields[9]))
     return dict(
-        usage=usage,
+        usage=shutil.disk_usage("/"),
         devices=json.loads(disks)["blockdevices"] if disks else [],
-        host=host,
-        time=time.monotonic(),
-        activity=activity,
     )
 
 
-previous = None
-
-
 def draw_storage(view, data):
-    global previous
-    view.section("STORAGE   /   RIGHT")
     usage = data["usage"]
     pct = round(usage.used * 100 / usage.total)
     view.pair(
@@ -189,6 +217,8 @@ def draw_storage(view, data):
         tone(pct, 90, 95),
     )
     for disk in data["devices"]:
+        if disk["type"] == "loop":
+            continue
         view.pair(
             disk["name"] + "   " + disk["type"], f"{disk['size'] / 1024**3:.1f} GiB"
         )
@@ -201,24 +231,14 @@ def draw_storage(view, data):
                 mounts,
                 MUTED,
             )
-    view.line()
-    view.section("BLOCK I/O   /   DELTA SINCE PREVIOUS SAMPLE")
-    if previous and data["time"] - previous["time"] > 0:
-        seconds = data["time"] - previous["time"]
-        for disk, now in data["activity"].items():
-            prior = previous["activity"].get(disk)
-            if prior:
-                read, write = [
-                    (a - b) * 512 / 1024 / seconds for a, b in zip(now, prior)
-                ]
-                view.pair(disk, f"read {read:,.1f}    write {write:,.1f} KiB/s")
-    else:
-        view.line("Measuring…", MUTED)
-    previous = data
-    view.line()
-    view.section("STRIX   /   PHYSICAL HOST")
-    sample = data.get("host")
-    if not sample:
+
+
+def pool():
+    return json.loads(HOST.read_bytes()) if host_sample() is not None else None
+
+
+def draw_pool(view, data):
+    if not data or not 0 <= time.time() - data["checked"] < 70:
         view.line("Host capacity sample stale or unavailable", AMBER)
         return
     for label, key, floor in (
@@ -226,63 +246,79 @@ def draw_storage(view, data):
         ("Stean filesystem", "dataFreeBytes", 90),
         ("Shared thin pool", "thinFreeBytes", 100),
     ):
-        free = sample[key] / 1024**3
+        free = data[key] / 1024**3
         view.pair(label, f"{free:,.1f} GiB free", GREEN if free >= floor else AMBER)
     for label, key in (
         ("Pool utilization", "poolDataPercent"),
         ("Pool metadata", "poolMetadataPercent"),
     ):
-        view.pair(label, f"{sample[key]:.1f}%", tone(sample[key], 90, 95))
-
-
-def journals():
-    fields = ["--no-pager", "--no-hostname", "-o", "short-iso", "-n", "24"]
-    return [
-        run(
-            "journalctl",
-            *fields,
-            "-u",
-            "k3s",
-            "-u",
-            "docker",
-            "-u",
-            "sdp-slot*",
-            "-u",
-            "stean-*",
+        view.pair(label, f"{data[key]:.1f}%", tone(data[key], 90, 95))
+    view.line(
+        "Sampled "
+        + datetime.fromtimestamp(data["checked"], timezone.utc).strftime(
+            "%H:%M:%S UTC"
         ),
-        run("journalctl", "--user", *fields, "-u", "stean-*"),
-    ]
+        MUTED,
+    )
 
 
-def draw_logs(view, samples):
-    for title, lines in zip(
-        ("SYSTEM JOURNAL   /   K3S · DOCKER · STEAN", "USER JOURNAL   /   STEAN"),
-        samples,
-    ):
-        view.section(title)
-        if lines is None:
-            view.line("Journal unavailable", AMBER)
-        else:
-            for row in lines.splitlines()[-max(1, (view.height - 4) // 2) :]:
-                text = (
-                    row[11:19] + "  " + row.split(" ", 1)[-1]
-                    if row[:2] == "20"
-                    else row
-                )
-                view.line(
-                    text,
-                    AMBER
-                    if any(w in text.lower() for w in ("error", "fail", "warn"))
-                    else MUTED,
-                )
-        view.line()
+def block_io():
+    activity = {}
+    for line in Path("/proc/diskstats").read_text().splitlines():
+        fields = line.split()
+        if fields[2].startswith(("vd", "sd")) and fields[2][-1].isalpha():
+            activity[fields[2]] = (int(fields[5]), int(fields[9]))
+    return time.monotonic(), activity
+
+
+def throughput():
+    stamp, totals = block_io()
+    before = getattr(throughput, "last", None)
+    throughput.last = stamp, totals
+    rates = {}
+    if before and stamp > before[0]:
+        for name, values in totals.items():
+            if name in before[1]:
+                rates[name] = [
+                    (a - b) * 512 / 1024 / (stamp - before[0])
+                    for a, b in zip(values, before[1][name])
+                ]
+    return rates
+
+
+def draw_io(view, rates):
+    if not rates:
+        view.line("Measuring read and write rates…", MUTED)
+    for disk, (read, write) in rates.items():
+        view.pair(disk + "  ·  read", f"{read:,.1f} KiB/s", GREEN)
+        view.pair(disk + "  ·  write", f"{write:,.1f} KiB/s", PURPLE)
+
+
+def draw_logs(view, records):
+    if not records:
+        view.line("No matching events this boot", MUTED)
+    for stamp, unit, priority, event in records[-view.height :]:
+        color = (
+            RED
+            if priority in ("EMERG", "ALERT", "CRIT", "ERROR")
+            else AMBER
+            if priority == "WARN"
+            else MUTED
+        )
+        view.line(f"{stamp}   {priority:<6}   {unit:<22}  {event}", color)
 
 
 if __name__ == "__main__":
-    collect, draw = {
-        "cluster": (cluster, draw_cluster),
-        "runtime": (runtime, draw_runtime),
-        "storage": (storage, draw_storage),
-        "logs": (journals, draw_logs),
+    collect, draw, interval = {
+        "cluster": (cluster, draw_cluster, 5),
+        "docker": (docker, draw_docker, 5),
+        "podman": (podman, draw_podman, 5),
+        "system": (system_units, services, 5),
+        "user": (user_units, draw_user, 5),
+        "filesystem": (storage, draw_storage, 15),
+        "pool": (pool, draw_pool, 15),
+        "io": (throughput, draw_io, 5),
+        "system-log": (journal_view.sample, draw_logs, 12),
+        "user-log": (lambda: journal_view.sample(True), draw_logs, 12),
     }[sys.argv[1]]
-    watch(collect, draw)
+    watch(collect, draw, interval)

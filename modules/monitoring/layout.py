@@ -1,6 +1,8 @@
 """Tile managed X11 frames in their guest workarea without activating a window."""
 
 import re
+import runpy
+from pathlib import Path
 import socket
 import subprocess
 import time
@@ -213,11 +215,30 @@ def monitor(role):
 
 
 def main():
+    source = (
+        Path(__file__).resolve().parents[2]
+        / "packaged/strix-observe/.local/bin/monitoring-terminal-layout"
+    )
+    tiles = runpy.run_path(str(source))["rdp_tiles"] if source.is_file() else None
     last = {}
+    last_area = None
     while True:
         try:
             x, y, w, h = workarea()
-            frames = positions(socket.gethostname().split(".")[0], w, h)
+            area = (x, y, w, h)
+            if last_area != area:
+                frames = positions(socket.gethostname().split(".")[0], w, h)
+                if tiles:
+                    # The reference reads the primary rdp* output and its real offsets.
+                    reference = tiles()
+                    if reference:
+                        for key, title in [
+                            ("strix", "STRIX OBSERVE"),
+                            ("agents", "Codex Agents"),
+                        ]:
+                            ox, oy, ww, hh = reference[key]
+                            frames[title] = (0, ox - x, oy - y, ww, hh)
+                last_area = area
             seen = {}
             for line in output("wmctrl", "-lG").splitlines():
                 parts = line.split(None, 7)

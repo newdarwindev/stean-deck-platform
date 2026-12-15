@@ -70,6 +70,7 @@ class Screen:
 def watch(collect, draw, interval=5):
     last = []
     frame = None
+    failed = False
     updated = 0
     deadline = 0
     size = None
@@ -81,6 +82,7 @@ def watch(collect, draw, interval=5):
             if refresh:
                 try:
                     frame = collect()
+                    failed = False
                     updated = time.monotonic()
                 except (
                     OSError,
@@ -90,8 +92,8 @@ def watch(collect, draw, interval=5):
                     IndexError,
                     subprocess.SubprocessError,
                 ):
-                    pass
-                deadline = now + interval
+                    failed = True
+                deadline = max(now + interval, time.monotonic() + 1)
             current = shutil.get_terminal_size()
             if refresh or current != size:
                 view = Screen(*current)
@@ -100,10 +102,15 @@ def watch(collect, draw, interval=5):
                     size = current
                     sys.stdout.write("\033[2J")
                 if not updated:
-                    view.line("Waiting for the first sample", AMBER)
+                    view.line(
+                        "Unavailable  ·  retrying"
+                        if failed
+                        else "Waiting for the first sample",
+                        AMBER,
+                    )
                 else:
                     draw(view, frame)
-                    if now - updated > interval * 2:
+                    if failed or now - updated > interval * 2:
                         view.rows[:1] = [" \033[33mSTALE   ·   retrying\033[0m"]
                 rows = (view.rows + [""] * current.lines)[: current.lines]
                 for n, row in enumerate(rows):

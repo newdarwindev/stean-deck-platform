@@ -12,7 +12,10 @@ sys.path[:0] = [str(BASE), str(BASE / "right")]
 from agent_activity import read_row
 from desktop import apps
 from layout import positions, target_frames
-from observer import draw_runtime, draw_cluster
+from observer import draw_docker, draw_podman, draw_cluster, draw_logs, throughput
+import observe
+import journal_view
+from unittest.mock import patch
 from terminal_view import fit, Screen
 
 
@@ -81,8 +84,8 @@ class ObserverTests(unittest.TestCase):
 
     def test_narrow_terminal_has_no_wrap_and_distinct_unavailable(self):
         runtime = dict(
-            docker=["stean-sample"],
-            podman=None,
+            rows=[["stean-sample", "running", "Up 2m", "fixture"]],
+            pods=None,
             user={},
             slots={},
             vms=2,
@@ -97,7 +100,8 @@ class ObserverTests(unittest.TestCase):
         )
         for width in (30, 38, 57, 68):
             for draw, sample, expected in (
-                (draw_runtime, runtime, "stean-sample"),
+                (draw_docker, runtime, "stean-sample"),
+                (draw_podman, runtime, "stean-sample"),
                 (draw_cluster, kube, "Ready"),
             ):
                 view = Screen(width, 22)
@@ -106,3 +110,54 @@ class ObserverTests(unittest.TestCase):
                 self.assertIn(expected, "".join(texts))
                 self.assertTrue(all(len(line) < width for line in texts), texts)
         self.assertNotIn("\x1b", fit("\x1b[0;1mhello", 20))
+
+    def test_journal_is_an_allowlist_including_user_events(self):
+        record = dict(
+            _SYSTEMD_UNIT="k3s.service",
+            PRIORITY="4",
+            MESSAGE="COMPACT compacted from 12 to 23 private",
+            __REALTIME_TIMESTAMP=10000000,
+        )
+        projected = journal_view.project(record)
+        self.assertEqual(projected[1:3], ["k3s", "WARN"])
+        self.assertIn("12 → 23", projected[-1])
+        self.assertNotIn("private", str(projected))
+        self.assertIsNone(journal_view.project(record, True))
+        record["_SYSTEMD_USER_UNIT"] = "stean-ui.service"
+        self.assertEqual(journal_view.project(record, True)[1], "stean-ui")
+        view = Screen(62, 2)
+        draw_logs(view, [projected] * 25)
+        self.assertEqual(len(view.rows), 2)
+        self.assertIsNone(journal_view.project(dict(record, _SYSTEMD_UNIT="outside")))
+
+    def test_observe_config_uses_only_readers_and_fails_on_unknown_layout(self):
+        commands = "\n".join(
+            ["    new-window -d -t =strix-observe: -n View /usr/bin/example"]
+            * len(observe.READERS)
+        )
+        out = observe.adapt(commands)
+        self.assertIn("--context local", out)
+        self.assertIn("--readonly", out)
+        self.assertNotIn("/usr/bin/example", out)
+        self.assertEqual(sum(observe.SHAPE.values()), 13)
+        for invalid in (
+            "",
+            commands + "\n    split-window -dv -t =strix-observe: /bin/sh",
+            commands + "\n/home/standard/.config",
+        ):
+            with self.assertRaises(ValueError):
+                observe.adapt(invalid)
+        self.assertFalse(
+            observe.legacy([("Overview", "%1", "bash", "shell")], "a" * 64, "0")
+        )
+
+    def test_block_delta_advances_only_on_data_refresh(self):
+        with (
+            patch(
+                "observer.block_io",
+                side_effect=[(10, {"vda": (10, 25)}), (15, {"vda": (30, 75)})],
+            ),
+            patch.object(throughput, "last", None, create=True),
+        ):
+            self.assertEqual(throughput(), {})
+            self.assertEqual(throughput(), {"vda": [2, 5]})

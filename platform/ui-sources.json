@@ -101,7 +101,9 @@
     "installed": true,
     "files": {
       ".config/strix-observe/tmux.conf": "2e117f50aec4f45ce3d9fde2c47879ed8e3a6fb392ebff7ed3880b526199a4cb",
-      ".local/bin/monitoring-terminal-layout": "94647c06fe6937226cf429c6482972e9c3ef0faa3102ed73788c9ef767d80278"
+      ".local/bin/monitoring-terminal-layout": "94647c06fe6937226cf429c6482972e9c3ef0faa3102ed73788c9ef767d80278",
+      ".local/bin/strix-observe-open": "213b45ec931fcf673f9ed73af1736ef23a5c68e11bfe28ce59361e74bf7f44de",
+      ".local/bin/strix-observe": "1bd4043225c885228b36571ba1fe1ef127393f9e0930c76c61e0932411c89075"
     }
   },
   "lima-workbench": {
@@ -114,6 +116,16 @@
     "files": {
       "remote-workspace.sh": "99d0b012d45bcb10124e84fb00f69e0e4f876f0b144ee3ce242e089f8225caa8",
       "remote-pane-metrics.sh": "886222880253aee68629f0ea000b4e736a39bf14c233db5419cb8b39157874aa"
+    }
+  },
+  "codex-agents": {
+    "roles": [
+      "left",
+      "right"
+    ],
+    "installed": true,
+    "files": {
+      ".local/bin/codex-agents-desktop": "6cac5facdb2db3b0be5614195fba349fbf089db83fb8d1ab55f3f8bf04c69a25"
     }
   }
 }

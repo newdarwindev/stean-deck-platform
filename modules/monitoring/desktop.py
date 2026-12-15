@@ -1,6 +1,7 @@
 """Own the monitoring applications for exactly one active target X11 session."""
 
 import os
+import re
 from pathlib import Path
 import signal
 import socket
@@ -17,7 +18,19 @@ RETRY = 4
 
 def terminal(name, command):
     width = workarea()[2]
-    size = "8.5" if width < 760 else "9.5" if width < 1110 else "10.5"
+    # Use the reviewed Strix launcher's type and colors. VTE renders Unicode
+    # and can share a real tmux session with other clients.
+    package = (
+        "codex-agents/.local/bin/codex-agents-desktop"
+        if name == "Codex Agents"
+        else "strix-observe/.local/bin/strix-observe-open"
+    )
+    prefs = (BASE.parents[1] / "packaged" / package).read_text()
+    bg, fg = re.search(
+        r"-bg '(#[0-9A-Fa-f]{6})' -fg '(#[0-9A-Fa-f]{6})'", prefs
+    ).groups()
+    font, points = re.search(r"-fn 'xft:([^']+):size=(\d+)'", prefs).groups()
+    size = int(points) + (-0.5 if width < 760 else 1 if width >= 1110 else 0)
     return [
         "xfce4-terminal",
         "--disable-server",
@@ -26,9 +39,9 @@ def terminal(name, command):
         "--hide-menubar",
         "--hide-toolbar",
         "--hide-scrollbar",
-        "--color-bg=#0b1522",
-        "--color-text=#dce9f7",
-        "--font=JetBrainsMono Nerd Font Mono " + size,
+        "--color-bg=" + bg,
+        "--color-text=" + fg,
+        f"--font={font} {size:g}",
         "--execute",
         "/bin/bash",
         str(BASE / command),
@@ -59,11 +72,6 @@ def apps(role):
         programs["STRIX OBSERVE"] = lambda: terminal(
             "STRIX OBSERVE", "right/observe.sh"
         )
-        programs["Recover observe"] = lambda: [
-            "bash",
-            str(BASE / "pane-recovery.sh"),
-            "observe",
-        ]
         panels = ["Resources", "Repositories and Actions", "Engineering KPIs"]
     else:
         raise ValueError("Unknown monitoring desktop")

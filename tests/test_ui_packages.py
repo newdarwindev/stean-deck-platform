@@ -44,7 +44,8 @@ class Packages(unittest.TestCase):
             self.assertIn("lima-remote-desktop", packages)
             self.assertEqual("lima-remote-desktop-fonts" in packages, role == "viewer")
             self.assertEqual(
-                len(ui.files_for(role, installed=True)), 2 if role == "right" else 0
+                len(ui.files_for(role, installed=True)),
+                5 if role == "right" else 1 if role == "left" else 0,
             )
 
     def test_unreviewed_paths_commits_and_checkouts_are_refused(self):
