@@ -150,10 +150,6 @@ fi""",
             ),
         )
         ssh(port, "sudo bash /opt/stean/modules/telemetry/source.sh")
-        ssh(
-            port,
-            "sudo kubectl -n stean-sources delete secret tracing --ignore-not-found",
-        )
 
     right = PROFILE["roles"]["right"]["ssh"]
     ssh(
@@ -189,6 +185,14 @@ fi""",
         .strip()
         for role, port in (("left", left), ("right", right))
     }
+    if digests["right"] == digests["left"]:
+        # The first Kali release paired both devices to the left credential.
+        # Keep the original for rollback. The CLI's device ID and history do not move.
+        digests["right"] = (
+            ssh(right, command + "separate", stdout=subprocess.PIPE)
+            .stdout.decode()
+            .strip()
+        )
     ssh(left, command + "enroll", input=json.dumps(digests).encode())
     for role, port in (("left", left), ("right", right)):
         ssh(port, "sudo bash /opt/stean/modules/telemetry/install-usage.sh " + role)

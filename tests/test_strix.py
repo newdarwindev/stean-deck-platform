@@ -1,0 +1,162 @@
+"""Controller and retained-installation invariants shared by Mac and Linux."""
+
+import copy
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [
+    str(ROOT / "platform"),
+    str(ROOT / "modules/workloads"),
+    str(ROOT / "modules/hypervisor"),
+]
+from controller import selection
+from lab_profile import load_profile
+from qualify import admit_memory, check_host, check_profile, receipt
+
+
+class RetainedInstallation(unittest.TestCase):
+    def setUp(self):
+        self.profile = load_profile(ROOT / "profiles/strix.json")
+
+    def test_strix_selects_only_its_matching_profile(self):
+        self.assertEqual(selection("strix", None), ("profiles/strix.json", "kali"))
+        self.assertEqual(
+            selection("bazzite", None), ("profiles/bazzite.json", "bazzite")
+        )
+        for host, path in (
+            ("strix", "profiles/bazzite.json"),
+            ("bazzite", "profiles/strix.json"),
+            ("-x", None),
+            ("host;touch", None),
+            ("host", "profiles/../x.json"),
+        ):
+            with self.assertRaises(ValueError):
+                selection(host, path)
+
+    def test_admit_running_guests_only_once(self):
+        self.assertEqual(admit_memory(self.profile, set(), 17280), 11136)
+        with self.assertRaises(RuntimeError):
+            admit_memory(self.profile, set(), 17279)
+        self.assertEqual(
+            admit_memory(self.profile, {"left", "kiosk", "right"}, 7296), 1152
+        )
+        self.assertEqual(
+            admit_memory(self.profile, set(self.profile["roles"]), 6144), 0
+        )
+
+    def test_rejects_arch_os_and_virtualization_mismatch(self):
+        check_host(self.profile, "kali", "x86_64", True)
+        for case in [
+            ("bazzite", "x86_64", True),
+            ("kali", "aarch64", True),
+            ("kali", "x86_64", False),
+            ("other", "x86_64", True),
+        ]:
+            with self.assertRaises(RuntimeError):
+                check_host(self.profile, *case)
+
+    def test_migration_cannot_resize_or_readdress_retained_guests(self):
+        old = load_profile(ROOT / "profiles/bazzite.json")
+        check_profile(old, self.profile)
+        for key, value in (
+            ("ram", 3000),
+            ("cpu", 8),
+            ("ssh", 32444),
+            ("disk", 20),
+            ("ip", "10.0.0.3"),
+        ):
+            changed = copy.deepcopy(self.profile)
+            changed["roles"]["left"][key] = value
+            with self.assertRaises(RuntimeError):
+                check_profile(old, changed)
+
+    def test_boot_network_definitions_have_unique_names_and_stable_macs(self):
+        from network import runtime_units
+
+        files = runtime_units("10.182.44.11", 32211, self.profile["subnet"])
+        self.assertEqual(len({entry["path"] for entry in files}), len(files))
+        self.assertEqual(len(files), 4)
+        for entry in files:
+            if entry["path"].endswith(".link"):
+                self.assertIn("NamePolicy=\nName=", entry["content"])
+
+    def test_receipt_requires_byte_exact_archive_and_unique_clusters(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            (state / "receipts").mkdir()
+            for right in ("R", "L"):
+                data = json.dumps(
+                    {"clusterUIDs": {"left": "L", "right": right}}
+                ).encode()
+                (state / "acceptance.json").write_bytes(data)
+                archive = (
+                    state / "receipts" / (hashlib.sha256(data).hexdigest() + ".json")
+                )
+                archive.write_bytes(data)
+                if right == "L":
+                    with self.assertRaises(RuntimeError):
+                        receipt(state)
+                else:
+                    self.assertEqual(receipt(state), json.loads(data))
+                    archive.write_bytes(b"changed")
+                    with self.assertRaises(RuntimeError):
+                        receipt(state)
+
+    def test_refresh_excludes_databases_pvcs_secrets_and_runner_jobs(self):
+        spec = importlib.util.spec_from_file_location(
+            "telemetry_plan", ROOT / "modules/workloads/refresh.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        plan = module.plan()
+        self.assertEqual(len(plan), 4)
+        self.assertEqual({r["kind"] for r in plan}, {"Deployment", "ConfigMap"})
+        self.assertEqual(
+            [r["metadata"]["name"] for r in plan if r["kind"] == "Deployment"],
+            ["codex-otel-collector", "tokscale-gateway"],
+        )
+
+    def test_split_queues_remain_bounded_and_readable(self):
+        collector = yaml.safe_load((ROOT / "modules/workloads/otel.yaml").read_text())
+        self.assertEqual(
+            set(collector["exporters"]), {"otlphttp/langfuse", "otlphttp/diagnostics"}
+        )
+        for exporter in collector["exporters"].values():
+            queue = exporter["sending_queue"]
+            self.assertEqual(
+                (queue["sizer"], queue["queue_size"], queue["storage"]),
+                ("bytes", 64 * 1024**2, "file_storage"),
+            )
+        self.assertIn("telemetry", collector["service"])
+        self.assertIn("Fixture generation", str(collector["connectors"]))
+        self.assertEqual(
+            collector["connectors"]["routing/conversations"]["default_pipelines"],
+            ["traces/diagnostics"],
+        )
+
+    def test_dedicated_token_migration_is_repeatable_and_preserves_original(self):
+        from unittest.mock import patch
+        from modules.telemetry import usage
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(usage, "STATE", Path(directory)),
+        ):
+            original = usage.digest()
+            dedicated = usage.digest(separate=True)
+            self.assertNotEqual(dedicated, original)
+            self.assertEqual(dedicated, usage.digest())
+            self.assertEqual(
+                original,
+                hashlib.sha256(
+                    (Path(directory) / "usage-token").read_bytes()
+                ).hexdigest(),
+            )

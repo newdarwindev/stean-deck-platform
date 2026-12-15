@@ -30,7 +30,11 @@ def main():
     parser.add_argument(
         "role", nargs="?", default="viewer", choices=("viewer", "left", "right")
     )
-    role = parser.parse_args().role
+    parser.add_argument(
+        "--shared", action="store_true", help="Allow a second private viewer"
+    )
+    args = parser.parse_args()
+    role = args.role
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     client.connect(str(STATE / role / "display.sock"))
     window = Gtk.Window(
@@ -38,6 +42,7 @@ def main():
         + ("Workstation" if role == "viewer" else role.title() + " Console")
     )
     display = GtkVnc.Display()
+    display.set_shared_flag(args.shared)
     display.set_scaling(True)
     display.set_keyboard_grab(True)
     display.set_force_size(False)
@@ -50,7 +55,8 @@ def main():
         window.realize()
         gdk_window = window.get_window()
         if hasattr(gdk_window, "move_to_desktop"):
-            gdk_window.move_to_desktop(3)
+            gdk_window.move_to_desktop(PROFILE["host"]["workspace"])
+        fullscreen_on_secondary_monitor(window)
     elif role == "viewer":
         fullscreen_on_secondary_monitor(window)
     else:

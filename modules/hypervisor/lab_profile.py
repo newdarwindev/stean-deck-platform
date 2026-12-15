@@ -2,6 +2,7 @@
 
 from ipaddress import IPv4Network, IPv4Address
 import json
+import re
 from pathlib import Path
 
 SYSTEMS = {"viewer": "ubuntu", "left": "kali", "right": "kali", "kiosk": "ubuntu"}
@@ -24,6 +25,28 @@ def load_profile(path):
         raise ValueError(
             "Lab subnet overlaps a control, cluster, loopback or dummy network"
         )
+    host = data.get("host", {"os": "bazzite"})
+    if host.get("os") not in ("bazzite", "kali"):
+        raise ValueError("Unsupported workstation host")
+    if host["os"] == "kali":
+        if (
+            host.get("runtime") != "persistent"
+            or not Path(host.get("mount", "")).is_absolute()
+        ):
+            raise ValueError("A persistent, UUID-mounted Kali installation is required")
+        if not re.fullmatch(
+            r"[A-Za-z0-9_][\w.-]*/[A-Za-z0-9_][\w.-]*", host.get("pool", "")
+        ):
+            raise ValueError("Expected an LVM volume group and pool")
+        for key in (
+            "workspace",
+            "bootGraceSeconds",
+            "minRootGiB",
+            "minPoolGiB",
+            "reserveMiB",
+        ):
+            if type(host.get(key)) is not int or host[key] < 0:
+                raise ValueError(f"Invalid host setting {key}")
     roles = data["roles"]
     if set(roles) != set(SYSTEMS):
         raise ValueError("Define one viewer, left, right and kiosk role")

@@ -15,11 +15,20 @@ export TMPDIR := $(CONFIG_TMPDIR)
 endif
 export SDP_STATE := $(STATE)
 .PHONY: preflight media render factories stage machines clusters workloads desktops verify deploy test
-preflight:
+.PHONY: qualify verify-target refresh bootstrap-guard
+qualify:
+	@$(PYTHON) platform/controller.py qualify
+verify-target:
+	@$(PYTHON) platform/controller.py verify
+refresh:
+	$(PYTHON) platform/refresh.py
+bootstrap-guard:
+	@$(PYTHON) platform/guard.py
+preflight: bootstrap-guard
 	@for tool in qemu-system-x86_64 qemu-img xorriso ssh-keygen systemctl curl skopeo podman rsync; do command -v $$tool >/dev/null || { echo "Missing $$tool"; exit 1; }; done
 	@test -r /dev/kvm && test -w /dev/kvm
 	@systemctl --user show-environment >/dev/null
-media:
+media: bootstrap-guard
 	$(PYTHON) modules/hypervisor/fetch.py
 render:
 	$(PYTHON) modules/workloads/render.py "$(STATE)/inputs" "$(STATE)/manifests"
@@ -27,16 +36,16 @@ factories: media
 	$(PYTHON) modules/hypervisor/build.py kali
 	$(PYTHON) modules/hypervisor/build.py ubuntu
 	$(PYTHON) modules/hypervisor/packages.py
-stage:
+stage: bootstrap-guard
 	$(PYTHON) modules/workloads/stage.py
 	bash modules/workloads/tokscale/build.sh
-machines:
+machines: bootstrap-guard
 	$(PYTHON) modules/hypervisor/deploy.py
 	$(PYTHON) modules/hypervisor/firewall.py
-clusters:
+clusters: bootstrap-guard
 	$(PYTHON) modules/workloads/install.py left
 	$(PYTHON) modules/workloads/install.py right
-workloads:
+workloads: bootstrap-guard
 	$(PYTHON) modules/runner/deploy.py
 	$(PYTHON) modules/monitoring/system/deploy.py --claims
 	$(PYTHON) modules/workloads/install.py images
@@ -44,7 +53,7 @@ workloads:
 	$(PYTHON) modules/desktop/tools.py
 	$(PYTHON) modules/telemetry/install.py
 	$(PYTHON) modules/monitoring/system/deploy.py
-desktops:
+desktops: bootstrap-guard
 	$(PYTHON) modules/desktop/wire.py
 	bash modules/workloads/install-ui.sh
 verify:
@@ -64,8 +73,7 @@ target:
 
 
 .PHONY: deploy-local
-deploy-local:
-	$(PYTHON) platform/local.py
+deploy-local: refresh
 
 .PHONY: launch
 launch:

@@ -1,4 +1,4 @@
-"""Open the accepted workstation from the Bazzite desktop session."""
+"""Open the accepted workstation in the target graphical session."""
 
 import fcntl
 import json
@@ -9,10 +9,14 @@ from pathlib import Path
 
 from fingerprint import fingerprint
 
-ROOT = Path.cwd()
-STATE = Path.home() / ".local/state/stean-deck-platform"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "modules/hypervisor"))
+from guest import STATE, PROFILE
+from qualify import desktop, receipt as accepted_receipt
+
+PERSISTENT = PROFILE.get("host", {}).get("runtime") == "persistent"
 VIEWER_SOCKET = STATE / "viewer/display.sock"
-UNIT = "stean-workstation-console.service"
+UNIT = "sdp-workspace.service" if PERSISTENT else "stean-workstation-console.service"
 GUESTS = ("sdp-switch", "sdp-viewer", "sdp-left", "sdp-right", "sdp-kiosk")
 
 
@@ -52,7 +56,7 @@ def attached():
 
 def launch(profile):
     expected = fingerprint(ROOT)
-    receipt = json.loads((STATE / "acceptance.json").read_text())
+    receipt = accepted_receipt(STATE)
     if receipt["sourceSHA256"] != expected:
         raise ValueError("The synchronized checkout and release receipt must match")
     if (STATE / "installed-profile").read_text().strip() != profile:
@@ -63,7 +67,7 @@ def launch(profile):
         for line in environment
     ):
         raise ValueError(
-            "Sign into the Bazzite desktop as the SSH user before launching"
+            "Sign into the target desktop as the SSH user before launching"
         )
     subprocess.run(
         ["systemctl", "--user", "start", *GUESTS, "sdp-unlock.timer"], check=True
@@ -71,7 +75,10 @@ def launch(profile):
     wait_for(VIEWER_SOCKET.is_socket, "The viewer VM did not open its display socket")
     if VIEWER_SOCKET.stat().st_mode & 0o077:
         raise ValueError("The viewer display must be an owner-only Unix socket")
-    if unit_property("ActiveState") not in ("active", "activating"):
+    if PERSISTENT:
+        desktop()
+        subprocess.run(["systemctl", "--user", "start", UNIT], check=True)
+    elif unit_property("ActiveState") not in ("active", "activating"):
         subprocess.run(
             [
                 "systemd-run",
@@ -87,12 +94,24 @@ def launch(profile):
             check=True,
         )
     wait_for(attached, f"The viewer did not connect. Check journalctl --user -u {UNIT}")
+    if PERSISTENT:
+        lines = [
+            line
+            for line in output("wmctrl", "-l").splitlines()
+            if line.endswith("Stean Deck · Workstation")
+        ]
+        if len(lines) != 1 or int(lines[0].split()[1]) != PROFILE["host"]["workspace"]:
+            raise RuntimeError(
+                "Expected exactly one viewer on its configured workspace"
+            )
     print(f"Stean Deck Workstation connected to {VIEWER_SOCKET}")
     print(f"Acceptance {receipt['testedAt']} · {expected}")
 
 
 def wait_for(probe, error):
-    deadline = time.monotonic() + 25
+    grace = PROFILE.get("host", {}).get("bootGraceSeconds", 0)
+    uptime = float(Path("/proc/uptime").read_text().split()[0])
+    deadline = time.monotonic() + 45 + max(0, grace - uptime)
     while time.monotonic() < deadline:
         if probe():
             return

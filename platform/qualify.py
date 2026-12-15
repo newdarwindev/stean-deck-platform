@@ -1,0 +1,260 @@
+"""Read-only admission checks for an existing, privately managed workstation."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "modules/hypervisor"))
+GIB = 1024**3
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, timeout=12).strip()
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def units():
+    return {
+        name.removeprefix("sdp-").removesuffix(".service")
+        for row in output(
+            "systemctl",
+            "--user",
+            "list-units",
+            "--plain",
+            "--no-legend",
+            "--state=active",
+            "sdp-*.service",
+        ).splitlines()
+        for name in row.split()[:1]
+    }
+
+
+def admit_memory(profile, active, available):
+    pending = sum(
+        spec["ram"] for role, spec in profile["roles"].items() if role not in active
+    )
+    reserve = profile["host"]["reserveMiB"]
+    require(
+        available >= pending + reserve,
+        f"Need {pending} MiB to start guests and {reserve} MiB host reserve, have {available} MiB",
+    )
+    return pending
+
+
+def check_profile(previous, requested):
+    for field in ("roles", "subnet"):
+        require(
+            previous[field] == requested[field],
+            f"Existing {field} differs from the requested profile, refusing to replace it",
+        )
+
+
+def receipt(state):
+    data = (state / "acceptance.json").read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    archive = state / "receipts" / f"{digest}.json"
+    require(
+        archive.read_bytes() == data, "The accepted receipt does not match its archive"
+    )
+    accepted = json.loads(data)
+    require(
+        set(accepted["clusterUIDs"]) == {"left", "right"}
+        and len(set(accepted["clusterUIDs"].values())) == 2,
+        "Invalid cluster identity receipt",
+    )
+    return accepted
+
+
+def desktop():
+    env = dict(
+        item.split("=", 1)
+        for item in output("systemctl", "--user", "show-environment").splitlines()
+        if "=" in item
+    )
+    require(
+        env.get("DISPLAY") and env.get("XDG_SESSION_TYPE", "x11") == "x11",
+        "Sign into the X11 desktop as the SSH user",
+    )
+    for key in ("DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"):
+        if env.get(key):
+            os.environ[key] = env[key]
+    output("wmctrl", "-m")
+    return [
+        s.split()[0]
+        for s in output("xrandr", "--current").splitlines()
+        if " connected " in s and "+" in s
+    ]
+
+
+def check_host(profile, system, arch, nested):
+    host = profile.get("host", {"os": "bazzite"})
+    require(
+        system in {"kali", "bazzite"} and host["os"] == system,
+        f"Host OS {system} does not match the {host['os']} profile",
+    )
+    require(arch == "x86_64", "KVM x86-64 required")
+    require(nested, "Enable nested KVM on this host before starting the right guest")
+
+
+def qualify():
+    from guest import PROFILE, STATE
+    from installation import settings
+    from lab_profile import load_profile
+
+    system = platform.freedesktop_os_release()["ID"]
+    nested = any(
+        p.read_text().strip().lower() in ("1", "y", "yes")
+        for p in Path("/sys/module").glob("kvm_*/parameters/nested")
+    )
+    check_host(PROFILE, system, platform.machine(), nested)
+    for tool in (
+        "qemu-system-x86_64",
+        "qemu-img",
+        "systemctl",
+        "ssh",
+        "ss",
+        "rsync",
+        "xrandr",
+        "wmctrl",
+        "xprop",
+        "xdotool",
+        "findmnt",
+        "fc-match",
+    ):
+        require(shutil.which(tool), f"Missing required program: {tool}")
+    require(
+        os.access("/dev/kvm", os.R_OK | os.W_OK), "KVM is inaccessible to this session"
+    )
+    require(
+        "kvm" in output("qemu-system-x86_64", "-accel", "help").split(),
+        "QEMU lacks KVM",
+    )
+    output(
+        "systemd-run", "--user", "--pipe", "--quiet", "--wait", "test", "-w", "/dev/kvm"
+    )
+    output(
+        "/usr/bin/python3",
+        "-c",
+        "import gi; gi.require_version('GtkVnc', '2.0'); from gi.repository import GtkVnc",
+    )
+    screens = desktop()
+    require(screens, "No connected outputs on the user desktop")
+    active = units()
+    require(
+        not any(u.startswith("factory-") for u in active),
+        "Networked factory still running",
+    )
+    report = dict(
+        os=system,
+        screens=screens,
+        kvm=True,
+        nested=True,
+        qemu=output("qemu-system-x86_64", "--version").splitlines()[0],
+    )
+    if system == "bazzite":
+        return report
+    host = PROFILE["host"]
+    require(
+        settings.get("mount") == host["mount"] and settings.get("uuid"),
+        "The existing Kali installation needs its registered data mount",
+    )
+    require(
+        STATE.is_dir()
+        and STATE.stat().st_uid == os.getuid()
+        and STATE.stat().st_mode & 0o077 == 0,
+        "Installation state must be owner-only",
+    )
+    previous = (STATE / "installed-profile").read_text().strip()
+    require(Path(previous).parent == Path("profiles"), "Invalid installed profile path")
+    check_profile(load_profile(ROOT / previous), PROFILE)
+    receipt(STATE)
+    for name in ("access", "known_hosts", "keyring-master"):
+        path = STATE / name
+        require(
+            path.is_file()
+            and not path.is_symlink()
+            and path.stat().st_size
+            and path.stat().st_uid == os.getuid()
+            and not path.stat().st_mode & 0o077,
+            f"Invalid private installation file {name}",
+        )
+    for role, spec in PROFILE["roles"].items():
+        path = STATE / role
+        for name in ("root.qcow2", "seed.iso"):
+            require(
+                (path / name).is_file() and not (path / name).is_symlink(),
+                f"Missing retained {role} {name}",
+            )
+        info = json.loads(
+            output("qemu-img", "info", "-U", "--output=json", str(path / "root.qcow2"))
+        )
+        backing = STATE / ("factory-" + spec["os"]) / "base.qcow2"
+        require(
+            info["format"] == "qcow2"
+            and info["virtual-size"] == spec["disk"] * GIB
+            and Path(info["full-backing-filename"]) == backing
+            and backing.is_file(),
+            f"Unexpected {role} overlay geometry or backing image",
+        )
+        if role not in active:
+            import socket
+
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", spec["ssh"]))
+    memory = (
+        int(
+            next(
+                line.split()[1]
+                for line in Path("/proc/meminfo").read_text().splitlines()
+                if line.startswith("MemAvailable:")
+            )
+        )
+        // 1024
+    )
+    pending = admit_memory(PROFILE, active, memory)
+    pool = json.loads(
+        output(
+            "sudo",
+            "-n",
+            "lvs",
+            host["pool"],
+            "--reportformat",
+            "json",
+            "--units",
+            "b",
+            "--nosuffix",
+            "-o",
+            "lv_size,data_percent,metadata_percent",
+        )
+    )["report"][0]["lv"][0]
+    free_pool = float(pool["lv_size"]) * (1 - float(pool["data_percent"]) / 100)
+    free_root = shutil.disk_usage("/").free
+    free_data = shutil.disk_usage(STATE).free
+    require(free_root >= host["minRootGiB"] * GIB, "Host root reserve too low")
+    require(
+        free_pool >= host["minPoolGiB"] * GIB and float(pool["metadata_percent"]) < 90,
+        "Shared thin pool needs capacity review before staging",
+    )
+    require(free_data > 90 * GIB, "Dedicated filesystem is below its warning threshold")
+    report.update(
+        availableMiB=memory,
+        pendingMiB=pending,
+        poolFreeGiB=int(free_pool / GIB),
+        rootFreeGiB=free_root // GIB,
+        dataFreeGiB=free_data // GIB,
+    )
+    return report
+
+
+if __name__ == "__main__":
+    print(json.dumps(qualify(), sort_keys=True))

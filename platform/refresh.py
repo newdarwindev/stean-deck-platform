@@ -1,0 +1,289 @@
+"""Converge the accepted Kali installation without rebuilding disks, clusters or secrets."""
+
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+from fingerprint import fingerprint
+from qualify import ROOT, qualify, receipt, require
+
+from guest import PROFILE, PROFILE_PATH, STATE, run, service, ssh, start, wait_guest
+
+ROLES = PROFILE["roles"]
+
+
+def remote(role, command, data=None, timeout=120):
+    return (
+        ssh(
+            ROLES[role]["ssh"],
+            "set -eu\n" + command,
+            input=data,
+            stdout=subprocess.PIPE,
+            timeout=timeout,
+        )
+        .stdout.decode()
+        .strip()
+    )
+
+
+def publish(path, text):
+    tmp = path.with_suffix(".new")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+def digest(paths):
+    sha = hashlib.sha256()
+    for path in sorted(paths):
+        sha.update(
+            path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest()
+        )
+    return sha.hexdigest()
+
+
+def tracked():
+    return [
+        ROOT / name
+        for name in subprocess.check_output(
+            ["git", "ls-files", "modules", "platform", "profiles"], cwd=ROOT, text=True
+        ).splitlines()
+    ]
+
+
+def reconcile_guests(baseline):
+    service(
+        "switch",
+        [sys.executable, ROOT / "modules/hypervisor/switch.py", STATE / "l2.sock"],
+    )
+    for name in ("left", "kiosk", "right", "viewer"):
+        spec = ROLES[name]
+        path = STATE / name
+        start(
+            name,
+            path / "root.qcow2",
+            path / "seed.iso",
+            spec["ssh"],
+            spec["ram"],
+            spec["cpu"],
+        )
+        wait_guest(spec["ssh"])
+        identity = remote(name, "hostname -s")
+        require(identity == name, f"Expected {name}, found {identity}")
+    for name, uid in baseline["clusterUIDs"].items():
+        identity = remote(
+            name,
+            "sudo timeout 150s sh -ec 'until kubectl --request-timeout=5s get --raw=/readyz >/dev/null 2>&1; do sleep 3; done'; "
+            "sudo kubectl get ns kube-system -o jsonpath='{.metadata.uid}'",
+            timeout=170,
+        )
+        require(
+            identity == uid, f"Unexpected cluster identity on {name}, refusing updates"
+        )
+        remote(name, "sudo kubectl -n stean-sources get pvc queue >/dev/null")
+    remote(
+        "left",
+        "sudo kubectl -n stean get pvc otel-queue langfuse-s3-all-in-one-data >/dev/null",
+    )
+
+
+def push_files(role, files, prefix):
+    with tempfile.TemporaryFile() as stream:
+        with tarfile.open(fileobj=stream, mode="w:gz") as bundle:
+            for name, path in files.items():
+                bundle.add(path, name, recursive=False)
+        stream.seek(0)
+        ssh(
+            ROLES[role]["ssh"],
+            f"sudo install -d -m 0755 {prefix} && sudo tar xzf - --no-same-owner -C {prefix}",
+            stdin=stream,
+            timeout=120,
+        )
+
+
+def verify_package(role, files):
+    checks = "".join(
+        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {name}\n"
+        for name, p in files.items()
+    )
+    remote(role, "cd /opt/stean && sudo sha256sum -c --quiet", checks.encode())
+
+
+def install_package():
+    files = {str(p.relative_to(ROOT)): p for p in tracked()}
+    fonts = {}
+    for name, pin in json.loads((ROOT / "platform/fonts.json").read_text()).items():
+        path = STATE / "cache" / name
+        if path.exists():
+            require(
+                hashlib.sha256(path.read_bytes()).hexdigest() == pin,
+                f"Bad font digest {name}",
+            )
+            fonts[name] = path
+    for name in (
+        "dejavu/DejaVuSans.ttf",
+        "dejavu/DejaVuSans-Bold.ttf",
+        "dejavu/DejaVuSansMono.ttf",
+        "dejavu/DejaVuSansMono-Bold.ttf",
+        "noto/NotoColorEmoji.ttf",
+    ):
+        path = Path("/usr/share/fonts/truetype") / name
+        if path.exists():
+            fonts[path.name] = path
+    require("NotoColorEmoji.ttf" in fonts, "Install fonts-noto-color-emoji on the host")
+    for role in ROLES:
+        remote(
+            role,
+            """cd /opt/stean
+if ! sudo test -e /opt/stean/.persistent-workstation; then
+  sudo sh -ec 'umask 077; test -f /var/backups/stean-original.tgz ||
+    (tar czf /var/backups/stean-original.new modules platform profiles &&
+    mv /var/backups/stean-original.new /var/backups/stean-original.tgz)'
+fi""",
+        )
+        push_files(role, files, "/opt/stean")
+        verify_package(role, files)
+        remote(role, "sudo touch /opt/stean/.persistent-workstation")
+        font_root = "/usr/local/share/fonts/stean"
+        font_id = digest(fonts.values())
+        if remote(role, f"cat {font_root}/.version 2>/dev/null || true") != font_id:
+            push_files(role, fonts, font_root)
+            remote(
+                role,
+                f"sudo chmod 0644 {font_root}/*.ttf; sudo fc-cache -f {font_root}; "
+                f"echo {font_id} | sudo tee {font_root}/.version >/dev/null",
+            )
+        print(f"{role}: {len(files)} files verified, {len(fonts)} fonts", flush=True)
+
+
+def reconcile_telemetry():
+    paths = [
+        p
+        for p in tracked()
+        if p.parent.name in ("telemetry", "workloads")
+        or p.name in ("desktop-tools.json", "tools.py")
+    ]
+    version = digest(paths)
+    marker = STATE / "split-telemetry.sha256"
+    if marker.is_file() and marker.read_text() == version:
+        return
+    print("Checking pinned CLI tools and project routing", flush=True)
+    run(sys.executable, ROOT / "modules/desktop/tools.py")
+    remote("left", "sudo python3 /opt/stean/modules/workloads/refresh.py", timeout=360)
+    run(sys.executable, ROOT / "modules/telemetry/install.py")
+    for role in ("left", "right"):
+        remote(
+            role,
+            "systemctl is-active --quiet stean-mock-llm stean-usage.timer; "
+            "sudo -Hu operator /usr/local/bin/codex --version",
+        )
+    publish(marker, version)
+
+
+def migrate_launcher():
+    """Retire only the pre-systemd launcher and its direct, known console child."""
+    if (
+        subprocess.run(
+            ["systemctl", "--user", "is-active", "--quiet", "sdp-workspace"]
+        ).returncode
+        == 0
+    ):
+        return
+    candidates = {}
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            if proc.owner() != os.environ["USER"]:
+                continue
+            cmd = (proc / "cmdline").read_bytes().split(b"\0")
+            for stem in ("workspace", "console"):
+                if cmd == [
+                    b"/usr/bin/python3",
+                    os.fsencode(ROOT / f"modules/desktop/{stem}.py"),
+                    b"",
+                ]:
+                    candidates[int(proc.name)] = (
+                        stem,
+                        int((proc / "stat").read_text().split()[3]),
+                    )
+        except (OSError, ValueError, KeyError):
+            continue
+    for pid, (kind, _) in candidates.items():
+        if kind == "workspace":
+            os.kill(pid, signal.SIGTERM)
+            for child, (other, parent) in candidates.items():
+                if parent == pid and other == "console":
+                    os.kill(child, signal.SIGTERM)
+
+
+def reconcile_ui():
+    for role in ROLES:
+        script = (
+            ROOT
+            / "modules/desktop"
+            / ("viewer" if role == "viewer" else "target")
+            / "refresh.sh"
+        )
+        if script.exists():
+            remote(
+                role,
+                f"sudo bash /opt/stean/{script.relative_to(ROOT)} {role}",
+                timeout=120,
+            )
+    run("bash", ROOT / "modules/workloads/install-ui.sh")
+    version = digest(
+        ROOT / p
+        for p in (
+            "modules/desktop/workspace.py",
+            "modules/desktop/console.py",
+            "modules/workloads/install-ui.sh",
+            "platform/capacity.py",
+        )
+    )
+    marker = STATE / "host-ui.sha256"
+    if not marker.exists() or marker.read_text() != version:
+        migrate_launcher()
+        run("systemctl", "--user", "restart", "sdp-capacity", "sdp-workspace")
+        publish(marker, version)
+    else:
+        run("systemctl", "--user", "start", "sdp-capacity", "sdp-workspace")
+
+
+def main():
+    os.umask(0o077)
+    require(
+        PROFILE.get("host", {}).get("runtime") == "persistent",
+        "Select the registered persistent host profile",
+    )
+    os.chdir(ROOT)
+    print(json.dumps(qualify(), sort_keys=True), flush=True)
+    with (STATE / "deploy.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        baseline = receipt(STATE)
+        original = fingerprint(ROOT)
+        reconcile_guests(baseline)
+        if (STATE / "installed-profile").read_text().strip() != PROFILE_PATH:
+            publish(STATE / "installed-profile", PROFILE_PATH)
+        install_package()
+        reconcile_telemetry()
+        reconcile_ui()
+        require(fingerprint(ROOT) == original, "Source changed during deployment")
+        run("make", "verify")
+        after = receipt(STATE)
+        require(
+            after["clusterUIDs"] == baseline["clusterUIDs"], "Cluster identity changed"
+        )
+        require(
+            after["sourceSHA256"] == original, "Source does not match the new receipt"
+        )
+        run(sys.executable, ROOT / "platform/launch_viewer.py", PROFILE_PATH)
+
+
+if __name__ == "__main__":
+    main()

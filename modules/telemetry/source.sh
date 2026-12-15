@@ -30,12 +30,15 @@ Description=Emit one synthetic local turn
 After=stean-source-forward.service
 [Service]
 Type=oneshot
+Restart=on-failure
+RestartSec=20
+UMask=0077
 User=operator
 ExecStart=/usr/bin/python3 /opt/stean/modules/telemetry/emit.py
 UNIT
 cat > /etc/systemd/system/stean-synthetic-turn.timer <<'UNIT'
 [Timer]
-OnBootSec=15s
+OnBootSec=60s
 OnUnitInactiveSec=2min
 [Install]
 WantedBy=timers.target

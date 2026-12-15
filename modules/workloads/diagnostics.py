@@ -170,6 +170,23 @@ def provision():
         )
 
     write_browser_profiles(secret("stean-project"), credentials["project-id"])
+    directory = Path("/home/operator/.config/stean")
+    owner = directory.stat()
+    public, private = (
+        base64.b64decode(credentials["authorization"].split()[1]).decode().split(":", 1)
+    )
+    with NamedTemporaryFile(mode="w", dir=directory, delete=False) as output:
+        json.dump(
+            dict(
+                origin=ORIGIN,
+                project=credentials["project-id"],
+                public=public,
+                secret=private,
+            ),
+            output,
+        )
+        os.fchown(output.fileno(), owner.st_uid, owner.st_gid)
+    Path(output.name).replace(directory / "diagnostics.json")
 
 
 if __name__ == "__main__":

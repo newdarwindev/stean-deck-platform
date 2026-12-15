@@ -10,12 +10,12 @@ import sys
 import time
 
 
-def remaining_delay(uptime):
-    return max(0, 900 - uptime)
+def remaining_delay(uptime, grace=900):
+    return max(0, grace - uptime)
 
 
 def output(*args):
-    return subprocess.check_output(args, text=True).strip()
+    return subprocess.check_output(args, text=True, timeout=5).strip()
 
 
 def focus():
@@ -37,14 +37,20 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        time.sleep(remaining_delay(float(Path("/proc/uptime").read_text().split()[0])))
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hypervisor"))
         from guest import STATE, PROFILE, ssh
 
+        host = PROFILE["host"]
+        time.sleep(
+            remaining_delay(
+                float(Path("/proc/uptime").read_text().split()[0]),
+                host["bootGraceSeconds"],
+            )
+        )
         while not (STATE / "viewer/display.sock").is_socket():
             time.sleep(5)
         # The fourth host workspace is the deployment contract, including renamed workspaces.
-        index = 3
+        index = host["workspace"]
         count = int(
             output("xfconf-query", "-c", "xfwm4", "-p", "/general/workspace_count")
         )
@@ -73,6 +79,9 @@ def main():
 
         record("workspace-ready")
         while True:
+            if not (STATE / "viewer/display.sock").is_socket():
+                time.sleep(3)
+                continue
             before = focus()
             process = subprocess.Popen(
                 ["/usr/bin/python3", str(Path(__file__).with_name("console.py"))]
@@ -82,7 +91,7 @@ def main():
             checked = 0
             while process.poll() is None:
                 for line in output("wmctrl", "-lG").splitlines():
-                    if "Stean Deck · Workstation" in line:
+                    if line.endswith("Stean Deck · Workstation"):
                         window = line.split()[0]
                         if not mapped:
                             subprocess.run(
@@ -94,15 +103,19 @@ def main():
                                     "-ir",
                                     window,
                                     "-b",
-                                    "add,maximized_vert,maximized_horz",
+                                    "add,fullscreen",
                                 ],
                                 check=True,
                             )
                         # A hidden host workspace may not deliver a GTK size-allocate event.
                         width, height = map(int, line.split()[4:6])
-                        if mapped and (
-                            (width, height) != last_size
-                            or time.monotonic() - checked >= 30
+                        if (
+                            mapped
+                            and not (runtime / "stean-display-test.lock").exists()
+                            and (
+                                (width, height) != last_size
+                                or time.monotonic() - checked >= 30
+                            )
                         ):
                             try:
                                 ssh(
@@ -139,7 +152,7 @@ def main():
                                     )
                             mapped = True
                 time.sleep(2)
-            time.sleep(10)
+            time.sleep(4)
 
 
 if __name__ == "__main__":

@@ -53,6 +53,18 @@ def install(item):
             ):
                 shutil.copyfileobj(member, stream)
                 stream.seek(0)
+                checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+                stream.seek(0)
+                if (
+                    ssh(
+                        PROFILE["roles"][role]["ssh"],
+                        f"test ! -f /usr/local/bin/{name} || sha256sum /usr/local/bin/{name}",
+                        stdout=subprocess.PIPE,
+                    )
+                    .stdout.decode()
+                    .startswith(checksum + " ")
+                ):
+                    continue
                 ssh(
                     PROFILE["roles"][role]["ssh"],
                     f"sudo sh -ec 'cat >/usr/local/bin/{name}.new; chmod 755 /usr/local/bin/{name}.new; mv /usr/local/bin/{name}.new /usr/local/bin/{name}'",
@@ -83,7 +95,7 @@ def install_langfuse(archive, members):
 
 
 if __name__ == "__main__":
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         list(
             pool.map(
                 install,

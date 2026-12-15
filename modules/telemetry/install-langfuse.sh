@@ -9,6 +9,10 @@ credentials=$(mktemp "$config/.langfuse.XXXXXXXX")
 trap 'rm -f "$credentials"' EXIT
 cat > "$credentials"
 chown operator:operator "$credentials"
+if [[ -e "$config/langfuse.json" ]] && ! cmp -s "$credentials" "$config/langfuse.json"; then
+    echo "Existing operator tracing configuration differs. Refusing to replace it." >&2
+    exit 1
+fi
 mv -f "$credentials" "$config/langfuse.json"
 
 codex=(sudo -Hu operator /usr/local/bin/codex)

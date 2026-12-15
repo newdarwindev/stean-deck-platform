@@ -5,16 +5,21 @@ case "$1" in
     right) origin=https://left:8445 ;;
     *) exit 2 ;;
 esac
-test -s /var/lib/stean/usage-token
+credential=/var/lib/stean/usage-token
+if [[ -s $credential-device ]]; then credential=$credential-device; fi
+test -s "$credential"
 cat > /etc/systemd/system/stean-usage.service <<UNIT
 [Unit]
 Description=Submit this device's synthetic local token usage to the private hub
 After=network-online.target stean-tokscale-gateway.service
 [Service]
 Type=oneshot
+Restart=on-failure
+RestartSec=45
+UMask=0077
 User=operator
 WorkingDirectory=/home/operator
-LoadCredential=usage-token:/var/lib/stean/usage-token
+LoadCredential=usage-token:$credential
 Environment=XDG_CONFIG_HOME=/home/operator/.config/stean/usage
 Environment=TOKSCALE_API_URL=$origin
 Environment="TOKSCALE_DEVICE_NAME=Stean $1"

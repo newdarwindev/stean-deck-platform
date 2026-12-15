@@ -42,7 +42,7 @@ def main():
                     "sudo",
                     "-n",
                     "lvs",
-                    "pve/data",
+                    PROFILE["host"]["pool"],
                     "--reportformat",
                     "json",
                     "--units",

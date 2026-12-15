@@ -32,6 +32,8 @@ def run(*args, **kwargs):
 def key():
     path = STATE / "access"
     if not path.exists():
+        if (STATE / "acceptance.json").exists():
+            raise RuntimeError("Missing existing management key")
         run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", path)
     return path
 
@@ -193,7 +195,13 @@ def start(name, disk, seediso, port, memory, cpu, build=False):
             "-device",
             "virtio-net-pci,netdev=private,mac=" + mac(port, 1),
         ]
-    if name in ("viewer", "left", "right") and not build:
+    if not build and (
+        name == "viewer"
+        or (
+            name in ("left", "right")
+            and PROFILE.get("host", {}).get("runtime") != "persistent"
+        )
+    ):
         args += ["-vnc", "unix:" + str(path / "display.sock")]
     service(name, args)
 
@@ -212,7 +220,11 @@ def ssh(port, command, host_alias=None, **kwargs):
         "-o",
         "IdentitiesOnly=yes",
         "-o",
-        "StrictHostKeyChecking=accept-new",
+        "StrictHostKeyChecking=yes"
+        if (STATE / "acceptance.json").exists()
+        and not host_alias
+        and port in {r["ssh"] for r in PROFILE["roles"].values()}
+        else "StrictHostKeyChecking=accept-new",
         "-o",
         f"UserKnownHostsFile={STATE}/known_hosts",
         "-i",

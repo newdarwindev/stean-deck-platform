@@ -74,7 +74,25 @@ def storage():
     }
 
 
-def bootstrap():
+def bcrypt(password):
+    import ctypes
+
+    lib = ctypes.CDLL("libcrypt.so.1")
+    lib.crypt_gensalt.restype = ctypes.c_char_p
+    lib.crypt.restype = ctypes.c_char_p
+    salt = lib.crypt_gensalt(b"$2b$", 12, None, 0)
+    hashed = lib.crypt(password.encode(), salt).decode()
+    if not hashed.startswith("$2b$"):
+        raise RuntimeError("bcrypt generation failed")
+    return hashed
+
+
+def reader_auth():
+    password = random()
+    return {"password": password, "hash": bcrypt(password)}
+
+
+def telemetry_policy():
     policy = subprocess.check_output(
         [
             "kubectl",
@@ -94,6 +112,10 @@ def bootstrap():
             "stean-telemetry-policy",
             data={"start-ns": str(time.time_ns())},
         )
+
+
+def bootstrap():
+    telemetry_policy()
     ensure("stean-project", project)
     ensure(
         "langfuse-bootstrap",
@@ -125,18 +147,6 @@ def bootstrap():
         },
     )
 
-    def bcrypt(password):
-        import ctypes
-
-        lib = ctypes.CDLL("libcrypt.so.1")
-        lib.crypt_gensalt.restype = ctypes.c_char_p
-        lib.crypt.restype = ctypes.c_char_p
-        salt = lib.crypt_gensalt(b"$2b$", 12, None, 0)
-        hashed = lib.crypt(password.encode(), salt).decode()
-        if not hashed.startswith("$2b$"):
-            raise RuntimeError("bcrypt generation failed")
-        return hashed
-
     def tok_auth():
         password = random()
         return {
@@ -148,10 +158,6 @@ def bootstrap():
         }
 
     ensure("tokscale-auth", tok_auth)
-
-    def reader_auth():
-        password = random()
-        return {"password": password, "hash": bcrypt(password)}
 
     ensure("tokscale-reader", reader_auth)
     certdir = Path("/var/lib/stean/certs")

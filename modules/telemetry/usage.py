@@ -16,8 +16,9 @@ STATE = Path("/var/lib/stean")
 TOKEN_NAMES = {"left": "local collector", "right": "right collector"}
 
 
-def digest():
-    credential = STATE / "usage-token"
+def digest(separate=False):
+    dedicated = STATE / "usage-token-device"
+    credential = dedicated if separate or dedicated.exists() else STATE / "usage-token"
     if not credential.exists():
         with credential.open("x") as stream:
             stream.write("tt_" + secrets.token_hex(30))
@@ -95,12 +96,12 @@ INSERT INTO users(github_id, username, display_name)
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("digest", "enroll"))
+    parser.add_argument("action", choices=("digest", "separate", "enroll"))
     args = parser.parse_args()
     os.umask(0o077)
     STATE.mkdir(exist_ok=True, mode=0o700)
-    if args.action == "digest":
-        print(digest())
+    if args.action in ("digest", "separate"):
+        print(digest(args.action == "separate"))
     else:
         enroll(json.load(sys.stdin))
 
