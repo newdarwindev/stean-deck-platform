@@ -118,6 +118,7 @@ class Manager:
             self.buttons[mode] = widget
             box.pack_start(widget, True, True, 0)
         self.window.connect("destroy", Gtk.main_quit)
+        self.window.set_focus_on_map(False)
         self.window.show_all()
         self.nav = hex(self.window.get_window().get_xid())
         self.highlight()

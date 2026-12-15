@@ -475,6 +475,7 @@ def main(title):
     elif title == "Engineering KPIs":
         kpis(window, body, status)
     window.connect("destroy", Gtk.main_quit)
+    window.set_focus_on_map(False)
     window.show_all()
     Gtk.main()
 

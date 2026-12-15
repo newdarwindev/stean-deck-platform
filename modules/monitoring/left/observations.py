@@ -185,6 +185,7 @@ class Pane(monitor.Pane):
         self.connect("destroy", self.quit)
         self.sheet.connect("size-allocate", self.reflow)
         self.host_strip.connect("size-allocate", self.resize_hosts)
+        self.set_focus_on_map(False)
         self.show_all()
         self.xwin = self.connection.create_resource_object(
             "window", GdkX11.X11Window.get_xid(self.get_window())
