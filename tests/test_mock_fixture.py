@@ -22,6 +22,38 @@ def result(call_id, text):
 
 
 class MockFixtureTest(unittest.TestCase):
+    def test_waits_for_web_ingestion_before_starting_a_turn(self):
+        import io
+        from unittest.mock import patch
+        import mock_turn
+
+        def response(body):
+            handle = io.BytesIO(body)
+            handle.status = 200
+            return handle
+
+        with (
+            patch.object(
+                mock_turn,
+                "urlopen",
+                side_effect=[
+                    OSError(),
+                    response(b"not-json"),
+                    response(b'{"status":"STARTING"}'),
+                    response(b'{"status":"OK"}'),
+                ],
+            ) as open_request,
+            patch.object(mock_turn.time, "sleep") as sleep,
+        ):
+            mock_turn.wait_for_ingest()
+            self.assertEqual(sleep.call_count, 3)
+            open_request.assert_called_with(
+                "https://left:8443/api/public/ready", timeout=4
+            )
+        with patch.object(mock_turn, "urlopen", side_effect=TimeoutError()):
+            with self.assertRaisesRegex(RuntimeError, "no new Codex turn"):
+                mock_turn.wait_for_ingest(0)
+
     def test_corpus_replays_tool_then_reply(self):
         rows = FIXTURE_PATH.read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(rows), len(FIXTURES))
@@ -33,7 +65,9 @@ class MockFixtureTest(unittest.TestCase):
             with self.subTest(fixture=name):
                 user = message(name)
                 self.assertTrue(any(ord(char) >= 0x1F300 for char in fixture["reply"]))
-                self.assertTrue(any(ord(char) >= 0x1F300 for char in fixture["tool_output"]))
+                self.assertTrue(
+                    any(ord(char) >= 0x1F300 for char in fixture["tool_output"])
+                )
                 matched, call_id, phase = turn_request([user])
                 self.assertEqual((matched, phase), (fixture, "tool"))
                 completed, events = response(matched, call_id, phase)
@@ -42,22 +76,37 @@ class MockFixtureTest(unittest.TestCase):
                     (call["type"], call["name"], call["call_id"]),
                     ("function_call", TOOL, call_id),
                 )
-                self.assertEqual(events[-1], ("response.completed", {"response": completed}))
+                self.assertEqual(
+                    events[-1], ("response.completed", {"response": completed})
+                )
 
-                output = "Chunk ID: fixture\nFinal output:\n" + fixture["tool_output"] + "\n"
-                matched, matched_call, phase = turn_request([user, call, result(call_id, output)])
-                self.assertEqual((matched, matched_call, phase), (fixture, call_id, "reply"))
+                output = (
+                    "Chunk ID: fixture\nFinal output:\n" + fixture["tool_output"] + "\n"
+                )
+                matched, matched_call, phase = turn_request(
+                    [user, call, result(call_id, output)]
+                )
+                self.assertEqual(
+                    (matched, matched_call, phase), (fixture, call_id, "reply")
+                )
                 completed, events = response(matched, matched_call, phase)
                 self.assertEqual(
                     completed["output"][0]["content"][0]["text"], fixture["reply"]
                 )
-                self.assertEqual(events[-1], ("response.completed", {"response": completed}))
+                self.assertEqual(
+                    events[-1], ("response.completed", {"response": completed})
+                )
 
     def test_rejects_wrong_result_and_ignores_prior_turn_result(self):
-        first, second = (message(name) for name in ("pinball-arcade", "penguin-library"))
+        first, second = (
+            message(name) for name in ("pinball-arcade", "penguin-library")
+        )
         fixture, call_id, _ = turn_request([first])
         tool_text = fixture["tool_output"]
-        for invalid in (result(call_id, "wrong exhibit card"), result("wrong_call", tool_text)):
+        for invalid in (
+            result(call_id, "wrong exhibit card"),
+            result("wrong_call", tool_text),
+        ):
             with self.subTest(result=invalid["call_id"]):
                 with self.assertRaisesRegex(ValueError, "does not match"):
                     turn_request([first, invalid])

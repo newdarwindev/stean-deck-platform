@@ -8,10 +8,19 @@ from pathlib import Path
 import socket
 import subprocess
 import tempfile
+import time
 from urllib.request import urlopen
 import uuid
 
-from mock_llm import ADDRESS, FIXTURES, MODEL, USAGE, tool_arguments, tool_output, turn_request
+from mock_llm import (
+    ADDRESS,
+    FIXTURES,
+    MODEL,
+    USAGE,
+    tool_arguments,
+    tool_output,
+    turn_request,
+)
 
 COLLECTOR = "http://127.0.0.1:17445/v1/traces"
 PLUGIN = "tracing@codex-observability-plugin"
@@ -19,6 +28,26 @@ HOOK = PLUGIN + ":hooks/hooks.json:stop:0:0"
 HOOK_HASH = "sha256:69a05cbfa6984ec5f1433343b45480d5239c119e7332ae863f9865edc2efec74"
 CONTENT_HASH = "sha256:f8112f4fac96878e77429ad0bda9b766822d00717df91f99dcbf6c589d0c15fd"
 TURN_TIMEOUT_SECONDS = 120
+
+
+def wait_for_ingest(timeout=100):
+    """The local model can be ready a minute before Langfuse accepts uploads."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with urlopen("https://left:8443/api/public/ready", timeout=4) as response:
+                data = json.load(response)
+                if (
+                    response.status == 200
+                    and isinstance(data, dict)
+                    and data.get("status") == "OK"
+                ):
+                    return
+        except (OSError, ValueError):
+            pass
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Langfuse is unavailable, no new Codex turn was started")
+        time.sleep(2)
 
 
 def invoke(base, work, env, scenario, thread=None):
@@ -30,6 +59,7 @@ def invoke(base, work, env, scenario, thread=None):
         if thread
         else [*prefix, *options, prompt]
     )
+    wait_for_ingest()
     result = subprocess.run(
         command,
         cwd=work,
@@ -41,8 +71,12 @@ def invoke(base, work, env, scenario, thread=None):
     )
     events = [json.loads(line) for line in result.stdout.splitlines()]
     if result.returncode:
-        errors = [event for event in events if event["type"] in ("error", "turn.failed")]
-        raise RuntimeError(f"Codex fixture {scenario} failed ({result.returncode}): {errors}")
+        errors = [
+            event for event in events if event["type"] in ("error", "turn.failed")
+        ]
+        raise RuntimeError(
+            f"Codex fixture {scenario} failed ({result.returncode}): {errors}"
+        )
     (thread_id,) = [
         event["thread_id"] for event in events if event["type"] == "thread.started"
     ]
@@ -117,7 +151,10 @@ def run_turns(scenarios):
         second = invoke(command, work, env, scenarios[1], first["thread"])
     for completions, record in ((2, first), (4, second)):
         for key in ("input_tokens", "output_tokens"):
-            assert record["usage"][key] == completions * USAGE[key], (record["fixture"], record["usage"])
+            assert record["usage"][key] == completions * USAGE[key], (
+                record["fixture"],
+                record["usage"],
+            )
     usage = second["usage"]
     return {
         "guest": host,
@@ -131,6 +168,8 @@ def run_turns(scenarios):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("first", choices=FIXTURES, default="pinball-arcade", nargs="?")
-    parser.add_argument("second", choices=FIXTURES, default="penguin-library", nargs="?")
+    parser.add_argument(
+        "second", choices=FIXTURES, default="penguin-library", nargs="?"
+    )
     args = parser.parse_args()
     print(json.dumps(run_turns((args.first, args.second)), ensure_ascii=False))

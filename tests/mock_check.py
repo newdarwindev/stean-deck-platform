@@ -1,6 +1,8 @@
 """Run real Codex on both guests and follow its replies and usage."""
 
 import argparse
+import fcntl
+import os
 import json
 from pathlib import Path
 import re
@@ -17,7 +19,7 @@ SCENARIOS = {
 MOCK_JOURNAL = "sudo journalctl -u stean-mock-llm --no-pager"
 RESPONSE_POST = re.compile(
     r'^127\.0\.0\.1 .* "POST /v1/responses HTTP/[\d.]+" (\d{3}) '
-    r'\S+ fixture=([a-z0-9-]+) phase=(tool|reply) call=(call_[0-9a-f]+)$'
+    r"\S+ fixture=([a-z0-9-]+) phase=(tool|reply) call=(call_[0-9a-f]+)$"
 )
 
 
@@ -45,12 +47,22 @@ def mock_requests(guest, role, cursor):
 
 
 def mock_llm(guest, progress=lambda message: None):
+    progress("left: waiting for the conversation and usage services")
+    guest(
+        "left",
+        "for service in langfuse-web langfuse-worker tokscale-gateway; do "
+        "sudo kubectl -n stean rollout status deploy/$service --timeout=150s >/dev/null; "
+        "done",
+        timeout=460,
+    )
     previous = json.loads(
         guest("left", "sudo python3 - --mock-usage", PROBE.read_bytes())
     )
     turns = {}
     for role, scenarios in SCENARIOS.items():
-        progress(f"{role}: running two Codex turns against the loopback Responses fixture")
+        progress(
+            f"{role}: running two Codex turns against the loopback Responses fixture"
+        )
         guest(
             role,
             "systemctl is-active --quiet stean-mock-llm; "
@@ -69,7 +81,7 @@ def mock_llm(guest, progress=lambda message: None):
                 "sudo -Hu operator env PYTHONPATH=/opt/stean/modules/telemetry "
                 "/usr/bin/python3 - " + shlex.join(scenarios),
                 RUNNER.read_bytes(),
-                timeout=260,
+                timeout=470,
             )
         )
         assert turn["guest"] == role
@@ -85,7 +97,9 @@ def mock_llm(guest, progress=lambda message: None):
             for request in requests
         ] == expected, (role, requests)
         for record in turn["turns"]:
-            record["mockRequests"] = [r for r in requests if r["callId"] == record["callId"]]
+            record["mockRequests"] = [
+                r for r in requests if r["callId"] == record["callId"]
+            ]
         report = json.loads(
             guest(
                 role,
@@ -103,10 +117,10 @@ def mock_llm(guest, progress=lambda message: None):
         guest(role, "sudo systemctl start stean-usage")
 
     progress("left: verifying the four traces in the guest-hosted Langfuse API")
-    args = shlex.join(("--mock-turns", json.dumps([turns, previous])))
-    return json.loads(
-        guest("left", "sudo python3 - " + args, PROBE.read_bytes(), timeout=180)
-    )
+    # The transcript goes over stdin, never in ps output or a subprocess exception.
+    source = b"__name__ = 'stean_mock_verifier'\n" + PROBE.read_bytes() + b"\n"
+    source += f"print(json.dumps(mock_turns({turns!r}, {previous!r})))\n".encode()
+    return json.loads(guest("left", "sudo python3 -", source, timeout=180))
 
 
 def main():
@@ -116,7 +130,7 @@ def main():
     )
     args = parser.parse_args()
     sys.path.insert(0, str(args.checkout / "modules/hypervisor"))
-    from guest import PROFILE, ssh
+    from guest import PROFILE, STATE, ssh
 
     def remote(role, command, data=None, *, timeout=100):
         result = ssh(
@@ -128,7 +142,12 @@ def main():
         )
         return result.stdout.decode().strip()
 
-    report = mock_llm(remote, lambda message: print(message, file=sys.stderr, flush=True))
+    os.umask(0o077)
+    with (STATE / "simulate-codex.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        report = mock_llm(
+            remote, lambda message: print(message, file=sys.stderr, flush=True)
+        )
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
