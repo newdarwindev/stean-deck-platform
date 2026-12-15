@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "modules/hypervisor"), str(ROOT / "platform")]
 from framebuffer import inspect as inspect_framebuffer
 from fingerprint import fingerprint
+from xrdp import ACTIVE, WINDOWS
 from guest import PROFILE, STATE, ssh
 
 ROLES = PROFILE["roles"]
@@ -200,14 +201,7 @@ tmux -N -L stean-shell has-session -t =terminal
         for attempt in range(30):
             windows = guest(
                 role,
-                """for session in $(loginctl list-sessions --no-legend | awk '$3=="operator" {print $1}'); do
-    service=$(loginctl show-session "$session" -p Service --value)
-    state=$(loginctl show-session "$session" -p State --value)
-    if test "$service" = xrdp-sesman && test "$state" = active; then
-        display=$(loginctl show-session "$session" -p Display --value)
-        sudo -Hu operator env DISPLAY="$display" wmctrl -lx || true
-    fi
-done""",
+                WINDOWS,
             )
             if all(title in windows for title in titles):
                 break
@@ -350,10 +344,7 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
     guest("left", "sudo -Hu operator python3 /opt/stean/modules/telemetry/replay.py")
     display = guest(
         "left",
-        """for id in $(loginctl list-sessions --no-legend | awk '$3=="operator" {print $1}'); do
-        if test "$(loginctl show-session "$id" -p Service --value)" = xrdp-sesman && test "$(loginctl show-session "$id" -p State --value)" = active; then
-            loginctl show-session "$id" -p Display --value; break
-        fi; done""",
+        ACTIVE,
     )
     if not __import__("re").fullmatch(r":\d+(?:\.\d+)?", display):
         raise ValueError("Missing active left display")

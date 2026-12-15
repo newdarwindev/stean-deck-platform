@@ -14,6 +14,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "modules/hypervisor"), str(ROOT / "platform")]
 from fingerprint import fingerprint
+from xrdp import WINDOWS
 from guest import PROFILE, STATE, ssh
 from telemetry_check import telemetry
 from inner_check import desktop
@@ -200,14 +201,7 @@ def desktops():
         for attempt in range(30):
             windows = guest(
                 role,
-                """for session in $(loginctl list-sessions --no-legend | awk '$3=="operator" {print $1}'); do
-    service=$(loginctl show-session "$session" -p Service --value)
-    state=$(loginctl show-session "$session" -p State --value)
-    if test "$service" = xrdp-sesman && test "$state" = active; then
-        display=$(loginctl show-session "$session" -p Display --value)
-        sudo -Hu operator env DISPLAY="$display" wmctrl -lx || true
-    fi
-done""",
+                WINDOWS,
             )
             if all(title in windows for title in titles):
                 break

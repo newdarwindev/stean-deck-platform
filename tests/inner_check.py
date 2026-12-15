@@ -4,23 +4,14 @@ import json
 from pathlib import Path
 import shlex
 
+from xrdp import ACTIVE
+
 PROBE = Path(__file__).with_name("guest_desktop.py")
 
 
 def desktop(guest):
     def run(role, mode, *args):
-        display = guest(
-            role,
-            """
-for session in $(loginctl list-sessions --no-legend | awk '$3 == "operator" {print $1}'); do
-    if test "$(loginctl show-session "$session" -p Service --value)" = xrdp-sesman &&
-       test "$(loginctl show-session "$session" -p State --value)" = active; then
-        loginctl show-session "$session" -p Display --value
-        break
-    fi
-done
-""",
-        )
+        display = guest(role, ACTIVE)
         assert display.startswith(":"), "Missing active operator RDP session"
         prefix = (
             f"sudo -Hu operator env DISPLAY={shlex.quote(display)} "
