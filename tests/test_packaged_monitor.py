@@ -11,7 +11,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "modules/monitoring/left"))
 import graph_source as graphs
 import memory_guard
-from monitor_data import index_tools, current, normalize, opening, recent, reading
+from monitor_data import (
+    index_tools,
+    current,
+    normalize,
+    opening,
+    recent,
+    reading,
+    activity_label,
+    fit_columns,
+)
 
 
 class MonitorTests(unittest.TestCase):
@@ -84,6 +93,54 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(
             index_tools(rows, lambda _: groups)[("conversation", "a/b", "root")], [tool]
         )
+
+    def test_health_rail_never_substitutes_zero_for_missing_or_stale_queues(self):
+        from monitor_data import health_rows
+
+        source = dict(percent=0, diagnostics=dict(percent=96))
+        data = dict(
+            services=dict(ready=[None, 200]),
+            sourceQueue=source,
+            volume=dict(usedBytes=10485760),
+        )
+        self.assertEqual(health_rows(data, 120), [("Health feed", "stale", "warning")])
+        self.assertEqual(
+            health_rows(data, 30),
+            [
+                ("Langfuse", "ready", "live"),
+                ("Source", "96.0% full", "danger"),
+                ("Collector", "unavailable", "muted"),
+                ("Objects", "10.0 MiB", "accent"),
+            ],
+        )
+        source["diagnostics"]["percent"] = 70
+        self.assertEqual(health_rows(data, 0)[1][2], "warning")
+        source["diagnostics"].clear()
+        self.assertEqual(health_rows(data, 0)[1][1], "unavailable")
+
+    def test_unknown_bucket_is_not_an_extra_machine(self):
+        caption = "Peak 12 · 3 hosts · 12:35 UTC"
+        self.assertIn(
+            "2 known", activity_label(caption, ["left", "right", "unknown host"])
+        )
+        self.assertEqual(activity_label(caption, ["x", "y", "z"]), caption)
+
+    def test_monitor_columns_fit_without_cutting_the_last_field(self):
+        from monitor_data import LEADING as leading
+
+        for width, count in (
+            (458, 6),
+            (600, 6),
+            (645, 9),
+            (710, 9),
+            (880, 12),
+            (1250, 12),
+        ):
+            specs = fit_columns(width)
+            self.assertEqual(sum(x[2] for x in specs[:count]), width)
+            self.assertCountEqual([x[0] for x in specs], [x[0] for x in leading])
+            self.assertEqual(specs[count - 1][0], "totalUsage")
+            self.assertIn("@tool_results", [x[0] for x in specs[:count]])
 
     def test_graph_caps_and_verified_cluster(self):
         binding = self.store / "uid"

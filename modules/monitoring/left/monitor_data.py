@@ -7,6 +7,113 @@ from urllib.parse import quote
 from activity import key
 
 
+# Widths for a compact RDP viewport. All additional API fields remain scrollable.
+LEADING = (
+    ("startTime", "UTC", 66),
+    ("environment", "Environment", 94),
+    ("level", "Level", 38),
+    ("@host", "Host", 40),
+    ("traceName", "Trace", 74),
+    ("name", "Observation", 90),
+    ("@user_message", "Message", 78),
+    ("@tool_calls", "Tool calls", 87),
+    ("@tool_results", "Results", 87),
+    ("@codex_context", "Context", 54),
+    ("@reply", "Reply", 73),
+    ("totalUsage", "Tokens", 44),
+)
+
+
+def fit_columns(width, columns=LEADING):
+    """Show readable fields from the current environment before secondary detail.
+
+    The native table remains horizontally scrollable. Larger monitors also show
+    the repeated environment and trace names beside each observation.
+    """
+    by_name = {key: (title, size) for key, title, size in columns}
+    if width >= 880:
+        ordered = list(by_name)
+    elif width >= 645:
+        ordered = [
+            "startTime",
+            "@host",
+            "level",
+            "name",
+            "@user_message",
+            "@tool_calls",
+            "@tool_results",
+            "@reply",
+            "totalUsage",
+        ]
+    else:
+        ordered = [
+            "startTime",
+            "@host",
+            "name",
+            "@tool_calls",
+            "@tool_results",
+            "totalUsage",
+        ]
+    total = sum(by_name[key][1] for key in ordered)
+    scale = max(1, width / total)
+    widths = [(key, by_name[key][0], int(by_name[key][1] * scale)) for key in ordered]
+    key, title, size = widths[-1]
+    widths[-1] = (key, title, size + max(0, width - sum(row[2] for row in widths)))
+    return widths + [
+        (key, title, size) for key, title, size in columns if key not in ordered
+    ]
+
+
+def health_rows(report, age):
+    """Return concise, fresh readings for the spare space below the launchers."""
+    if not 0 <= age < 120:
+        return [("Health feed", "stale", "warning")]
+    services = report.get("services") or {}
+    ready = (services.get("ready") or [None])[-1]
+    rows = [
+        (
+            "Langfuse",
+            "ready"
+            if ready == 200
+            else ("HTTP " + str(ready) if ready else "unavailable"),
+            "live" if ready == 200 else "warning",
+        )
+    ]
+    for source, caption in (("sourceQueue", "Source"), ("ingestionQueue", "Collector")):
+        queue = report.get(source) or {}
+        diagnostics = queue.get("diagnostics") or {}
+        values = [item.get("percent") for item in (queue, diagnostics)]
+        if any(not isinstance(n, (float, int)) or not 0 <= n <= 100 for n in values):
+            rows.append((caption, "unavailable", "muted"))
+        else:
+            peak = max(values)
+            rows.append(
+                (
+                    caption,
+                    f"{peak:.1f}% full",
+                    "danger" if peak >= 95 else "warning" if peak >= 70 else "live",
+                )
+            )
+    volume = report.get("volume") or {}
+    used = volume.get("usedBytes")
+    if isinstance(used, int) and used >= 0:
+        rows.append(
+            (
+                "Objects",
+                f"{used / 2**20:.1f} MiB",
+                "warning" if volume.get("moveTo50GiDue") else "accent",
+            )
+        )
+    return rows
+
+
+def activity_label(caption, hosts):
+    if "unknown host" not in hosts:
+        return caption
+    count = len(hosts) - 1
+    return caption.replace(f"{len(hosts)} hosts", f"{count} known")
+
+
 def index_tools(rows, direct):
     """Also associate a tool nested under a generation with its parent turn."""
     groups = direct(rows)

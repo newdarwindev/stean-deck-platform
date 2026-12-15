@@ -27,7 +27,15 @@ from activity import detail, key as row_key
 from browsers import open_managed, request
 from design import label, button
 from observations_api import Project
-from monitor_data import recent, opening, current, reading, index_tools
+from monitor_data import (
+    recent,
+    opening,
+    current,
+    reading,
+    index_tools,
+    fit_columns,
+    activity_label,
+)
 from memory_guard import permitted, warning, WARN_MB
 
 # The two short host names hash to nearly identical yellow hues. Use one
@@ -58,21 +66,6 @@ CATALOG = (
     ("monitor.json", "Conversations"),
     ("diagnostics.json", "Diagnostics"),
     ("archive.json", "Archive"),
-)
-# Widths for a compact RDP viewport. All additional API fields remain scrollable.
-LEADING = (
-    ("startTime", "UTC", 69),
-    ("environment", "Environment", 94),
-    ("level", "Level", 38),
-    ("@host", "Host", 40),
-    ("traceName", "Trace", 52),
-    ("name", "Observation", 73),
-    ("@user_message", "Message", 68),
-    ("@tool_calls", "Tool calls", 66),
-    ("@tool_results", "Results", 57),
-    ("@codex_context", "Context", 54),
-    ("@reply", "Reply", 57),
-    ("totalUsage", "Tokens", 44),
 )
 CSS = b"""
 #monitor label, #monitor button {font: 8.5pt Cantarell, sans-serif;}
@@ -137,6 +130,7 @@ class Pane(monitor.Pane):
         self.per_project = {}
         self.graph_stamps = {}
         self.width_bucket = 0
+        self.field_order = ()
         self.expanded = False
         self.current_status = "PENDING"
         self.card_width = 350
@@ -219,7 +213,7 @@ class Pane(monitor.Pane):
         return False
 
     def reflow(self, _widget, rect):
-        bucket = max(1, rect.width // 16)
+        bucket = (rect.width // 12, rect.width >= 645, rect.width >= 880)
         if self.width_bucket != bucket:
             self.width_bucket = bucket
             self.size_columns(rect.width)
@@ -229,6 +223,21 @@ class Pane(monitor.Pane):
                     "Chats" if name == "Conversations" and rect.width < 555 else name
                 )
         return False
+
+    def activity_caption(self):
+        super().activity_caption()
+        shown = self.activity_label.get_text()
+        corrected = activity_label(shown, self.activity_hosts)
+        if corrected != shown:
+            self.activity_label.set_text(corrected)
+            self.activity_label.set_tooltip_text(
+                "Only attributed hosts are counted. Grey also includes traces without host information."
+            )
+
+    def size_host_strip(self, _widget, allocation):
+        height = max(48, min(107, allocation.height // 8))
+        if self.host_strip.get_size_request().height != height:
+            self.host_strip.set_size_request(-1, height)
 
     def resize_hosts(self, *_):
         length = max((len(g["threads"]) for g in self.host_groups), default=1)
@@ -335,13 +344,19 @@ class Pane(monitor.Pane):
         return True
 
     def size_columns(self, width):
-        available = max(sum(v[2] for v in LEADING), width - 12)
-        scale = available / sum(v[2] for v in LEADING)
-        for key, title, size in LEADING:
-            if key in self.column_widgets:
-                widget = self.column_widgets[key]
-                widget.set_title(title)
-                widget.set_fixed_width(int(size * scale))
+        if not self.column_widgets:
+            return
+        fitted = fit_columns(width)
+        order = tuple(key for key, *_ in fitted)
+        prior = None
+        for key, title, size in fitted:
+            widget = self.column_widgets[key]
+            if order != self.field_order:
+                self.table.move_column_after(widget, prior)
+            prior = widget
+            widget.set_title(title)
+            widget.set_fixed_width(size)
+        self.field_order = order
 
     def populate(self, rows):
         previous = self.columns
@@ -349,15 +364,11 @@ class Pane(monitor.Pane):
             self.table.hide()
         super().populate(rows)
         self.table.show()
-        if self.columns != previous and not previous:
-            prior = None
-            for key, _, _ in LEADING:
-                widget = self.column_widgets[key]
-                self.table.move_column_after(widget, prior)
-                prior = widget
+        if self.columns != previous:
+            self.field_order = ()
             for column in self.column_widgets.values():
                 for cell in column.get_cells():
-                    cell.set_property("ypad", 2)
+                    cell.set_property("ypad", 1)
                     cell.set_property("xpad", 3)
             self.size_columns(self.sheet.get_allocated_width())
         selected = self.chosen.get(self.selection)
@@ -546,7 +557,9 @@ class Pane(monitor.Pane):
                     if self.last_success
                     else None,
                     rows=rows,
-                    visible=rows,
+                    fields=list(self.field_order),
+                    selected=bool(self.table.get_selection().count_selected_rows()),
+                    offset=[round(v) for v in self.viewport_offset()],
                     project=self.names[self.selection[0]],
                     environment=self.selection[1],
                     mode="expanded" if self.expanded else "monitor",
@@ -601,7 +614,7 @@ class Pane(monitor.Pane):
         else:
             self.current_status = "LIVE" if rows else "EMPTY"
             self.hint.set_text(
-                f"{len(rows)} observations · {len({r['traceId'] for r in rows})} traces in sample · Double-click for details"
+                f"{len(rows)} observations · {len({r['traceId'] for r in rows})} traces in sample · Double-click for details  ·  More fields →"
             )
         self.publish()
         return False

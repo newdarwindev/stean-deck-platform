@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from design import Gtk, button, column, label, style, tone
 from browsers import request
+from monitor_data import health_rows
 from gi.repository import GLib
 
 BASE = Path(__file__).resolve().parent
@@ -36,6 +37,24 @@ def workspace(index):
     subprocess.run(["wmctrl", "-s", str(index)])
 
 
+def render_readings(values):
+    for n, (row, key, reading) in enumerate(stats):
+        if n < len(values):
+            name, value, level = values[n]
+            key.set_text(name)
+            reading.set_text(value)
+            tone(reading, level)
+            row.show_all()
+        else:
+            row.hide()
+
+
+def layout(*_):
+    width, height = window.get_size()
+    feed.set_visible(width >= 170 and height >= 485)
+    return False
+
+
 def tick():
     stamp = datetime.now(timezone.utc)
     now.set_text(stamp.strftime("%H:%M  UTC"))
@@ -50,7 +69,9 @@ def tick():
         health.set_text("●  " + text)
         health.set_tooltip_text("Last cluster check  " + value["checked"])
         tone(health, "live" if healthy else "warning")
-    except (OSError, ValueError, TypeError, KeyError):
+        render_readings(health_rows(value, age))
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError):
+        render_readings([])
         health.set_text("Unavailable")
         tone(health, "warning")
     for title, proc in list(children.items()):
@@ -94,9 +115,35 @@ for text, action, hint in [
     ),
 ]:
     panel.pack_start(button(text, action, hint), False, False, 0)
+feed = column(7)
+feed.set_margin_top(9)
+feed.pack_start(Gtk.Separator(), False, False, 0)
+feed.pack_start(label("TELEMETRY", "eyebrow"), False, False, 0)
+feed.set_tooltip_text(
+    "Queue readings show the higher fill level of Conversations and Diagnostics."
+)
+stats = []
+for _ in range(4):
+    row = Gtk.Box(spacing=6)
+    key, value = label("", "muted", trim=True), label("", align=1)
+    row.pack_start(key, True, True, 0)
+    row.pack_end(value, False, False, 0)
+    feed.pack_start(row, False, False, 0)
+    stats.append((row, key, value))
+feed.pack_start(
+    button(
+        "Cluster report", lambda _: request("report"), "Workloads, queues and storage"
+    ),
+    False,
+    False,
+    0,
+)
+panel.pack_start(feed, False, False, 0)
 panel.pack_end(label("Alt + 1 – 4", "muted", 0.5), False, False, 0)
+window.connect("configure-event", layout)
 window.connect("destroy", Gtk.main_quit)
 window.show_all()
+layout()
 tick()
 GLib.timeout_add_seconds(5, tick)
 Gtk.main()
