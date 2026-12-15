@@ -63,6 +63,30 @@ class MonitorTests(unittest.TestCase):
             normalize(record, self.client, "cli")["metadata"]["codex.host"], "right"
         )
 
+    def test_shared_transport_keeps_project_auth_per_request(self):
+        from io import BytesIO
+        from observations_api import Project, transport
+
+        transport.cache_clear()
+        self.addCleanup(transport.cache_clear)
+        with patch("observations_api.build_opener") as factory:
+            reader = factory.return_value.open
+            reader.side_effect = [BytesIO(b'{"data":[1]}'), BytesIO(b'{"data":[2]}')]
+            for index in (1, 2):
+                client = Project.__new__(Project)
+                client.origin = "https://left:8443"
+                client.auth = "example" + str(index)
+                self.assertEqual(client.get("/api/public/projects"), [index])
+                request = reader.call_args.args[0]
+                self.assertEqual(
+                    request.get_header("Authorization"), "Basic " + client.auth
+                )
+            self.assertEqual(factory.call_count, 1)
+            proxy, redirects, handler = factory.call_args.args
+            self.assertEqual(proxy.proxies, {})
+            self.assertTrue(handler._context.check_hostname)
+            self.assertEqual(type(redirects).__name__, "NoRedirect")
+
     def test_large_generation_history_round_trips_without_truncating_turns(self):
         history = "🪁 turn + message\n" * 2000
         record = dict(self.row, type="GENERATION", input=history, output="ok")

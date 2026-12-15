@@ -476,6 +476,7 @@ class Pane(monitor.Pane):
 
     def discovered_projects(self, found):
         self.discovering = False
+        GLib.idle_add(release_buffers)
         for pid, envs in found.items():
             self.records[pid] = envs
             self.discovered[pid] = datetime.now(timezone.utc)

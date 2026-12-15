@@ -1,12 +1,20 @@
 """Read the isolated project through Langfuse's v4 observations API."""
 
 import base64
+from functools import lru_cache
+import ssl
 import time
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from urllib.parse import quote, unquote, urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.request import (
+    HTTPRedirectHandler,
+    HTTPSHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -14,6 +22,16 @@ class NoRedirect(HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+@lru_cache(maxsize=1)
+def transport():
+    # Projects never share credentials. Reuse only the immutable trust store
+    # and stateless handlers. Building them on every poll retains cycles and
+    # reloads every CA in the guest on each request.
+    context = ssl.create_default_context()
+    context.set_alpn_protocols(["http/1.1"])
+    return build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=context))
 
 
 class Project:
@@ -41,9 +59,7 @@ class Project:
         request = Request(
             self.origin + path, headers={"Authorization": "Basic " + self.auth}
         )
-        with build_opener(ProxyHandler({}), NoRedirect()).open(
-            request, timeout=5
-        ) as response:
+        with transport().open(request, timeout=5) as response:
             return json.load(response)
 
     def get(self, path):
