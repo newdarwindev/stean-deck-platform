@@ -6,6 +6,7 @@ from pathlib import Path
 import socket
 import subprocess
 import time
+import sys
 
 
 def positions(role, w, h):
@@ -215,6 +216,10 @@ def monitor(role):
 
 
 def main():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop/viewer"))
+    from edge_panels import PanelGuard
+
+    panels = PanelGuard()
     source = (
         Path(__file__).resolve().parents[2]
         / "packaged/strix-observe/.local/bin/monitoring-terminal-layout"
@@ -240,7 +245,9 @@ def main():
                             frames[title] = (0, ox - x, oy - y, ww, hh)
                 last_area = area
             seen = {}
-            for line in output("wmctrl", "-lG").splitlines():
+            entries = output("wmctrl", "-lG").splitlines()
+            panels.check(entries, h)
+            for line in entries:
                 parts = line.split(None, 7)
                 if len(parts) < 8 or parts[7] not in frames:
                     continue
@@ -256,8 +263,6 @@ def main():
 
 
 if __name__ == "__main__":
-    import sys
-
     if len(sys.argv) == 2:
         monitor(sys.argv[1])
     else:

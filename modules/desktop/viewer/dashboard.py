@@ -13,6 +13,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gtk, GLib, Gdk
 
 from keyring_state import DIRECTORY
+from edge_panels import PanelGuard
 
 LIMA = Path("/opt/stean/packaged/lima-remote-desktop")
 MESSAGES = runpy.run_path(str(LIMA / "dashboard-status.py"))["MESSAGES"]
@@ -37,6 +38,7 @@ def control(action, *units):
 
 class Dashboard:
     def __init__(self):
+        self.panels = PanelGuard()
         self.layout = None
         self.missing = {}
         self.placeholders = {}
@@ -84,7 +86,9 @@ class Dashboard:
         now = time.monotonic()
         width, height = map(int, query("xdotool", "getdisplaygeometry").split())
         rows = {}
-        for line in query("wmctrl", "-lG").splitlines():
+        windows = query("wmctrl", "-lG").splitlines()
+        self.panels.check(windows, height)
+        for line in windows:
             row = line.split(None, 7)
             if len(row) == 8 and row[7] in CLIENTS:
                 rows[row[7]] = tuple(row[:6])
