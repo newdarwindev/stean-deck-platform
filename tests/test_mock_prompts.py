@@ -104,6 +104,36 @@ class TestDirectory(unittest.TestCase):
             with self.assertRaises(ValueError):
                 turn_request(prompt)
 
+    def test_xfwm_active_window_uses_first_word_with_or_without_padding(self):
+        d = mock_dash.Desktop("right", {})
+        with patch.object(d, "window", return_value="0x01800003"):
+            for value in ("0x1800003", "0x1800003, 0x0"):
+                with patch.object(
+                    d,
+                    "run",
+                    side_effect=[
+                        "",
+                        f"_NET_ACTIVE_WINDOW(WINDOW): window id # {value}",
+                    ],
+                ):
+                    d.focus("STRIX OBSERVE")
+            with (
+                patch.object(
+                    d,
+                    "run",
+                    side_effect=[
+                        "",
+                        "_NET_ACTIVE_WINDOW(WINDOW): window id # 0x88, 0x1800003",
+                    ],
+                ),
+                patch.object(
+                    mock_dash,
+                    "wait_for",
+                    side_effect=lambda test: self.assertFalse(test()),
+                ),
+            ):
+                d.focus("STRIX OBSERVE")
+
     def test_verified_local_actions_are_role_specific(self):
         for guest in ("left", "right"):
             with patch("mock_llm.socket.gethostname", return_value=guest):

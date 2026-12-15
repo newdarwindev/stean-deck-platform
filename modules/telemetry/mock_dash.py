@@ -141,12 +141,14 @@ class Desktop:
     def focus(self, title):
         wid = self.window(title)
         self.run("wmctrl", "-ia", wid)
-        wait_for(
-            lambda: (
-                int(self.run("xprop", "-root", "_NET_ACTIVE_WINDOW").split()[-1], 16)
-                == int(wid, 16)
-            )
-        )
+
+        def active():
+            # Xfwm can append a zero word to the 32-bit window ID on LP64.
+            value = self.run("xprop", "-root", "_NET_ACTIVE_WINDOW")
+            match = re.search(r"#\s*(0x[0-9a-fA-F]+)\b", value)
+            return match and int(match[1], 16) == int(wid, 16)
+
+        wait_for(active)
 
     def fullscreen(self, title, on):
         wid = self.window(title)
