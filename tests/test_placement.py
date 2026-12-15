@@ -6,7 +6,12 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/desktop"))
-from placement import accept_input, before_mapping, fullscreen_on_secondary_monitor
+from placement import (
+    configure_display,
+    accept_input,
+    before_mapping,
+    fullscreen_on_secondary_monitor,
+)
 
 
 class PlacementTests(TestCase):
@@ -36,6 +41,16 @@ class PlacementTests(TestCase):
                         window.get_screen(), expected
                     )
                     window.fullscreen.assert_not_called()
+
+    def test_shared_and_exclusive_viewers_both_accept_input(self):
+        for shared in (False, True):
+            display = Mock()
+            configure_display(display, shared)
+            display.set_read_only.assert_called_once_with(False)
+            display.set_shared_flag.assert_called_once_with(shared)
+            display.set_can_focus.assert_called_once_with(True)
+            display.set_focus_on_click.assert_called_once_with(True)
+            display.set_keyboard_grab.assert_called_once_with(True)
 
     def test_decline_focus_until_real_workspace_change(self):
         window = Mock()

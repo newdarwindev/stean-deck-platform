@@ -98,7 +98,11 @@ def main():
                 continue
             before = focus()
             process = subprocess.Popen(
-                ["/usr/bin/python3", str(Path(__file__).with_name("console.py"))]
+                [
+                    "/usr/bin/python3",
+                    str(Path(__file__).with_name("console.py")),
+                    *(["--shared"] if host.get("runtime") == "persistent" else []),
+                ]
             )
             mapped = False
             last_size = None

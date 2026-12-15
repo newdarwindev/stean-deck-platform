@@ -13,6 +13,18 @@ def fullscreen_on_secondary_monitor(window):
     window.fullscreen()
 
 
+def configure_display(display, shared=False):
+    # The controller and the fullscreen desktop may attach simultaneously on
+    # the owner-only QEMU socket. Both need a writable, focusable VNC widget.
+    display.set_shared_flag(shared)
+    display.set_scaling(True)
+    display.set_read_only(False)
+    display.set_can_focus(True)
+    display.set_focus_on_click(True)
+    display.set_keyboard_grab(True)
+    display.set_force_size(False)
+
+
 def before_mapping(window, workspace):
     # move_to_desktop sends a client message. Xfwm can ignore it for an
     # unmanaged window and then focus a newly mapped fullscreen client. Supply

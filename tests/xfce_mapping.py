@@ -12,7 +12,12 @@ gi.require_version("GtkVnc", "2.0")
 from gi.repository import Gtk, GtkVnc
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/desktop"))
-from placement import fullscreen_on_secondary_monitor, before_mapping, accept_input
+from placement import (
+    configure_display,
+    fullscreen_on_secondary_monitor,
+    before_mapping,
+    accept_input,
+)
 
 
 def shell(*args):
@@ -46,10 +51,13 @@ before = focus()
 assert hex(other.get_window().get_xid()) in before, before
 for _ in range(3):
     window = Gtk.Window(title="Workstation mapping check")
-    window.add(GtkVnc.Display())
+    display = GtkVnc.Display()
+    configure_display(display, True)
+    window.add(display)
     wid = before_mapping(window, 3)
     fullscreen_on_secondary_monitor(window)
     window.show_all()
+    window.set_focus(display)
     for i in range(18):
         spin(0.05)
         if i == 8:
@@ -62,6 +70,11 @@ for _ in range(3):
             )
         assert focus() == before, (focus(), before)
     assert window.get_accept_focus()
+    assert (
+        window.get_focus() == display
+        and not display.get_read_only()
+        and display.get_can_focus()
+    )
     assert "_NET_WM_STATE_FULLSCREEN" in shell("xprop", "-id", wid, "_NET_WM_STATE")
     assert window.get_window().get_desktop() == 3
     print("Fullscreen map preserved workspace, focus and keyboard support", wid)

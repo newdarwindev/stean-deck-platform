@@ -9,7 +9,12 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GtkVnc", "2.0")
 from gi.repository import Gtk, GtkVnc, GLib
-from placement import fullscreen_on_secondary_monitor, before_mapping, accept_input
+from placement import (
+    configure_display,
+    fullscreen_on_secondary_monitor,
+    before_mapping,
+    accept_input,
+)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hypervisor"))
 from guest import PROFILE, STATE
@@ -32,13 +37,7 @@ def main():
         + ("Workstation" if role == "viewer" else role.title() + " Console")
     )
     display = GtkVnc.Display()
-    display.set_shared_flag(args.shared)
-    display.set_scaling(True)
-    display.set_read_only(False)
-    display.set_can_focus(True)
-    display.set_focus_on_click(True)
-    display.set_keyboard_grab(True)
-    display.set_force_size(False)
+    configure_display(display, args.shared)
     window.add(display)
     window.connect("destroy", Gtk.main_quit)
     display.connect("vnc-disconnected", lambda *_: window.destroy())
