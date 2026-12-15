@@ -181,6 +181,23 @@ def emacs_game(name, item):
 
 def source(family, name):
     record = entries(family)[name]
+    if family == "viewer":
+        cmd = (
+            "python3 /opt/stean/modules/desktop/viewer/viewer_api.py install"
+            if name == "install"
+            else f"~/.local/bin/stean-viewer {name}"
+        )
+        prefix = (
+            ""
+            if name == "install"
+            else "Run `.viewer install` first for setup instructions. "
+        )
+        return (
+            "bash",
+            prefix
+            + "Paste into a local Ubuntu Viewer terminal. No command was sent to another machine.",
+            cmd + "\n",
+        )
     if family == "elisp":
         return "emacs-lisp", record["body"], emacs_game(name, record)
     if family == "js":
@@ -221,6 +238,7 @@ if __name__ == "__main__":
     import sys
 
     if len(sys.argv) != 3 or sys.argv[1] not in {
+        "viewer",
         "js",
         "elisp",
         "sh",

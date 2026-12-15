@@ -22,6 +22,7 @@ SYNOPSIS = {
     "gh": "GitHub CLI recipes for a repository you choose.",
     "gha": "Manual GitHub Actions workflows to review and adapt.",
     "dash": "Live view controls for this guest. LEFT and RIGHT mark specific desktops.",
+    "viewer": "Copy a layout command into a local Viewer terminal.",
     "langfuse": "Live aggregate reports from the guest’s Langfuse project.",
     "game": "Open-source Linux games and emulators paired with homebrew ROMs.",
     "ss": "Windowed screensaver collections. No idle or lock settings change.",

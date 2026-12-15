@@ -1,0 +1,98 @@
+{
+  "install": {
+    "title": "Enable the local Viewer command in this Ubuntu account"
+  },
+  "status": {
+    "title": "Show the current split and mapped desktop windows"
+  },
+  "geometry": {
+    "title": "Read the actual outer rectangles, including window borders"
+  },
+  "panes": {
+    "title": "Identify the active Workbench pane, widths and zoom state"
+  },
+  "services": {
+    "title": "Check the dashboard, tunnel, clients and Workbench"
+  },
+  "display": {
+    "title": "Show the Viewer display size and available work area"
+  },
+  "help": {
+    "title": "List every Viewer command and its purpose"
+  },
+  "uninstall": {
+    "title": "Remove the local command and restore the 72% layout"
+  },
+  "reset": {
+    "title": "Restore equal desktops and the 72% upper area"
+  },
+  "balanced": {
+    "title": "Use equal widths at the current height"
+  },
+  "swap": {
+    "title": "Exchange the positions of the two RDP windows"
+  },
+  "unswap": {
+    "title": "Put Left on the left and Right on the right"
+  },
+  "left-wide": {
+    "title": "Give the left guest 60% of the upper width"
+  },
+  "right-wide": {
+    "title": "Give the right guest 60% of the upper width"
+  },
+  "grow-left": {
+    "title": "Give the left guest five more percentage points"
+  },
+  "grow-right": {
+    "title": "Give the right guest five more percentage points"
+  },
+  "desktop-left": {
+    "title": "Focus the left RDP window"
+  },
+  "desktop-right": {
+    "title": "Focus the right RDP window"
+  },
+  "terminal": {
+    "title": "Focus SSH Workbench without changing panes"
+  },
+  "normal-height": {
+    "title": "Return the upper area to 72%"
+  },
+  "bigger-shell": {
+    "title": "Increase Workbench height by four percentage points"
+  },
+  "smaller-shell": {
+    "title": "Decrease Workbench height by four percentage points"
+  },
+  "shell-room": {
+    "title": "Use up to 40% of the height for the Workbench"
+  },
+  "screen-room": {
+    "title": "Use up to 80% of the height for the desktops"
+  },
+  "pane-left": {
+    "title": "Select the left SSH pane and focus the Workbench"
+  },
+  "pane-right": {
+    "title": "Select the right SSH pane and focus the Workbench"
+  },
+  "next-pane": {
+    "title": "Switch to the other SSH pane"
+  },
+  "zoom-left": {
+    "title": "Fill the Workbench with the left pane"
+  },
+  "zoom-right": {
+    "title": "Fill the Workbench with the right pane"
+  },
+  "toggle-zoom": {
+    "title": "Toggle zoom on the active SSH pane"
+  },
+  "unzoom": {
+    "title": "Show both panes without resizing the terminal"
+  },
+  "even-panes": {
+    "title": "Show both panes side by side at equal widths"
+  }
+}

@@ -14,7 +14,8 @@ from gi.repository import Gtk, GLib, Gdk
 
 from keyring_state import DIRECTORY
 from edge_panels import PanelGuard
-from viewer_tiles import TileGuard, targets
+from viewer_tiles import TileGuard, fit_custom
+from viewer_api import Layout
 
 LIMA = Path("/opt/stean/packaged/lima-remote-desktop")
 MESSAGES = runpy.run_path(str(LIMA / "dashboard-status.py"))["MESSAGES"]
@@ -41,6 +42,7 @@ class Dashboard:
     def __init__(self):
         self.panels = PanelGuard()
         self.tiles = TileGuard()
+        self.layout = Layout()
         self.missing = {}
         self.placeholders = {}
         self.failures = 0
@@ -49,7 +51,7 @@ class Dashboard:
         self.tick()
         GLib.timeout_add(950, self.tick)
 
-    def placeholder(self, title, index, w, h):
+    def placeholder(self, title, index, rect):
         if title not in self.placeholders:
             window = Gtk.Window(title="Waiting · " + title)
             window.set_decorated(False)
@@ -75,11 +77,8 @@ class Dashboard:
             f'<span color="#53c6ff" weight="bold" size="large">{title}</span>'
             f'\n\n<span color="#b5c5d7">{GLib.markup_escape_text(info)}</span>'
         )
-        x, y = (w // 2 if index == 1 else 0), (h * 72 // 100 if index == 2 else 0)
-        window.resize(
-            w if index == 2 else w // 2 if index == 0 else w - x,
-            h - y if index == 2 else h * 72 // 100,
-        )
+        x, y, w, h = rect
+        window.resize(w, h)
         window.move(x, y)
         window.show_all()
 
@@ -93,6 +92,12 @@ class Dashboard:
             row = line.split(None, 7)
             if len(row) == 8 and row[7] in CLIENTS:
                 rows[row[7]] = tuple(row[:6])
+        try:
+            self.layout.poll(rows, width, height)
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+            # Malformed or interrupted local requests must never stop recovery.
+            pass
+        wanted = self.layout.rectangles(width, height)
         if now - self.last_start >= 15:
             # "start" on an active unit is idempotent, including during a retry.
             control(
@@ -110,18 +115,20 @@ class Dashboard:
                 continue
             since = self.missing.setdefault(title, now)
             if now - since >= 4:
-                self.placeholder(title, index, width, height)
+                self.placeholder(title, index, wanted[title])
             # A client stuck before mapping its window can be alive forever.
             if now - since >= 55:
                 control("restart", unit)
                 self.missing[title] = now
 
         def tile():
+            if not self.layout.standard:
+                return fit_custom(rows, wanted)
             subprocess.run(
                 ["bash", str(LIMA / "rdp-dashboard-tile.sh")], check=True, timeout=6
             )
 
-        self.tiles.check(rows, targets(width, height), now, tile)
+        self.tiles.check(rows, wanted, now, tile)
         if not self.focused and set(rows) == CLIENTS.keys():
             subprocess.run(["wmctrl", "-ia", rows["SSH Workbench"][0]], timeout=4)
             self.focused = True
