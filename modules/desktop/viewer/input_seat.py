@@ -64,13 +64,16 @@ def managed_seat():
 
 def activate():
     # Xorg loads InputClass rules at startup. Only refresh a known driverless
-    # autologin seat during the initial input-package migration.
+    # autologin seat, including a retried migration. Disabled devices count
+    # as present here. Do not override an operator setting.
     if not (
         socket.gethostname().split(".")[0] == "viewer"
         and Path("/opt/stean/.persistent-workstation").exists()
-        and Path("/var/lib/stean/managed-viewer").exists()
         and managed_seat()
-        and not connected()
+        and not any(
+            "XTEST" not in row and "[slave" in row and "Power Button" not in row
+            for row in output("xinput", "list", "--short").splitlines()
+        )
     ):
         return
     print("Activating the viewer keyboard and pointer in LightDM", flush=True)

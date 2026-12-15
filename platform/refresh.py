@@ -271,6 +271,13 @@ def reconcile_ui():
             )
             if role == "viewer" and "viewer-migration" in result.splitlines():
                 restart_viewer()
+            elif role == "viewer":
+                # The enrollment marker lives in a root-only directory. Run
+                # X11 checks as the desktop user and only the marker test as root.
+                remote(
+                    role,
+                    "sudo test -e /var/lib/stean/managed-viewer && DISPLAY=:0 python3 /opt/stean/modules/desktop/viewer/input_seat.py --activate",
+                )
     run("bash", ROOT / "modules/workloads/install-ui.sh")
     version = digest(
         ROOT / p

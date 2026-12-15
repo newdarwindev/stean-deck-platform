@@ -32,6 +32,33 @@ class SeatTests(unittest.TestCase):
         )
         self.assertFalse(input_seat.devices(LIST, lambda n: "Device Enabled (10): 1"))
 
+    def test_private_enrollment_probe_and_partial_migration(self):
+        source = (
+            Path(__file__).resolve().parents[1] / "platform/refresh.py"
+        ).read_text()
+        self.assertIn(
+            "sudo test -e /var/lib/stean/managed-viewer && DISPLAY=:0 python3", source
+        )
+        self.assertNotIn("/var/lib/stean/", Path(input_seat.__file__).read_text())
+        with (
+            patch("input_seat.socket.gethostname", return_value="viewer"),
+            patch("input_seat.Path.exists", return_value=True),
+            patch("input_seat.managed_seat", return_value=True),
+            patch(
+                "input_seat.output",
+                side_effect=[LIST.split("VirtualPS")[0], "Name: Xfwm4"],
+            ),
+            patch("input_seat.connected", return_value={"pointer", "keyboard"}),
+            patch("input_seat.time.sleep"),
+            patch("builtins.print"),
+            patch("input_seat.subprocess.run") as run,
+        ):
+            input_seat.activate()
+            self.assertEqual(
+                run.call_args.args[0],
+                ["sudo", "systemctl", "try-restart", "lightdm.service"],
+            )
+
     def test_only_an_unlocked_managed_viewer_may_restart_for_driver_activation(self):
         for active, inputs in (
             (False, set()),
@@ -42,7 +69,7 @@ class SeatTests(unittest.TestCase):
                 patch("input_seat.socket.gethostname", return_value="viewer"),
                 patch("input_seat.Path.exists", return_value=True),
                 patch("input_seat.managed_seat", return_value=active),
-                patch("input_seat.connected", return_value=inputs),
+                patch("input_seat.output", return_value=LIST if inputs else ""),
                 patch("input_seat.subprocess.run") as run,
             ):
                 input_seat.activate()

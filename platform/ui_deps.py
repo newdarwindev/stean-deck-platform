@@ -128,8 +128,3 @@ sudo env DEBIAN_FRONTEND=noninteractive dpkg -i --refuse-downgrade ./*.deb""",
                 stream=bundle,
             )
     remote(role, check)
-    if role == "viewer" and "xserver-xorg-input-libinput.deb" in files:
-        remote(
-            role,
-            "DISPLAY=:0 python3 /opt/stean/modules/desktop/viewer/input_seat.py --activate",
-        )
