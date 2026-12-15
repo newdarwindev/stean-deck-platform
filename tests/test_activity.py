@@ -57,6 +57,9 @@ class Activity(unittest.TestCase):
         self.assertNotIn("other", str(events))
         self.assertNotEqual(key(tool), key(foreign))
         self.assertTrue(summary([child]))
+        markdown = dict(root, output="**Ready** · 🧭")
+        self.assertEqual(summary([markdown])[0][1][-1], "Ready · 🧭")
+        self.assertIn("**Ready**", detail(markdown, [markdown])[0])
 
     def test_catalog_reuses_previous_pages_and_does_not_mutate_an_old_sample(self):
         p = Project.__new__(Project)

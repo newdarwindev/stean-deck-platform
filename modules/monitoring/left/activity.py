@@ -1,6 +1,7 @@
 """Roll up the sampled trace children for browsing, retaining the raw rows for detail."""
 
 from datetime import datetime, timezone
+import re
 from observation_table import (
     cell_text,
     message_preview,
@@ -65,7 +66,7 @@ def summary(rows):
                     cell_text("", host),
                     cell_text("", query),
                     cell_text("", action or row.get("type")),
-                    cell_text("", reply),
+                    re.sub(r"\*\*(.+?)\*\*", r"\1", cell_text("", reply)),
                 ],
             )
         )

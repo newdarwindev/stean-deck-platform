@@ -228,10 +228,10 @@ class ResourceView:
             return
         self.live.update(
             [
-                ("Receive", data["rx"], "accent"),
-                ("Transmit", data["tx"], "accent"),
-                ("Disk read", data["read"], "muted"),
-                ("Disk write", data["write"], "muted"),
+                ("Receive", data["rx"] + "/s", "accent"),
+                ("Transmit", data["tx"] + "/s", "accent"),
+                ("Disk read", data["read"] + "/s", "muted"),
+                ("Disk write", data["write"] + "/s", "muted"),
             ]
         )
         extra = [
@@ -261,7 +261,7 @@ class Repositories:
         add(
             body,
             label(
-                "Local fixture   ·   Replay data is separate from live Runspindle jobs.",
+                "Local fixture   ·   Repository and runner history",
                 "muted",
                 trim=True,
             ),
@@ -269,7 +269,7 @@ class Repositories:
         self.inventory = Card(body, "Repository inventory")
         a, b = columns(body, ("jobs", "resources"))
         self.jobs = Card(a, "Job records   /   replay")
-        self.slots = Card(b, "Guest slots   /   verified joins")
+        self.slots = Card(b, "Guest slot attribution")
         self.runners = Card(b, "Registered runners   /   replay")
         self.tips = Card(body, "Latest commits   /   replay")
         threading.Thread(target=self.poll, daemon=True).start()
@@ -301,7 +301,7 @@ class Repositories:
             [
                 (
                     r["name"] + "    " + r["pushed"][:16].replace("T", " "),
-                    f"{r['prs']} PRs   ·   {r['issues']} issues   ·   {r['branch']}"
+                    f"{r['prs']} PR{'s' if r['prs'] != 1 else ''}   ·   {r['issues']} issue{'s' if r['issues'] != 1 else ''}   ·   {r['branch']}"
                     if r["checked"]
                     else "unavailable",
                     "live" if r["checked"] else "warning",

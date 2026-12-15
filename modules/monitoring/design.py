@@ -48,6 +48,7 @@ treeview header button label, .compact treeview header button label {
 }
 scrollbar, scrollbar trough { background:#0c1522; }
 scrollbar slider { background:#3e5775; min-height:10px; min-width:5px; border-radius:5px; }
+progressbar.horizontal trough { min-width: 34px; }
 progressbar trough { background:#293e55; border:0; min-height:5px; }
 progressbar progress { border:0; background:#57c5f6; min-height:5px; }
 progressbar.warning progress { background:#f7c36c; }
