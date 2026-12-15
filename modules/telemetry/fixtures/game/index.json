@@ -1,0 +1,236 @@
+{
+  "2048": {
+    "title": "Terminal · Slide and merge numbers",
+    "kind": "Terminal",
+    "pkg": "2048",
+    "bin": "2048",
+    "license": "MIT"
+  },
+  "bastet": {
+    "title": "Terminal · Adversarial falling blocks",
+    "kind": "Terminal",
+    "pkg": "bastet",
+    "bin": "bastet",
+    "license": "GPL-2+"
+  },
+  "greed": {
+    "title": "Terminal · Step through digit trails",
+    "kind": "Terminal",
+    "pkg": "greed",
+    "bin": "greed",
+    "license": "BSD-2-Clause"
+  },
+  "nsnake": {
+    "title": "Terminal · Grow a hungry snake",
+    "kind": "Terminal",
+    "pkg": "nsnake",
+    "bin": "nsnake",
+    "license": "GPL-3+"
+  },
+  "nudoku": {
+    "title": "Terminal · Complete a Sudoku grid",
+    "kind": "Terminal",
+    "pkg": "nudoku",
+    "bin": "nudoku",
+    "license": "GPL-3+"
+  },
+  "tty-solitaire": {
+    "title": "Terminal · Klondike solitaire",
+    "kind": "Terminal",
+    "pkg": "tty-solitaire",
+    "bin": "ttysolitaire",
+    "license": "MIT"
+  },
+  "moon-buggy": {
+    "title": "Terminal · Jump over lunar craters",
+    "kind": "Terminal",
+    "pkg": "moon-buggy",
+    "bin": "moon-buggy",
+    "license": "GPL-2"
+  },
+  "chroma-curses": {
+    "title": "Terminal · Move the blocks",
+    "kind": "Terminal",
+    "pkg": "chroma-curses",
+    "bin": "chroma-curses",
+    "license": "GPL"
+  },
+  "nbsdgames": {
+    "title": "Terminal · Solve a sliding puzzle",
+    "kind": "Terminal",
+    "pkg": "nbsdgames",
+    "bin": "nbfifteen",
+    "license": "CC0-1.0"
+  },
+  "cavezofphear": {
+    "title": "Terminal · Collect diamonds",
+    "kind": "Terminal",
+    "pkg": "cavezofphear",
+    "bin": "phear",
+    "license": "GPL-3+"
+  },
+  "xjump": {
+    "title": "2D · Jump up the tower",
+    "kind": "2D",
+    "pkg": "xjump",
+    "bin": "xjump",
+    "license": "GPL"
+  },
+  "xvier": {
+    "title": "2D · Connect four pieces",
+    "kind": "2D",
+    "pkg": "xvier",
+    "bin": "xvier",
+    "license": "Permissive"
+  },
+  "xshisen": {
+    "title": "2D · Find a matching pair",
+    "kind": "2D",
+    "pkg": "xshisen",
+    "bin": "xshisen",
+    "license": "BSD-3-Clause"
+  },
+  "xsol": {
+    "title": "2D · Deal a solitaire hand",
+    "kind": "2D",
+    "pkg": "xsol",
+    "bin": "xsol",
+    "license": "GPL-2+"
+  },
+  "xmahjongg": {
+    "title": "2D · Clear layered tiles",
+    "kind": "2D",
+    "pkg": "xmahjongg",
+    "bin": "xmahjongg",
+    "license": "GPL-2+"
+  },
+  "xonix": {
+    "title": "2D · Carve out safe territory",
+    "kind": "2D",
+    "pkg": "xonix",
+    "bin": "xonix",
+    "license": "BSD-2-Clause"
+  },
+  "xskat": {
+    "title": "2D · Play Skat with two bots",
+    "kind": "2D",
+    "pkg": "xskat",
+    "bin": "xskat",
+    "license": "XSkat"
+  },
+  "xdemineur": {
+    "title": "2D · Solve a grid of clues",
+    "kind": "2D",
+    "pkg": "xdemineur",
+    "bin": "xdemineur",
+    "license": "Permissive"
+  },
+  "xpat2": {
+    "title": "2D · Choose a patience game",
+    "kind": "2D",
+    "pkg": "xpat2",
+    "bin": "xpat2",
+    "license": "Permissive"
+  },
+  "lbreakouthd": {
+    "title": "2D · Bounce through bricks",
+    "kind": "2D",
+    "pkg": "lbreakouthd",
+    "bin": "lbreakouthd",
+    "license": "GPL-3+"
+  },
+  "gltron": {
+    "title": "OpenGL · Light trail racing",
+    "kind": "OpenGL",
+    "pkg": "gltron",
+    "bin": "gltron",
+    "license": "GPL-2+"
+  },
+  "billard-gl": {
+    "title": "OpenGL · Line up a billiards shot",
+    "kind": "OpenGL",
+    "pkg": "billard-gl",
+    "bin": "billard-gl",
+    "license": "GPL"
+  },
+  "briquolo": {
+    "title": "OpenGL · Clear a 3D brick wall",
+    "kind": "OpenGL",
+    "pkg": "briquolo",
+    "bin": "briquolo",
+    "license": "GPL-2+"
+  },
+  "brutalchess": {
+    "title": "OpenGL · Play on a mirrored board",
+    "kind": "OpenGL",
+    "pkg": "brutalchess",
+    "bin": "brutalchess",
+    "license": "GPL"
+  },
+  "phlipple": {
+    "title": "OpenGL · Fold a surface flat",
+    "kind": "OpenGL",
+    "pkg": "phlipple",
+    "bin": "phlipple",
+    "license": "GPL-3+"
+  },
+  "sdl-ball": {
+    "title": "OpenGL · Collect paddle bonuses",
+    "kind": "OpenGL",
+    "pkg": "sdl-ball",
+    "bin": "sdl-ball",
+    "license": "GPL-3+"
+  },
+  "neverball": {
+    "title": "OpenGL · Tilt the marble track",
+    "kind": "OpenGL",
+    "pkg": "neverball",
+    "bin": "neverball",
+    "license": "GPL-2+"
+  },
+  "neverputt": {
+    "title": "OpenGL · Play miniature golf",
+    "kind": "OpenGL",
+    "pkg": "neverputt",
+    "bin": "neverputt",
+    "license": "GPL-2+"
+  },
+  "pong2": {
+    "title": "OpenGL · Play 3D table tennis",
+    "kind": "OpenGL",
+    "pkg": "pong2",
+    "bin": "pong2",
+    "license": "GPL-2+"
+  },
+  "pinball": {
+    "title": "OpenGL · Emilia Pinball",
+    "kind": "OpenGL",
+    "pkg": "pinball",
+    "bin": "pinball",
+    "license": "GPL-2"
+  },
+  "falling": {
+    "title": "NES · Falling + nestopia · MIT ROM",
+    "kind": "NES",
+    "pkg": "nestopia",
+    "bin": "nestopia",
+    "license": "GPL-2+",
+    "rom": "falling"
+  },
+  "flooder": {
+    "title": "GBC · Flooder + mgba-sdl · MIT ROM",
+    "kind": "GBC",
+    "pkg": "mgba-sdl",
+    "bin": "mgba",
+    "license": "MPL-2.0",
+    "rom": "flooder"
+  },
+  "tiles": {
+    "title": "GB · 2048 GB + mednafen · MIT ROM",
+    "kind": "GB",
+    "pkg": "mednafen",
+    "bin": "mednafen",
+    "license": "GPL-2+",
+    "rom": "tiles"
+  }
+}

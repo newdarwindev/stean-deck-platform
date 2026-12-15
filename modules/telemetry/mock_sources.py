@@ -41,8 +41,48 @@ def workflow(record):
     return template.rstrip() + "\n"
 
 
+def launcher(family, name, record):
+    use = f"Save as `{name}.sh` and run `bash {name}.sh` in a guest terminal."
+    if family == "ss":
+        use += (
+            " Pass 1, 2 or 3 to choose "
+            + ", ".join(record["programs"])
+            + ". Close the window to return."
+        )
+        packages = sorted({media_lock()["savers"][p] for p in record["programs"]})
+        label = "XScreenSaver · " + ", ".join(packages)
+    else:
+        label = f"Debian main · {record['pkg']} · {record['license']}"
+        if record.get("rom"):
+            rom = media_lock()["roms"][record["rom"]]
+            use += f" MIT homebrew from [{rom['repository']}](https://github.com/{rom['repository']}/tree/{rom['commit']}). The ROM and license are verified together."
+    body = (
+        SHELL
+        + f"""# {label}
+runner=/opt/stean/modules/telemetry/fixtures/arcade.py
+test -r "$runner" || {{ echo "Use an enrolled Stean guest" >&2; exit 1; }}
+"""
+    )
+    if family == "ss":
+        body += 'choice=${1:-1}\ncase "$choice" in 1|2|3) ;; *) echo "Choose 1, 2 or 3" >&2; exit 2 ;; esac\n'
+    body += f'python3 "$runner" install {family} {name}\n'
+    body += (
+        f'exec python3 "$runner" play {family} {name}'
+        + (' "$choice"' if family == "ss" else "")
+        + "\n"
+    )
+    return "bash", use, body
+
+
+@lru_cache(maxsize=1)
+def media_lock():
+    return json.loads((ROOT / "arcade-lock.json").read_text(encoding="utf-8"))
+
+
 def source(family, name):
     record = entries(family)[name]
+    if family in ("ss", "game"):
+        return launcher(family, name, record)
     if family == "sh":
         return (
             "bash",

@@ -13,6 +13,7 @@ import time
 
 from fingerprint import fingerprint
 from payload import write_payload
+import arcade
 import ui_deps
 import ui_packages
 from qualify import ROOT, qualify, receipt, require
@@ -339,6 +340,7 @@ def main():
         if (STATE / "installed-profile").read_text().strip() != PROFILE_PATH:
             publish(STATE / "installed-profile", PROFILE_PATH)
         install_package()
+        arcade.stage(STATE / "cache", remote, push_files)
         reconcile_telemetry()
         for role in ("left", "right", "viewer"):
             remote(

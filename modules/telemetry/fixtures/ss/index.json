@@ -1,0 +1,242 @@
+{
+  "orbits": {
+    "title": "Gravity wells · gravitywell, attraction, grav",
+    "programs": [
+      "gravitywell",
+      "attraction",
+      "grav"
+    ]
+  },
+  "galaxies": {
+    "title": "Star fields · galaxy, deepstars, whirlwindwarp",
+    "programs": [
+      "galaxy",
+      "deepstars",
+      "whirlwindwarp"
+    ]
+  },
+  "labyrinths": {
+    "title": "Maze walks · maze, maze3d, antmaze",
+    "programs": [
+      "maze",
+      "maze3d",
+      "antmaze"
+    ]
+  },
+  "gears": {
+    "title": "Clockwork · gears, geodesicgears, moebiusgears",
+    "programs": [
+      "gears",
+      "geodesicgears",
+      "moebiusgears"
+    ]
+  },
+  "cubes": {
+    "title": "Cube choreography · cubestack, cubetwist, cubestorm",
+    "programs": [
+      "cubestack",
+      "cubetwist",
+      "cubestorm"
+    ]
+  },
+  "fractals": {
+    "title": "Fractal landscapes · julia, sierpinski, sierpinski3d",
+    "programs": [
+      "julia",
+      "sierpinski",
+      "sierpinski3d"
+    ]
+  },
+  "iris": {
+    "title": "Kaleidoscopes · kaleidescope, quasicrystal, kaleidocycle",
+    "programs": [
+      "kaleidescope",
+      "quasicrystal",
+      "kaleidocycle"
+    ]
+  },
+  "knots": {
+    "title": "Braids and knots · braid, glknots, celtic",
+    "programs": [
+      "braid",
+      "glknots",
+      "celtic"
+    ]
+  },
+  "flow": {
+    "title": "Fluid motion · flow, fluidballs, flurry",
+    "programs": [
+      "flow",
+      "fluidballs",
+      "flurry"
+    ]
+  },
+  "circles": {
+    "title": "Circular harmonics · epicycle, xspirograph, helix",
+    "programs": [
+      "epicycle",
+      "xspirograph",
+      "helix"
+    ]
+  },
+  "tiles": {
+    "title": "Tessellations · truchet, penrose, hexadrop",
+    "programs": [
+      "truchet",
+      "penrose",
+      "hexadrop"
+    ]
+  },
+  "shapes": {
+    "title": "Polyhedra · polyhedra, polytopes, morph3d",
+    "programs": [
+      "polyhedra",
+      "polytopes",
+      "morph3d"
+    ]
+  },
+  "optics": {
+    "title": "Interference patterns · moire, moire2, interference",
+    "programs": [
+      "moire",
+      "moire2",
+      "interference"
+    ]
+  },
+  "lights": {
+    "title": "Chromatic light · glblur, shadebobs, halo",
+    "programs": [
+      "glblur",
+      "shadebobs",
+      "halo"
+    ]
+  },
+  "glass": {
+    "title": "Bubbles and glass · bubble3d, lavalite, goop",
+    "programs": [
+      "bubble3d",
+      "lavalite",
+      "goop"
+    ]
+  },
+  "coils": {
+    "title": "Coiling tunnels · atunnel, timetunnel, wormhole",
+    "programs": [
+      "atunnel",
+      "timetunnel",
+      "wormhole"
+    ]
+  },
+  "reef": {
+    "title": "Sea life · atlantis, glschool, coral",
+    "programs": [
+      "atlantis",
+      "glschool",
+      "coral"
+    ]
+  },
+  "ants": {
+    "title": "Ant colonies · antinspect, antspotlight, anemotaxis",
+    "programs": [
+      "antinspect",
+      "antspotlight",
+      "anemotaxis"
+    ]
+  },
+  "curves": {
+    "title": "Space-filling curves · hilbert, ccurve, menger",
+    "programs": [
+      "hilbert",
+      "ccurve",
+      "menger"
+    ]
+  },
+  "cells": {
+    "title": "Cellular growth · glcells, cloudlife, petri",
+    "programs": [
+      "glcells",
+      "cloudlife",
+      "petri"
+    ]
+  },
+  "swarms": {
+    "title": "Particle swarms · xrayswarm, bouboule, drift",
+    "programs": [
+      "xrayswarm",
+      "bouboule",
+      "drift"
+    ]
+  },
+  "surfaces": {
+    "title": "Topology · klein, moebius, projectiveplane",
+    "programs": [
+      "klein",
+      "moebius",
+      "projectiveplane"
+    ]
+  },
+  "fields": {
+    "title": "Vector fields · gflux, euler2d, strange",
+    "programs": [
+      "gflux",
+      "euler2d",
+      "strange"
+    ]
+  },
+  "puzzles": {
+    "title": "Mechanical puzzles · glhanoi, rubik, tangram",
+    "programs": [
+      "glhanoi",
+      "rubik",
+      "tangram"
+    ]
+  },
+  "disks": {
+    "title": "Color rhythms · popsquares, discoball, hypnowheel",
+    "programs": [
+      "popsquares",
+      "discoball",
+      "hypnowheel"
+    ]
+  },
+  "fireworks": {
+    "title": "Spark trails · fireworkx, pyro, eruption",
+    "programs": [
+      "fireworkx",
+      "pyro",
+      "eruption"
+    ]
+  },
+  "flakes": {
+    "title": "Snow crystals · fuzzyflakes, crystal, starfish",
+    "programs": [
+      "fuzzyflakes",
+      "crystal",
+      "starfish"
+    ]
+  },
+  "ripples": {
+    "title": "Waves · cwaves, ripples, energystream",
+    "programs": [
+      "cwaves",
+      "ripples",
+      "energystream"
+    ]
+  },
+  "structures": {
+    "title": "Growing structures · pipes, substrate, hexstrut",
+    "programs": [
+      "pipes",
+      "substrate",
+      "hexstrut"
+    ]
+  },
+  "space": {
+    "title": "Higher dimensions · hypertorus, squirtorus, sphereeversion",
+    "programs": [
+      "hypertorus",
+      "squirtorus",
+      "sphereeversion"
+    ]
+  }
+}
