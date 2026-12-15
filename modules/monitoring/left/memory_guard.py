@@ -1,11 +1,23 @@
 """Keep automatic launch disabled after an over-limit monitor, including a cgroup OOM."""
 
+import ctypes
 import os
 from pathlib import Path
 
 LIMIT_MB = 500
 WARN_MB = 120
 MARKER = Path.home() / ".cache/conky/monitor-memory-blocked"
+
+
+def release_buffers():
+    """Return free allocator pages after a large API or detail view refresh."""
+    try:
+        trim = ctypes.CDLL(None).malloc_trim
+    except (AttributeError, OSError):
+        return False
+    trim.argtypes = [ctypes.c_size_t]
+    trim(0)
+    return False
 
 
 def warning(rss):

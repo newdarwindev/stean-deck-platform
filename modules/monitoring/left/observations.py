@@ -28,6 +28,7 @@ from browsers import open_managed, request
 from design import label, button
 from observations_api import Project
 from monitor_data import (
+    complete,
     strip_height,
     host_order,
     recent,
@@ -38,7 +39,7 @@ from monitor_data import (
     fit_columns,
     activity_label,
 )
-from memory_guard import permitted, warning, WARN_MB
+from memory_guard import permitted, warning, WARN_MB, release_buffers
 
 # The two short host names hash to nearly identical yellow hues. Use one
 # guest namespace for the upstream palette in rows, rails, charts and cards.
@@ -603,10 +604,11 @@ class Pane(monitor.Pane):
             return True
         self.inflight.add(key)
         latest = self.records.get(key[0], {}).get(key[1], {}).get("latest")
+        previous = self.cache.get(key, (None,))[0]
 
         def collect():
             try:
-                rows = recent(self.projects[key[0]], key[1], latest)
+                rows = recent(self.projects[key[0]], key[1], latest, previous)
             except (OSError, ValueError, TypeError, KeyError):
                 rows = None
             GLib.idle_add(self.apply_rows, key, token, rows)
@@ -623,6 +625,8 @@ class Pane(monitor.Pane):
             return False
         checked = datetime.now(timezone.utc)
         if rows is not None:
+            if self.cache.get(key, (None,))[0] is not rows:
+                GLib.idle_add(release_buffers)
             self.cache[key] = rows, checked
         offset = self.table_offset if self.table.get_model() is None else None
         self.update(
@@ -681,7 +685,9 @@ class Pane(monitor.Pane):
         body.pack_start(header, False, False, 0)
         tabs = Gtk.Notebook()
         body.pack_start(tabs, True, True, 0)
-        chat, tools, events = detail(row, self.last_rows)
+        row = complete(row)
+        trace = [complete(r) for r in self.last_rows if r["traceId"] == row["traceId"]]
+        chat, tools, events = detail(row, trace)
         payload = {k: v for k, v in row.items() if not k.startswith("_")}
         if row.get("_raw_metadata") is not None:
             payload["metadata"] = row["_raw_metadata"]
@@ -707,6 +713,7 @@ class Pane(monitor.Pane):
         dialog.show_all()
         dialog.run()
         dialog.destroy()
+        GLib.idle_add(release_buffers)
 
 
 if __name__ == "__main__":

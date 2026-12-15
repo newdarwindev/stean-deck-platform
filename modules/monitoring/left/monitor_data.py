@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 import json
+import zlib
 from urllib.parse import quote
 
 from activity import key
@@ -174,15 +175,55 @@ def normalize(row, client, environment):
     )
 
 
-def recent(client, environment, latest):
+def compact(row):
+    """Keep the table preview and a lossless copy of long model histories.
+
+    Turns and tools stay verbatim for the upstream activity and tool renderers.
+    Generation input is often the entire conversation repeated for every step.
+    """
+    value = row.get("input")
+    if (
+        row.get("type") != "GENERATION"
+        or not isinstance(value, str)
+        or len(value) < 4096
+    ):
+        return row
+    return dict(
+        row, input=value[:1024] + "…", _history=zlib.compress(value.encode("utf-8"), 1)
+    )
+
+
+def complete(row):
+    if "_history" not in row:
+        return row
+    result = row.copy()
+    result["input"] = zlib.decompress(result.pop("_history")).decode("utf-8")
+    return result
+
+
+def unchanged(previous, summary):
+    keys = ("projectId", "environment", "traceId", "id", "updatedAt")
+    return len(previous) == len(summary) and all(
+        all(row.get(key) and row[key] == old.get(key) for key in keys)
+        for old, row in zip(previous, summary)
+    )
+
+
+def recent(client, environment, latest, previous=None):
     kwargs = {}
     if latest:
         start = datetime.fromisoformat(latest.replace("Z", "+00:00")) - timedelta(
             days=30
         )
         kwargs["fromStartTime"] = start.isoformat()
+    if previous:
+        # Poll the actual page in this project. New, changed, reordered or
+        # missing observations trigger a full read before advancing the cache.
+        summary = client.observations(environment, fields="core,basic,time", **kwargs)
+        if unchanged(previous, summary):
+            return previous
     return [
-        normalize(row, client, environment)
+        compact(normalize(row, client, environment))
         for row in client.observations(environment, **kwargs)
     ]
 

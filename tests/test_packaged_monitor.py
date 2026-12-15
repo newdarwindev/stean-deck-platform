@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT / "modules/monitoring/left"))
 import graph_source as graphs
 import memory_guard
 from monitor_data import (
+    compact,
+    complete,
     index_tools,
     current,
     normalize,
@@ -60,6 +62,42 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(
             normalize(record, self.client, "cli")["metadata"]["codex.host"], "right"
         )
+
+    def test_large_generation_history_round_trips_without_truncating_turns(self):
+        history = "🪁 turn + message\n" * 2000
+        record = dict(self.row, type="GENERATION", input=history, output="ok")
+        small = compact(record)
+        self.assertLess(len(small["input"]), 1200)
+        self.assertLess(len(small["_history"]), 1000)
+        self.assertEqual(complete(small), record)
+        for kind in ("AGENT", "TOOL", "SPAN"):
+            other = dict(record, type=kind)
+            self.assertIs(compact(other), other)
+            self.assertIs(complete(other), other)
+        self.assertFalse(memory_guard.release_buffers())
+
+    def test_monitor_checks_live_page_before_reusing_history(self):
+        original = dict(self.row, updatedAt="1")
+        previous = [normalize(original, self.client, "cli")]
+        self.client.observations.return_value = [original]
+        self.assertIs(recent(self.client, "cli", None, previous), previous)
+        self.client.observations.assert_called_once_with(
+            "cli", fields="core,basic,time"
+        )
+        for newer in (
+            [dict(original, updatedAt="2")],
+            [],
+            [self.row],
+            [dict(original, id="new")],
+        ):
+            self.client.observations.reset_mock()
+            self.client.observations.return_value = newer
+            self.assertIsNot(recent(self.client, "cli", None, previous), previous)
+            self.assertEqual(self.client.observations.call_count, 2)
+        self.client.observations.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            recent(self.client, "cli", None, previous)
+        self.assertEqual(previous[0]["updatedAt"], "1")
 
     def test_historical_boundaries_and_return_to_last_environment(self):
         self.client.observations.return_value = [self.row]
