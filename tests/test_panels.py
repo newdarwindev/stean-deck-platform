@@ -29,6 +29,9 @@ class Panels(unittest.TestCase):
             for _ in range(5):
                 guard.check(row, 772)
             reanchor.assert_called_once_with()
+            for _ in range(3):
+                guard.check(row, 1148)
+            self.assertEqual(reanchor.call_count, 2)
 
     def test_never_reconfigure_a_nonstandard_dock(self):
         with (

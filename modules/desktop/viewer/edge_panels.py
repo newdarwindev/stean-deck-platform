@@ -37,9 +37,13 @@ class PanelGuard:
     def __init__(self):
         self.last = None
         self.next_check = 0
+        self.height = None
 
     def check(self, lines, height):
         now = time.monotonic()
+        if height != self.height:
+            self.next_check = 0
+            self.height = height
         if now < self.next_check:
             return
         dock = misplaced(lines, height)

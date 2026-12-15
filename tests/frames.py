@@ -57,4 +57,30 @@ if __name__ == "__main__":
             assert sum(title in line for line in lines) == 1, (title, lines)
             match = next(rect for name, rect in result.items() if title in name)
             assert match[1:] == expected, (title, match, expected)
+    if "--details" in sys.argv:
+        width, height = map(int, command("xdotool", "getdisplaygeometry").split())
+        allowed = {
+            "Left RDP",
+            "Right RDP",
+            "SSH Workbench",
+            "Langfuse Monitor",
+            "Codex Agents",
+            "STRIX OBSERVE",
+            "Console resources",
+            "Resources",
+            "Repositories and Actions",
+            "Engineering KPIs",
+            "Dashboard navigation",
+            "Isolated kiosk",
+            "Deck controls",
+        }
+        result = dict(
+            frames={name: rect for name, rect in result.items() if name in allowed},
+            screen=[width, height],
+            panels=[
+                line
+                for line in command("wmctrl", "-lG").splitlines()
+                if line.endswith("xfce4-panel")
+            ],
+        )
     print(json.dumps(result, sort_keys=True))

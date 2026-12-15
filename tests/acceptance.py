@@ -139,6 +139,17 @@ def desktops():
             role,
             "sudo -Hu operator python3 -c \"import sys; sys.path.insert(0, '/opt/stean/modules/monitoring'); import sessions; sessions.main()\"",
         )
+        # A live pane alone can mask a continuously failing supervisor.
+        guest(
+            role,
+            """uid=$(id -u operator)
+sudo -Hu operator env XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus sh -ec '
+for name in stean-shell stean-metrics stean-monitor-tmux stean-ui; do
+  systemctl --user is-active --quiet "$name"
+done
+tmux -N -L stean-shell has-session -t =terminal
+'""",
+        )
     ssh_checks = "; ".join(
         f"ssh -o BatchMode=yes rdp-{n} 'test $(hostname) = {n}'"
         for n in ("left", "right")
