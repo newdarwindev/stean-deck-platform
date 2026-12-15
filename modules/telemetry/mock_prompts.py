@@ -7,6 +7,7 @@ import re
 from mock_dash import ACTIONS
 from mock_langfuse import REPORTS
 from mock_sources import entries, render
+import mock_speech
 
 ROOT = Path(__file__).with_name("fixtures")
 GREETINGS = (ROOT / "hi.txt").read_text(encoding="utf-8").splitlines()
@@ -23,6 +24,7 @@ SYNOPSIS = {
     "langfuse": "Live aggregate reports from the guest’s Langfuse project.",
     "game": "Open-source Linux games and emulators paired with homebrew ROMs.",
     "ss": "Windowed screensaver collections. No idle or lock settings change.",
+    "tts": "Speak one line on Strix with .tts voice text. CPU and CUDA voices.",
     "card": "Exhibit cards with a verified read-only Codex tool call.",
 }
 
@@ -74,10 +76,11 @@ def directory(books):
 
 
 def listing(family, book):
+    first = f".{family} {next(iter(book))}" + (" Hello" if family == "tts" else "")
     return "\n\n".join(
         (
             f"**.{family} · {len(book)} fixtures**  {SYNOPSIS[family]}",
-            f"Enter `.{family} {next(iter(book))}` to try the first one. Use `..` for all families.",
+            f"Enter `{first}` to try the first one. Use `..` for all families.",
             table(
                 ["Command", "Description"],
                 [
@@ -98,6 +101,9 @@ def direct_reply(prompts, cards):
         cursor = sum(bool(HI.fullmatch(p.strip())) for p in prompts[:-1])
         i = cursor % len(GREETINGS)
         return {"id": f"hi-{i + 1}", "reply": GREETINGS[i]}
+    if prompt.lower().startswith(".tts"):
+        if request := mock_speech.parse(prompt):
+            return request
     if prompt == "..":
         return {"id": "directory", "reply": directory(contents(cards))}
     if not prompt.startswith("."):
@@ -113,6 +119,8 @@ def direct_reply(prompts, cards):
     book = books[family]
     if name == "list":
         return {"id": family + "-list", "reply": listing(family, book)}
+    if family == "tts":
+        return {"id": "tts-help", "reply": mock_speech.HELP}
     if family == "hi" and name.isdigit():
         name = name.zfill(2)
     if name not in book:

@@ -74,7 +74,12 @@ def run(program, terminal, out):
         return count
 
     proc = subprocess.Popen(
-        program, stdin=slave, stdout=slave, stderr=slave, start_new_session=True
+        program,
+        pass_fds=arcade.inherited(program),
+        stdin=slave,
+        stdout=slave,
+        stderr=slave,
+        start_new_session=True,
     )
     try:
         stop = time.monotonic() + 20
@@ -105,6 +110,8 @@ def run(program, terminal, out):
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
+        for fd in arcade.inherited(program):
+            os.close(fd)
         os.close(slave)
         os.close(master)
 

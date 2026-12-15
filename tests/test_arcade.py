@@ -3,7 +3,7 @@
 from collections import Counter
 from hashlib import sha256
 import importlib.util
-import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -16,7 +16,9 @@ sys.path.insert(0, str(ROOT / "modules/telemetry"))
 from fixtures import arcade
 from mock_sources import source
 
-spec = importlib.util.spec_from_file_location("staging", ROOT / "platform/arcade.py")
+spec = importlib.util.spec_from_file_location(
+    "staging", ROOT / "modules/desktop/media/acquire.py"
+)
 staging = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(staging)
 
@@ -74,7 +76,7 @@ class TestArcade(unittest.TestCase):
             rom = arcade.LOCK["roms"][name]
             self.assertEqual(
                 arcade.program("game", name)[-1],
-                "/home/player/" + Path(rom["path"]).name,
+                "/run/player/" + Path(rom["path"]).name,
             )
             self.assertIn(rom["commit"], urls[rom["sha256"]])
             self.assertTrue(urls[rom["licenseSHA256"]].endswith("/LICENSE"))
@@ -87,9 +89,35 @@ class TestArcade(unittest.TestCase):
                 state.mkdir(parents=True)
                 save = state / Path(rom["path"]).name
                 save.write_bytes(b"existing")
-                with self.assertRaises(ValueError):
-                    arcade.install("game", name, root, root)
+                arcade.install("game", name, root, root)
                 self.assertEqual(save.read_bytes(), b"existing")
+                with self.assertRaises(ValueError):
+                    arcade.transient_rom(name, root, root)
+
+                def download(family, key, requested, base, folder):
+                    self.assertEqual(requested, ["rom"])
+                    for data in (b"rom", b"copyright"):
+                        (folder / sha256(data).hexdigest()).write_bytes(data)
+
+                with (
+                    patch.object(arcade, "download", download),
+                    patch.dict(
+                        rom,
+                        sha256=sha256(b"rom").hexdigest(),
+                        licenseSHA256=sha256(b"copyright").hexdigest(),
+                    ),
+                ):
+                    cmd = arcade.transient_rom(name, root, None)
+                    descriptors = arcade.inherited(cmd)
+                    try:
+                        self.assertEqual(
+                            [os.read(fd, 100) for fd in descriptors],
+                            [b"rom", b"copyright"],
+                        )
+                        self.assertEqual(list((root / "incoming").iterdir()), [])
+                    finally:
+                        for fd in descriptors:
+                            os.close(fd)
         with self.assertRaises(ValueError):
             arcade.program("ss", "orbits", 4)
 
@@ -128,28 +156,38 @@ class TestArcade(unittest.TestCase):
             with self.assertRaises(ValueError):
                 arcade.sandbox([root], root, True, {"DISPLAY": "other:0"})
 
-    def test_only_missing_files_are_sent_and_both_copies_are_hashed(self):
-        lock = json.loads(staging.LOCK.read_text())
-        digest = next(iter(staging.sources(lock)))
-        calls = []
+    def test_transfers_are_on_demand_and_requests_cannot_name_paths(self):
+        with TemporaryDirectory() as tmp:
+            calls = []
 
-        def remote(role, cmd, data=None):
-            if not data:
-                return digest if role == "left" else ""
-            self.assertIn("sha256sum -c --strict", cmd)
-            self.assertIn(digest.encode(), data)
-            calls.append((role, "checked"))
+            def remote(role, cmd, stream=None):
+                calls.append((role, cmd))
+                return "[]"
 
-        def push(role, files, where):
-            self.assertEqual(where, staging.DEST)
-            self.assertEqual(digest in files, role == "right")
-            calls.append((role, "pushed"))
-
-        with (
-            TemporaryDirectory() as tmp,
-            patch.object(staging, "cache_file", return_value="staged"),
+            staging.audio(Path(tmp), remote)
+            self.assertEqual(len(calls), 4)
+            self.assertTrue(
+                all(cmd.endswith("missing sound playback") for _, cmd in calls)
+            )
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+        for group in [["../deb"], ["rom"], ["https://example.com"], None, {}, [0]]:
+            with self.assertRaises(ValueError):
+                staging.selection("game", "2048", group)
+        for family, name in (
+            ("game", "falling"),
+            ("game", "2048"),
+            ("guide", "pdf"),
+            ("elisp", "emacs"),
+            ("sound", "playback"),
         ):
-            staging.stage(Path(tmp), remote, push)
-        self.assertEqual(
-            calls, [(r, a) for r in ("left", "right") for a in ("pushed", "checked")]
-        )
+            groups = arcade.groups(family, name)
+            for group, files in groups.items():
+                self.assertEqual(staging.selection(family, name, [group]), set(files))
+
+    def test_partial_downloads_are_removed(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(arcade, "download", side_effect=TimeoutError):
+                with self.assertRaises(TimeoutError):
+                    arcade.install("game", "2048", None, root)
+            self.assertEqual(list((root / "incoming").iterdir()), [])

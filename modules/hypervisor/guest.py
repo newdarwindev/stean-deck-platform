@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import time
-import installation
+import installation  # noqa: F401 - load the enrolled runtime before reading STATE
 from lab_profile import load_profile
 from network import mac, runtime_units
 
@@ -206,13 +206,25 @@ def start(name, disk, seediso, port, memory, cpu, build=False):
     service(name, args)
 
 
-def ssh(port, command, host_alias=None, **kwargs):
+def ssh_command(port, command, host_alias=None, *, keepalive=False):
     alias = ["-o", "HostKeyAlias=" + host_alias] if host_alias else []
-    return run(
+    return [
         "ssh",
         "-q",
         "-T",
         *alias,
+        *(
+            [
+                "-o",
+                "ServerAliveInterval=12",
+                "-o",
+                "ServerAliveCountMax=2",
+                "-o",
+                "ClearAllForwardings=yes",
+            ]
+            if keepalive
+            else []
+        ),
         "-o",
         "BatchMode=yes",
         "-o",
@@ -228,13 +240,16 @@ def ssh(port, command, host_alias=None, **kwargs):
         "-o",
         f"UserKnownHostsFile={STATE}/known_hosts",
         "-i",
-        key(),
+        str(key()),
         "-p",
-        port,
+        str(port),
         "deck@127.0.0.1",
         command,
-        **kwargs,
-    )
+    ]
+
+
+def ssh(port, command, host_alias=None, **kwargs):
+    return run(*ssh_command(port, command, host_alias), **kwargs)
 
 
 def wait_guest(port, timeout=300, host_alias=None):

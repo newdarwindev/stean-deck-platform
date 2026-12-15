@@ -92,6 +92,10 @@ def main():
                 )
 
         record("workspace-ready")
+        if host.get("runtime") == "persistent":
+            from media import playback
+
+            playback.start(runtime, STATE, PROFILE)
         while True:
             if not (STATE / "viewer/display.sock").is_socket():
                 time.sleep(3)

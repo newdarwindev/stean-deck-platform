@@ -1,6 +1,12 @@
-"""Install reviewed archives per user and launch a single offline title in a private mount."""
+"""Fetch a title on demand. Install privately and retain no download archives."""
 
 import argparse
+from contextlib import contextmanager
+import sys
+import stat
+import tarfile
+import time
+import uuid
 import fcntl
 import hashlib
 import json
@@ -14,7 +20,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 LOCK = json.loads((ROOT / "arcade-lock.json").read_text())
 BOOKS = {k: json.loads((ROOT / k / "index.json").read_text()) for k in ("game", "ss")}
-CACHE = Path("/opt/stean/arcade-cache")
+CACHE = None
 DATA = Path.home() / ".local/share/stean-arcade"
 
 
@@ -25,7 +31,7 @@ def sha(path):
 def media(key, cache):
     path = cache / key
     if path.is_symlink() or not path.is_file() or sha(path) != key:
-        raise ValueError("Missing or damaged media. Run the Strix controller refresh.")
+        raise ValueError("Missing or damaged package. Retry the download.")
     return path
 
 
@@ -63,7 +69,7 @@ def layer_id(keys):
 
 def layer(keys, cache, base):
     dest = base / "layers" / layer_id(keys)
-    if not dest.is_dir():
+    if not (dest / "usr").is_dir():
         dest.parent.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base) as temp:
             new = Path(temp) / "new"
@@ -86,26 +92,166 @@ def layer(keys, cache, base):
     return dest
 
 
+def groups(family, name):
+    result = {
+        layer_id(keys): [LOCK["packages"][key]["sha256"] for key in keys]
+        for keys in layers(family, name)
+    }
+    if family == "game" and name in LOCK["roms"]:
+        rom = LOCK["roms"][name]
+        result["rom"] = [rom["sha256"], rom["licenseSHA256"]]
+    return result
+
+
+def missing(family, name, base):
+    return [
+        key
+        for key in groups(family, name)
+        if key != "rom" and not (base / "layers" / key / "usr").is_dir()
+    ]
+
+
+def ticket_path(ticket, base):
+    if not re.fullmatch("[0-9a-f]{32}", ticket):
+        raise ValueError("Invalid delivery ID")
+    path = base / "incoming" / ticket
+    meta = path.lstat()
+    if (
+        not stat.S_ISDIR(meta.st_mode)
+        or meta.st_uid != os.getuid()
+        or meta.st_mode & 0o077
+    ):
+        raise ValueError("Wrong request directory")
+    return path
+
+
+def receive(stream, directory, allowed):
+    seen = set()
+    with tarfile.open(fileobj=stream, mode="r|") as bundle:
+        for entry in bundle:
+            if (
+                not entry.isreg()
+                or entry.name not in allowed
+                or entry.name in seen
+                or entry.size > 96 * 1024 * 1024
+            ):
+                raise ValueError("Unexpected package data")
+            target = directory / entry.name
+            with bundle.extractfile(entry) as src, target.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+            media(entry.name, directory)
+            seen.add(entry.name)
+    if not seen:
+        raise ValueError("Empty delivery")
+
+
+def deliver(family, name, ticket, failed=False, base=DATA):
+    catalog = groups(family, name)
+    allowed = set().union(*catalog.values())
+    if ticket == "audio" and (family, name) == ("sound", "playback"):
+        base.mkdir(exist_ok=True, parents=True, mode=0o700)
+        with tempfile.TemporaryDirectory(dir=base) as tmp:
+            receive(sys.stdin.buffer, Path(tmp), allowed)
+            install(family, name, Path(tmp), base)
+        return
+    folder = ticket_path(ticket, base)
+    if failed:
+        (folder / "failed").touch(exist_ok=False)
+        return
+    receive(sys.stdin.buffer, folder, allowed)
+    (folder / "ok").touch(exist_ok=False)
+
+
+def download(family, name, requested, base, folder, seconds=300):
+    ticket = folder.name
+    if ticket_path(ticket, base) != folder:
+        raise ValueError("Unexpected request ID")
+    message = (
+        json.dumps(
+            dict(ticket=ticket, groups=requested, family=family, name=name)
+        ).encode()
+        + b"\n"
+    )
+    fifo = Path("/run/stean-media/requests")
+    if not fifo.is_fifo():
+        raise RuntimeError("Open the Strix workstation to fetch this package")
+    fd = os.open(fifo, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        mode = os.fstat(fd)
+        if (
+            not stat.S_ISFIFO(mode.st_mode)
+            or mode.st_uid != os.getuid()
+            or mode.st_mode & 0o077
+        ):
+            raise RuntimeError("Missing delivery channel")
+        if len(message) > os.fpathconf(fd, "PC_PIPE_BUF") or os.write(
+            fd, message
+        ) != len(message):
+            raise RuntimeError("Cannot send request")
+    finally:
+        os.close(fd)
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if (folder / "ok").is_file():
+            return
+        if (folder / "failed").is_file():
+            raise RuntimeError("Package unavailable from repository")
+        time.sleep(0.2)
+    raise TimeoutError("The Strix package transfer timed out")
+
+
+@contextmanager
+def fetched(family, name, requested, base, cache):
+    if cache is not None or not requested:
+        yield cache
+        return
+    incoming = base / "incoming"
+    incoming.mkdir(mode=0o700, exist_ok=True)
+    folder = incoming / uuid.uuid4().hex
+    folder.mkdir(mode=0o700)
+    try:
+        download(family, name, requested, base, folder)
+        yield folder
+    finally:
+        shutil.rmtree(folder)
+
+
 def install(family, name, cache=CACHE, base=DATA):
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (base / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        roots = [layer(keys, cache, base) for keys in layers(family, name)]
+        required = missing(family, name, base)
+        with fetched(family, name, required, base, cache) as source:
+            roots = [layer(keys, source, base) for keys in layers(family, name)]
         state = base / "saves" / f"{family}-{name}"
         state.mkdir(parents=True, mode=0o700, exist_ok=True)
-        if family == "game" and name in LOCK["roms"]:
-            rom = LOCK["roms"][name]
-            for file, key in [
-                (Path(rom["path"]).name, rom["sha256"]),
-                ("LICENSE", rom["licenseSHA256"]),
-            ]:
-                target = state / file
-                if not target.exists() and not target.is_symlink():
-                    with media(key, cache).open("rb") as inp, target.open("xb") as out:
-                        shutil.copyfileobj(inp, out)
-                if target.is_symlink() or sha(target) != key:
-                    raise ValueError("Preserving a different local file")
     return roots, state
+
+
+def transient_rom(name, base, cache):
+    # bwrap consumes the open descriptors after the verified temporary
+    # downloads have been unlinked. Only emulator settings and saves persist.
+    rom = LOCK["roms"][name]
+    args = []
+    with fetched("game", name, ["rom"], base, cache) as temp:
+        files = [
+            (media(rom[key], temp), target)
+            for key, target in [
+                ("sha256", Path(rom["path"]).name),
+                ("licenseSHA256", "ROM-LICENSE"),
+            ]
+        ]
+        for path, target in files:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            os.set_inheritable(fd, True)
+            args += ["--ro-bind-data", str(fd), "/run/player/" + target]
+    return args
+
+
+def inherited(args):
+    return tuple(
+        int(args[i + 1]) for i, flag in enumerate(args) if flag == "--ro-bind-data"
+    )
 
 
 def program(family, name, variant=1):
@@ -117,7 +263,7 @@ def program(family, name, variant=1):
         if item["bin"] == "mednafen":
             cmd.extend(["-gb.xscale", "3", "-gb.yscale", "3"])
         if item.get("rom"):
-            cmd.append("/home/player/" + Path(LOCK["roms"][name]["path"]).name)
+            cmd.append("/run/player/" + Path(LOCK["roms"][name]["path"]).name)
         return cmd
     if variant not in (1, 2, 3):
         raise ValueError("Pick a screensaver from 1 to 3")
@@ -233,10 +379,20 @@ def command(family, name, variant=1, cache=CACHE, base=DATA, env=None):
         from mock_dash import local_display
 
         env.update(local_display())
-    return sandbox(roots, state, graphical, env) + program(family, name, variant)
+    cmd = sandbox(roots, state, graphical, env)
+    if family == "game" and name in LOCK["roms"]:
+        cmd += transient_rom(name, base, cache)
+    return cmd + program(family, name, variant)
 
 
 if __name__ == "__main__":
+    os.umask(0o077)
+    if len(sys.argv) == 4 and sys.argv[1] == "missing":
+        print(json.dumps(missing(*sys.argv[2:], DATA)))
+        sys.exit(0)
+    if len(sys.argv) == 5 and sys.argv[1] in ("receive", "failed"):
+        deliver(*sys.argv[2:], failed=sys.argv[1] == "failed")
+        sys.exit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("install", "play"))
     parser.add_argument("family", choices=tuple(BOOKS))

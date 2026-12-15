@@ -1,0 +1,192 @@
+"""Bounded output framing, text-only synthesis and explicit playback receipts."""
+
+from contextlib import contextmanager
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+from tempfile import TemporaryDirectory
+import threading
+import unittest
+from unittest.mock import MagicMock, patch
+
+BASE = Path(__file__).resolve().parents[1] / "modules"
+sys.path[:0] = [str(BASE / "desktop"), str(BASE / "telemetry")]
+from media import guest_audio, playback, speech
+import mock_speech
+from mock_llm import turn_request
+
+
+@contextmanager
+def fifo_reply(state, records):
+    with TemporaryDirectory() as t:
+        folder = Path(t)
+        path = folder / "requests"
+        os.mkfifo(path, 0o600)
+        # Keep a reader open before the writer's nonblocking open.
+        stream = os.fdopen(os.open(path, os.O_RDWR), "rb", buffering=0)
+
+        def handle():
+            item = json.loads(stream.readline())
+            records.append(item)
+            guest_audio.reply(f"{item['tag']} {state} 22050 22050".encode(), folder)
+
+        task = threading.Thread(target=handle, daemon=True)
+        task.start()
+        try:
+            yield folder
+        finally:
+            task.join(2)
+            stream.close()
+
+
+class TestPlayback(unittest.TestCase):
+    def test_all_voices_accept_plain_text_not_shell_arguments(self):
+        self.assertGreaterEqual(len(speech.VOICES), 30)
+        self.assertEqual(
+            set(r["engine"] for r in speech.VOICES.values()),
+            {"espeak", "flite", "kokoro", "piper"},
+        )
+        raw = "День добрый. $(echo x) <speak>Hi!</speak> '©' 🌙"
+        for name in speech.VOICES:
+            item, _, phase = turn_request(f".tts {name} {raw}")
+            self.assertEqual(phase, "direct")
+            self.assertEqual(item["speech"], (name, raw))
+            self.assertNotIn(raw, item["id"])
+            self.assertTrue(speech.valid(name, raw))
+        for value in (" ", "a" * 241, "hi\x00x", "yes\nwho", "This\tis not one line"):
+            self.assertFalse(speech.valid("english", value))
+            self.assertNotIn("speech", turn_request(".tts english " + value)[0])
+        for msg in (".tts english", ".tts list", ".tts unknown foo", ".tts ../.. xyz"):
+            self.assertNotIn("speech", turn_request(msg)[0])
+
+    def test_container_is_ephemeral_offline_and_bound_to_approved_weights(self):
+        cache = Path("/tmp/stean-test")
+        cmd = speech.container(cache, "sha256:" + "1" * 64)
+        for flag in (
+            "--network=none",
+            "--rm",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--pull=never",
+            "--memory=1500m",
+        ):
+            self.assertIn(flag, cmd)
+        self.assertIn(
+            "type=bind,source=/tmp/stean-test/speech,target=/models,readonly", cmd
+        )
+        self.assertNotIn("--privileged", cmd)
+        self.assertNotIn("-p", cmd)
+        with self.assertRaises(ValueError):
+            speech.container(cache, "example:latest")
+        for pin in speech.MODELS.values():
+            self.assertRegex(pin["sha256"], "^[a-f0-9]{64}$")
+            self.assertTrue(pin["url"].startswith("https://"))
+        self.assertEqual(len(speech.recipe()), 64)
+        for key, row in speech.VOICES.items():
+            if row["engine"] == "piper":
+                self.assertIn(row["voice"] + ".onnx", speech.MODELS)
+        with TemporaryDirectory() as temp:
+            file = Path(temp) / "net.onnx"
+            file.write_bytes(b"preserved")
+            with self.assertRaises(ValueError):
+                speech.model_cache(
+                    Path(temp), file.name, dict(sha256=sha256(b"x").hexdigest())
+                )
+            self.assertEqual(file.read_bytes(), b"preserved")
+
+    def test_gpu_never_runs_under_pressure_or_claims_unverified_output(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(speech, "image_id", return_value="sha256:" + "a" * 64),
+            patch.object(speech.subprocess, "run") as run,
+        ):
+            with patch.object(speech, "gpu_ready", return_value=False):
+                with self.assertRaises(BlockingIOError):
+                    speech.synthesize(Path(tmp), 6144, "heart", "Sound")
+            run.assert_not_called()
+            data = struct.pack(">I", 24000) + b"\x50\x08" * 3000
+            run.return_value = MagicMock(stdout=data, stderr=b"CPU only")
+            secret = "An argument with spaces"
+            with patch.object(speech, "gpu_ready", return_value=True):
+                with self.assertRaises(RuntimeError):
+                    speech.synthesize(Path(tmp), 6144, "heart", secret)
+                run.return_value.stderr = b"CUDA kernels=30 samples=3000 rate=24000"
+                self.assertEqual(
+                    speech.synthesize(Path(tmp), 6144, "heart", secret),
+                    (24000, data[4:]),
+                )
+                self.assertNotIn(secret, str(run.call_args.args))
+                self.assertEqual(
+                    json.loads(run.call_args.kwargs["input"])["text"], secret
+                )
+
+    def test_reports_only_the_corresponding_playback(self):
+        for state, expected in (
+            ("played", "Played on Strix"),
+            ("busy", "busy"),
+            ("failed", "unavailable"),
+        ):
+            records = []
+            with fifo_reply(state, records) as folder:
+                msg = mock_speech.request("slt", "Text for speaker", folder, 2)
+                self.assertNotIn("Text for speaker", msg)
+                self.assertIn(expected, msg)
+                self.assertEqual(records[0]["text"], "Text for speaker")
+                initial = (folder / "result").read_bytes()
+                guest_audio.reply(b"wrong id 1 1", folder)
+                self.assertEqual((folder / "result").read_bytes(), initial)
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "requests").write_text("preserve")
+            self.assertEqual(
+                mock_speech.request("slt", "Hello", folder, 0), mock_speech.UNAVAILABLE
+            )
+            self.assertEqual((folder / "requests").read_text(), "preserve")
+
+    def test_link_never_accepts_arbitrary_commands_or_unframed_data(self):
+        for kind, data, ok in [
+            (b"A", b"a" * 16, True),
+            (b"H", b"", True),
+            (b"T", b"{}", True),
+            (b"X", b"whoami", False),
+            (b"A", b"odd", False),
+            (b"T", b"z" * 2049, False),
+        ]:
+            rd, wr = os.pipe()
+            with os.fdopen(rd, "rb", buffering=0) as reader:
+                os.write(wr, struct.pack(">cI", kind, len(data)) + data)
+                os.close(wr)
+                if ok:
+                    self.assertEqual(playback.frame(reader), (kind, data))
+                else:
+                    with self.assertRaises(ValueError):
+                        playback.frame(reader)
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(playback.threading, "Thread") as worker,
+        ):
+            channel = playback.Stream("left", Path(tmp), 6144, Path(tmp))
+            for invalid in (
+                b"[]",
+                b'{"command":"run"}',
+                b'{"voice":"slt","text":"abc","tag":1}',
+                b'{"ticket":"fake"}',
+            ):
+                channel.request(None, invalid)
+            worker.assert_not_called()
+
+    def test_guest_output_is_private_and_has_no_input_source(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "usr/lib/pulse-17/modules").mkdir(parents=True)
+            cmd, env = guest_audio.sink([root], root, root / "pcm")
+            all_args = " ".join(map(str, cmd))
+            self.assertIn("module-pipe-sink", all_args)
+            self.assertIn("module-suspend-on-idle", all_args)
+            self.assertIn("--daemonize=no", all_args)
+            self.assertNotRegex(all_args, r"source|alsa|tcp|udev")
+            self.assertIn("modules", env["LD_LIBRARY_PATH"])
+            self.assertEqual(playback.player("left")[0], "pw-play")

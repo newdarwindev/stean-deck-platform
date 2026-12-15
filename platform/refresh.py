@@ -13,7 +13,6 @@ import time
 
 from fingerprint import fingerprint
 from payload import write_payload
-import arcade
 import ui_deps
 import ui_packages
 from qualify import ROOT, qualify, receipt, require
@@ -306,6 +305,14 @@ def reconcile_ui():
         ROOT / p
         for p in (
             "modules/desktop/workspace.py",
+            "modules/hypervisor/guest.py",
+            "modules/telemetry/fixtures/arcade.py",
+            "modules/telemetry/fixtures/arcade-lock.json",
+            "modules/telemetry/fixtures/tts/index.json",
+            "modules/desktop/media/playback.py",
+            "modules/desktop/media/guest_audio.py",
+            "modules/desktop/media/acquire.py",
+            "modules/desktop/media/speech.py",
             "modules/desktop/console.py",
             "modules/desktop/placement.py",
             "modules/workloads/install-ui.sh",
@@ -340,7 +347,11 @@ def main():
         if (STATE / "installed-profile").read_text().strip() != PROFILE_PATH:
             publish(STATE / "installed-profile", PROFILE_PATH)
         install_package()
-        arcade.stage(STATE / "cache", remote, push_files)
+        sys.path.insert(0, str(ROOT / "modules/desktop"))
+        from media import acquire, speech
+
+        acquire.audio(STATE / "cache", remote)
+        speech.stage(STATE / "cache")
         reconcile_telemetry()
         for role in ("left", "right", "viewer"):
             remote(

@@ -60,17 +60,52 @@ def launcher(family, name, record):
         SHELL
         + f"""# {label}
 runner=/opt/stean/modules/telemetry/fixtures/arcade.py
-test -r "$runner" || {{ echo "Use an enrolled Stean guest" >&2; exit 1; }}
 """
     )
     if family == "ss":
         body += 'choice=${1:-1}\ncase "$choice" in 1|2|3) ;; *) echo "Choose 1, 2 or 3" >&2; exit 2 ;; esac\n'
-    body += f'python3 "$runner" install {family} {name}\n'
+    body += "# On Stean, Strix fetches the selected packages over HTTPS for the isolated guest.\n"
+    body += 'if test -r "$runner" && test -e /opt/stean/.persistent-workstation; then\n'
+    body += f'  python3 "$runner" install {family} {name}\n'
     body += (
-        f'exec python3 "$runner" play {family} {name}'
+        f'  exec python3 "$runner" play {family} {name}'
         + (' "$choice"' if family == "ss" else "")
+        + "\nfi\n"
+    )
+    body += (
+        "# On a networked Debian desktop, use the signed distribution repositories.\n"
+    )
+    deps = packages if family == "ss" else [record["pkg"]]
+    body += (
+        "sudo apt-get update\nsudo apt-get install --no-install-recommends "
+        + " ".join(deps)
+        + (" ca-certificates curl" if record.get("rom") else "")
         + "\n"
     )
+    if family == "ss":
+        body += "case $choice in\n"
+        for i, binary in enumerate(record["programs"], 1):
+            body += f"  {i}) exec /usr/libexec/xscreensaver/{binary} -window -geometry 720x480 ;;\n"
+        body += "esac\n"
+    elif not record.get("rom"):
+        body += f"exec /usr/games/{record['bin']}\n"
+    else:
+        base = f"https://raw.githubusercontent.com/{rom['repository']}/{rom['commit']}"
+        file = Path(rom["path"]).name
+        body += f"""tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+base={base}
+curl -fsSL --proto '=https' "$base/{rom["path"]}" -o "$tmp/{file}"
+curl -fsSL --proto '=https' "$base/LICENSE" -o "$tmp/LICENSE"
+(
+  cd "$tmp"
+  printf '%s\\n' '{rom["sha256"]}  {file}' '{rom["licenseSHA256"]}  LICENSE' | sha256sum -c -
+)
+"""
+        arg = {"mgba": "-3 ", "mednafen": "-gb.xscale 3 -gb.yscale 3 "}.get(
+            record["bin"], ""
+        )
+        body += f'/usr/games/{record["bin"]} {arg}"$tmp/{file}"\n'
     return "bash", use, body
 
 

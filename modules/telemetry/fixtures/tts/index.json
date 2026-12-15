@@ -1,0 +1,167 @@
+{
+  "english": {
+    "title": "CPU · eSpeak NG · US English",
+    "engine": "espeak",
+    "voice": "en-us"
+  },
+  "georgian": {
+    "title": "CPU · eSpeak NG · Georgian",
+    "engine": "espeak",
+    "voice": "ka"
+  },
+  "russian": {
+    "title": "CPU · eSpeak NG · Russian",
+    "engine": "espeak",
+    "voice": "ru"
+  },
+  "german": {
+    "title": "CPU · eSpeak NG · German",
+    "engine": "espeak",
+    "voice": "de"
+  },
+  "spanish": {
+    "title": "CPU · eSpeak NG · Spanish",
+    "engine": "espeak",
+    "voice": "es"
+  },
+  "french": {
+    "title": "CPU · eSpeak NG · French",
+    "engine": "espeak",
+    "voice": "fr"
+  },
+  "italian": {
+    "title": "CPU · eSpeak NG · Italian",
+    "engine": "espeak",
+    "voice": "it"
+  },
+  "polish": {
+    "title": "CPU · eSpeak NG · Polish",
+    "engine": "espeak",
+    "voice": "pl"
+  },
+  "slt": {
+    "title": "CPU · CMU Flite · US English · SLT",
+    "engine": "flite",
+    "voice": "slt"
+  },
+  "rms": {
+    "title": "CPU · CMU Flite · US English · RMS",
+    "engine": "flite",
+    "voice": "rms"
+  },
+  "awb": {
+    "title": "CPU · CMU Flite · Scottish English · AWB",
+    "engine": "flite",
+    "voice": "awb"
+  },
+  "kal16": {
+    "title": "CPU · CMU Flite · US English · KAL16",
+    "engine": "flite",
+    "voice": "kal16"
+  },
+  "heart": {
+    "title": "GPU · Kokoro · US English · Heart",
+    "engine": "kokoro",
+    "voice": "af_heart"
+  },
+  "bella": {
+    "title": "GPU · Kokoro · US English · Bella",
+    "engine": "kokoro",
+    "voice": "af_bella"
+  },
+  "alloy": {
+    "title": "GPU · Kokoro · US English · Alloy",
+    "engine": "kokoro",
+    "voice": "af_alloy"
+  },
+  "kore": {
+    "title": "GPU · Kokoro · US English · Kore",
+    "engine": "kokoro",
+    "voice": "af_kore"
+  },
+  "nicole": {
+    "title": "GPU · Kokoro · US English · Nicole",
+    "engine": "kokoro",
+    "voice": "af_nicole"
+  },
+  "nova": {
+    "title": "GPU · Kokoro · US English · Nova",
+    "engine": "kokoro",
+    "voice": "af_nova"
+  },
+  "river": {
+    "title": "GPU · Kokoro · US English · River",
+    "engine": "kokoro",
+    "voice": "af_river"
+  },
+  "sarah": {
+    "title": "GPU · Kokoro · US English · Sarah",
+    "engine": "kokoro",
+    "voice": "af_sarah"
+  },
+  "sky": {
+    "title": "GPU · Kokoro · US English · Sky",
+    "engine": "kokoro",
+    "voice": "af_sky"
+  },
+  "adam": {
+    "title": "GPU · Kokoro · US English · Adam",
+    "engine": "kokoro",
+    "voice": "am_adam"
+  },
+  "echo": {
+    "title": "GPU · Kokoro · US English · Echo",
+    "engine": "kokoro",
+    "voice": "am_echo"
+  },
+  "liam": {
+    "title": "GPU · Kokoro · US English · Liam",
+    "engine": "kokoro",
+    "voice": "am_liam"
+  },
+  "michael": {
+    "title": "GPU · Kokoro · US English · Michael",
+    "engine": "kokoro",
+    "voice": "am_michael"
+  },
+  "puck": {
+    "title": "GPU · Kokoro · US English · Puck",
+    "engine": "kokoro",
+    "voice": "am_puck"
+  },
+  "emma": {
+    "title": "GPU · Kokoro · British English · Emma",
+    "engine": "kokoro",
+    "voice": "bf_emma"
+  },
+  "lily": {
+    "title": "GPU · Kokoro · British English · Lily",
+    "engine": "kokoro",
+    "voice": "bf_lily"
+  },
+  "george": {
+    "title": "GPU · Kokoro · British English · George",
+    "engine": "kokoro",
+    "voice": "bm_george"
+  },
+  "lewis": {
+    "title": "GPU · Kokoro · British English · Lewis",
+    "engine": "kokoro",
+    "voice": "bm_lewis"
+  },
+  "thorsten": {
+    "title": "GPU · Piper · German · Thorsten",
+    "engine": "piper",
+    "voice": "de_DE-thorsten-low"
+  },
+  "siwis": {
+    "title": "GPU · Piper · French · SIWIS",
+    "engine": "piper",
+    "voice": "fr_FR-siwis-low"
+  },
+  "lj": {
+    "title": "GPU · Piper · US English · LJ Speech",
+    "engine": "piper",
+    "voice": "en_US-ljspeech-medium"
+  }
+}

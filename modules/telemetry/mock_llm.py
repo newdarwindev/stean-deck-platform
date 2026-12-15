@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from mock_prompts import direct_reply
 import mock_dash
 import mock_langfuse
+import mock_speech
 
 ADDRESS = ("127.0.0.1", 17601)
 MODEL = "gpt-5.5"
@@ -277,6 +278,12 @@ class Handler(BaseHTTPRequestHandler):
             )
             self.reply(400, {"error": {"message": message}})
             return
+        if "speech" in fixture:
+            # The phrase is never placed on a command line or in the receipt.
+            fixture = {
+                "id": fixture["id"],
+                "reply": mock_speech.request(*fixture["speech"]),
+            }
         self.fixture_request = (fixture["id"], phase, call_id)
         completed, events = response(fixture, call_id, phase)
         if payload.get("stream") is True:
