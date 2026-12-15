@@ -14,6 +14,7 @@ from gi.repository import Gtk, GLib, Gdk
 
 from keyring_state import DIRECTORY
 from edge_panels import PanelGuard
+from viewer_tiles import TileGuard, targets
 
 LIMA = Path("/opt/stean/packaged/lima-remote-desktop")
 MESSAGES = runpy.run_path(str(LIMA / "dashboard-status.py"))["MESSAGES"]
@@ -39,7 +40,7 @@ def control(action, *units):
 class Dashboard:
     def __init__(self):
         self.panels = PanelGuard()
-        self.layout = None
+        self.tiles = TileGuard()
         self.missing = {}
         self.placeholders = {}
         self.failures = 0
@@ -114,12 +115,13 @@ class Dashboard:
             if now - since >= 55:
                 control("restart", unit)
                 self.missing[title] = now
-        layout = (width, height, rows)
-        if layout != self.layout:
+
+        def tile():
             subprocess.run(
                 ["bash", str(LIMA / "rdp-dashboard-tile.sh")], check=True, timeout=6
             )
-            self.layout = layout
+
+        self.tiles.check(rows, targets(width, height), now, tile)
         if not self.focused and set(rows) == CLIENTS.keys():
             subprocess.run(["wmctrl", "-ia", rows["SSH Workbench"][0]], timeout=4)
             self.focused = True
