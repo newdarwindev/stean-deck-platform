@@ -148,6 +148,38 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(state.sequence, 2)
         self.assertEqual(pool.submit.call_count, 3)
 
+    def test_reconnected_header_needs_a_new_sample_from_the_new_transport(self):
+        inflight, failure, good = Future(), Future(), Future()
+        inflight.set_running_or_notify_cancel()
+        failure.set_exception(TimeoutError())
+        good.set_result(DATA)
+        state = monitor.Poll(
+            sample=DATA, future=inflight, checked=1, recovered_until=15
+        )
+        pool = Mock()
+        pool.submit.side_effect = [failure, good, Future()]
+
+        def tick(now, connected=True):
+            state.tick("right", now, pool, connected)
+            return header.phase(
+                state.age(now), connected, state.failed, now < state.recovered_until
+            )[0]
+
+        self.assertEqual(tick(3, False), "offline")
+        inflight.set_result(DATA)
+        self.assertEqual(tick(6, False), "offline")
+        pool.submit.assert_not_called()
+        self.assertEqual(tick(7), "pending")
+        self.assertIsNone(state.sample)
+        self.assertEqual(tick(8), "retry")
+        self.assertEqual(tick(11), "retry")
+        pool.submit.assert_called_once_with(monitor.fetch, "right")
+        self.assertEqual(tick(12), "retry")
+        self.assertEqual(tick(13), "back")
+        self.assertEqual(tick(23), "live")
+        self.assertEqual(pool.submit.call_count, 3)
+        self.assertEqual(state.sequence, 1)
+
     def test_cpu_interval_excludes_artificial_probe_spike(self):
         with (
             tempfile.TemporaryDirectory() as tmp,

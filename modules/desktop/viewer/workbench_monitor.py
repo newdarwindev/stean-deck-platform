@@ -145,23 +145,29 @@ class Poll:
     recovered_until: float = 0
     failed: bool = False
     disconnected: bool = False
-    reconnecting: bool = False
     sequence: int = 0
     started: float = 0
 
     def tick(self, role, now, pool, connected):
         if not connected:
+            # The metrics SSH session is independent of the interactive one.
+            # Never credit its in-flight or cached sample to a new transport.
+            if self.future is not None:
+                self.future.cancel()
+                self.future = None
+            self.sample = None
+            self.failed = False
+            self.recovered_until = self.next_check = 0
             self.disconnected = True
-            self.reconnecting = False
+            return
         if self.future and self.future.done() and now - self.started >= 0.8:
             try:
                 self.sample = self.future.result()
                 self.checked = now - self.sample.get("sampleAge", 0)
                 self.sequence += 1
-                if (self.failed or self.disconnected) and connected:
+                if self.failed or self.disconnected:
                     self.recovered_until = now + 10
-                self.disconnected = not connected
-                self.reconnecting = False
+                self.disconnected = False
                 self.failed = False
             except (
                 OSError,
@@ -173,13 +179,9 @@ class Poll:
                 self.failed = True
             self.future = None
             self.next_check = now + (4 if self.failed else 8)
-        if not self.future and (
-            now >= self.next_check
-            or (connected and self.disconnected and not self.reconnecting)
-        ):
+        if not self.future and now >= self.next_check:
             self.started = now
             self.future = pool.submit(fetch, role)
-            self.reconnecting = self.disconnected and connected
 
     def age(self, now):
         return None if self.sample is None else now - self.checked
