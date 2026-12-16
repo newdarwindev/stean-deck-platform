@@ -42,6 +42,35 @@ class Controller(unittest.TestCase):
         self.assertEqual(send((0, 3, 0)), b"S")
         self.assertEqual(state, {})
 
+    def test_horipad_s_matches_printed_letters_and_reserved_shoulders(self):
+        props = [
+            "E:ID_VENDOR_ID=0f0d",
+            "E:ID_MODEL_ID=00c1",
+            "E:ID_MODEL=HORIPAD_S",
+            "E:ID_INPUT_JOYSTICK=1",
+        ]
+
+        def key(code, down=1):
+            return host.EVENT.pack(0, 0, 1, code, down)
+
+        buttons = host.mapping(props)
+        self.assertEqual(
+            host.edges(b"".join(key(k) for k in range(0x130, 0x13E)), {}, buttons),
+            b"YBAX[]ZZS",
+        )
+        # Z then A opens the directory. Repeats while held are not more actions.
+        state = {}
+        self.assertEqual(
+            host.edges(
+                key(0x137) + key(0x132) + key(0x132) + key(0x132, 2), state, buttons
+            ),
+            b"ZA",
+        )
+        self.assertEqual(host.edges(key(0x132, 0) + key(0x132), state, buttons), b"A")
+        for prop in props[:3]:
+            self.assertIs(host.mapping([p for p in props if p != prop]), host.BUTTONS)
+        self.assertEqual(host.edges(key(0x130) + key(0x132) + key(0x134), {}), b"AY")
+
     def test_no_focus_no_input(self):
         for bad in ("Right RDP", "Other", ""):
             with patch.object(viewer, "query", return_value=bad) as run:

@@ -26,12 +26,36 @@ BUTTONS = {
 }
 HAT = {16: ("L", "R"), 17: ("U", "D")}
 
+# This USB pad uses contiguous HID bits Y B A X L R ZL ZR minus plus.
+# Use the legends printed on the pad, not SDL's Xbox-position aliases.
+# The Linux generic HID driver reports the physical A as BTN_C (0x132).
+HORIPAD = {
+    0x130: "Y",
+    0x131: "B",
+    0x132: "A",
+    0x133: "X",
+    0x134: "[",
+    0x135: "]",
+    0x136: "Z",
+    0x137: "Z",
+    0x139: "S",
+    **{code: button for code, button in BUTTONS.items() if code >= 0x220},
+}
 
-def edges(events, state):
+
+def mapping(props):
+    if {"E:ID_VENDOR_ID=0f0d", "E:ID_MODEL_ID=00c1", "E:ID_MODEL=HORIPAD_S"} <= set(
+        props
+    ):
+        return HORIPAD
+    return BUTTONS
+
+
+def edges(events, state, buttons=BUTTONS):
     out = []
     for _, _, kind, code, value in EVENT.iter_unpack(events):
-        if kind == 1 and code in BUTTONS and value in (0, 1):
-            key = BUTTONS[code] if value else ""
+        if kind == 1 and code in buttons and value in (0, 1):
+            key = buttons[code] if value else ""
         elif kind == 3 and code in HAT and value in (-1, 0, 1):
             key = HAT[code][value > 0] if value else ""
         elif kind == 0 and code == 3:  # dropped input, discard any partial choice
@@ -55,7 +79,9 @@ def joystick(props):
     )
 
 
-def device(directory=Path("/dev/input"), database=Path("/run/udev/data")):
+def device(
+    directory=Path("/dev/input"), database=Path("/run/udev/data"), *, with_map=False
+):
     # udev grants the local seat temporary read access to controllers.
     for path in sorted(directory.glob("event[0-9]*")):
         try:
@@ -64,13 +90,14 @@ def device(directory=Path("/dev/input"), database=Path("/run/udev/data")):
                 continue
             dev = meta.st_rdev
             props = database / f"c{os.major(dev)}:{os.minor(dev)}"
-            if not joystick(props.read_text().splitlines()):
+            properties = props.read_text().splitlines()
+            if not joystick(properties):
                 continue
             fd = os.open(
                 path, os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK | os.O_NOFOLLOW
             )
             if os.fstat(fd).st_ino == meta.st_ino:
-                return fd
+                return (fd, mapping(properties)) if with_map else fd
             os.close(fd)
         except (OSError, UnicodeError):
             continue
@@ -86,6 +113,7 @@ class Controller:
         self.link = None
         self.watch = None
         self.state = {}
+        self.buttons = BUTTONS
         window.connect("notify::is-active", lambda *_: self.sync())
         window.connect("destroy", lambda *_: self.close())
         glib.timeout_add(900, self.sync)
@@ -115,7 +143,7 @@ class Controller:
             events = os.read(fd, EVENT.size * 64)
             if not events or not self.window.is_active():
                 raise BrokenPipeError
-            buttons = edges(events, self.state)
+            buttons = edges(events, self.state, self.buttons)
             if buttons and os.write(self.link.stdin.fileno(), buttons) != len(buttons):
                 raise BrokenPipeError
             return True
@@ -131,8 +159,9 @@ class Controller:
         if self.link and self.link.poll() is not None:
             self.close()
         if self.fd is None:
-            self.fd = device()
-            if self.fd is not None:
+            controller = device(with_map=True)
+            if controller is not None:
+                self.fd, self.buttons = controller
                 try:
                     self.link = subprocess.Popen(
                         self.command,
