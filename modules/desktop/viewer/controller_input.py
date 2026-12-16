@@ -57,7 +57,7 @@ def press(button, preview):
     pane, role = focus
     # Only button edges enter the current keyboard path. Never carry a prompt,
     # shell text or a remote destination over the controller connection.
-    reset = preview.update(button, role, time.monotonic())
+    reset = preview.update(button, role, time.monotonic(), pane)
     keys = ("S" if reset and button != "S" else "") + button
     raw = "".join("\033[85;" + str(910 + CODES.index(code)) + "~" for code in keys)
     query(
@@ -80,25 +80,42 @@ class Index:
         self.clear()
 
     def clear(self):
-        self.last = 0
         self.path = ""
-        self.role = None
+        self.role = self.owner = None
+        self.expires = 0
 
-    def update(self, button, role, now):
-        reset = role != self.role or now - self.last >= 8 or button == "S"
+    def current(self, now):
+        """A preview belongs to one exact Workbench pane, even after a swap."""
+        if self.owner is None or now >= self.expires:
+            return False
+        try:
+            return active() == self.owner
+        except (ValueError, OSError, subprocess.SubprocessError):
+            return False
+
+    def update(self, button, role, now, pane=None):
+        owner = (pane, role)
+        reset = owner != self.owner or now >= self.expires or button == "S"
+        self.owner = owner
         seq = "" if reset else self.path
         if button != "S":
             seq += "ABXY↑→↓←Z"[CODES.index(button)]
         self.role = role
-        self.last = now
         page = self.data["pages"].get(seq, 1)
         complete = seq in self.data["bindings"]
         self.path = "" if complete or page == 1 else seq
-        self.show(page, role, 1800 if complete else 8000)
+        self.expires = now + (1.8 if complete else 8)
+        self.show(page, role)
         return reset
 
 
 def run():
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "monitoring"))
+    from session_capabilities import prepare_gtk
+
+    prepare_gtk()
     import gi
 
     gi.require_version("Gtk", "3.0")
@@ -145,7 +162,7 @@ def run():
                 GLib.source_remove(self.timer)
                 self.timer = 0
 
-        def show(self, page, role, delay):
+        def show(self, page, role):
             self.page = self.book.get_page(page - 1)
             # Stay above the Workbench, never hiding its prompt or focus bar.
             display = Gdk.Display.get_default()
@@ -174,16 +191,22 @@ def run():
                 geo.x + (geo.width - width) // 2,
                 geo.y + max(0, (available - height) // 2),
             )
+            self.window.realize()
+            surface = self.window.get_window()
+            surface.set_pass_through(True)
             self.window.show_all()
-            self.window.get_window().set_pass_through(True)
+            surface.raise_()
             self.window.queue_draw()
-            if self.timer:
-                GLib.source_remove(self.timer)
-            self.timer = GLib.timeout_add(delay, self.hide)
+            if not self.timer:
+                self.timer = GLib.timeout_add(125, self.guard)
 
-        def hide(self):
+        def guard(self):
+            # The popup never receives keyboard focus itself. Observe its
+            # owner while visible, including focus changes between key presses.
+            if self.current(time.monotonic()):
+                return True
             self.timer = 0
-            self.window.hide()
+            self.clear()
             return False
 
     preview = Preview()

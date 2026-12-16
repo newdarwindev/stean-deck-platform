@@ -80,6 +80,37 @@ class Controller(unittest.TestCase):
             self.assertIn(f"\\e[85;{910 + i}~", conf)
             self.assertIn(f"User{910 + i} run-shell", conf)
 
+    def test_preview_dismisses_on_lost_focus_timeout_or_an_unreadable_pane(self):
+        index = viewer.Index({"pages": {"Z": 2, "ZA": 3}, "bindings": {"ZA": {}}})
+        index.show = Mock()
+        for new in (None, ("%11", "left"), ("%10", "right"), OSError(), ValueError()):
+            with (
+                self.subTest(new=new),
+                patch.object(
+                    viewer, "active", side_effect=[("%10", "left"), new]
+                ) as focus,
+            ):
+                self.assertTrue(index.update("Z", "left", 2, "%10"))
+                self.assertTrue(index.current(2.1))
+                self.assertFalse(index.current(2.2))
+                index.clear()
+                self.assertIsNone(index.owner)
+                self.assertFalse(index.path)
+                self.assertFalse(index.current(2.3))
+                self.assertEqual(focus.call_count, 2)
+                self.assertTrue(index.update("A", "left", 3, "%10"))
+                self.assertEqual(index.show.call_args.args, (1, "left"))
+                index.clear()
+        self.assertTrue(index.update("Z", "left", 5, "%10"))
+        self.assertTrue(index.update("Z", "left", 6, "%11"))
+        self.assertFalse(index.update("A", "left", 7, "%11"))
+        self.assertEqual(index.show.call_args.args, (3, "left"))
+        with patch.object(viewer, "active", return_value=("%11", "left")) as check:
+            self.assertTrue(index.current(8.7))
+            self.assertFalse(index.current(8.9))
+            self.assertEqual(check.call_count, 1)
+        self.assertTrue(index.update("A", "left", 9, "%11"))
+
     def test_ssh_input_carries_only_the_pressed_key(self):
         with (
             patch.object(viewer, "active", return_value=("%41", "left")),
