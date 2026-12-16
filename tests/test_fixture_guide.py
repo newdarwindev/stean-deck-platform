@@ -51,6 +51,8 @@ class Guide(unittest.TestCase):
                 for suffix in (
                     [" 1", " 2", " 3"]
                     if family == "ss"
+                    else [" Warm jazz"]
+                    if family == "tts" and key.startswith("music")
                     else [" Hello"]
                     if family == "tts"
                     else [""]
@@ -62,6 +64,7 @@ class Guide(unittest.TestCase):
         self.assertEqual(len(paths), len(set(paths.values())))
         self.assertEqual(paths["←XAA"], "js/orchard")
         self.assertEqual(fixture_path(".tts lj A private sentence"), "tts/lj")
+        self.assertEqual(fixture_path(".tts music-flex Warm jazz"), "tts/music-flex")
         self.assertEqual(fixture_path(".ss space 2"), "ss/space/2")
         with self.assertRaises(ValueError):
             fixture_path(".js ../demo")

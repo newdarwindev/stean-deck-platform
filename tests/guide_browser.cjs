@@ -54,6 +54,13 @@ async function main() {
       assert.equal(await page.locator("#prompt").textContent(),".tts lj "+message);
       assert.equal(await page.evaluate(()=>location.hash),"#fixture/tts/lj");
       await check("speak-"+width);
+      await page.locator("#search").fill(".tts music-flex");
+      await page.locator("#grid .entry").first().click();
+      assert.equal(await page.locator("#say").getAttribute("aria-label"),"Describe the music");
+      await page.locator("#say").fill("Harp and bass");
+      assert.equal(await page.locator("#prompt").textContent(),".tts music-flex Harp and bass");
+      assert.equal(await page.evaluate(()=>location.hash),"#fixture/tts/music-flex");
+      await check("music-"+width);
     }
     await page.setViewportSize({width:944,height:760});
     for(const key of ["Start","↑","A","Z"]) await page.locator('svg [data-key="'+key+'"]').click();
@@ -67,7 +74,7 @@ async function main() {
     const count=await page.evaluate(()=>{
       // Do not flood the browser's URL bar while traversing the entire tree.
       remember=()=>{};
-      speechText="Hello";
+      speechText="Hello"; musicText="Warm jazz";
       const seen=new Set();
       for(const record of all) {
         press("Start");
@@ -79,7 +86,7 @@ async function main() {
     });
     assert.equal(count[0],count[1]);
     assert.deepEqual(errors,[]);
-    console.log(count[0]+" sequences, five widths, both focus markers, search and speech passed with no outside requests");
+    console.log(count[0]+" sequences, five widths, both focus markers, search, speech and music passed with no outside requests");
   } finally {
     await browser.close();
   }

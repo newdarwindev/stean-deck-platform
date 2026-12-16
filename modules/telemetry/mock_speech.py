@@ -11,7 +11,7 @@ import uuid
 from mock_sources import entries
 
 FOLDER = Path("/run/stean-media")
-HELP = "Try `.tts english Hello from Stean Deck` or `.tts list`. Use one line of up to 240 printable characters. Your prompt stays in your usual Codex history."
+HELP = "Try `.tts english Hello from Stean Deck`, `.tts music Warm jazz` or `.tts list`. Use one line of up to 240 printable characters. Your prompt stays in your usual Codex history."
 UNAVAILABLE = "Host playback is unavailable. Check the Strix workstation connection and audio output."
 
 
@@ -37,7 +37,7 @@ def parse(prompt):
         )
         return {
             "id": "tts-help",
-            "reply": f"Unknown voice.{hint} Use `.tts list` to see every voice.",
+            "reply": f"Unknown voice or music model.{hint} Use `.tts list` for all choices.",
         }
     if not 0 < len(text) <= 240 or not text.isprintable():
         return {"id": "tts-help", "reply": HELP}

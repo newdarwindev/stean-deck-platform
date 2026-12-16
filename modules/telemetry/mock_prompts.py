@@ -27,7 +27,7 @@ SYNOPSIS = {
     "game": "Open-source Linux games and emulators paired with homebrew ROMs.",
     "ss": "Windowed screensaver collections. No idle or lock settings change.",
     "img": "Browse original artwork, prompts, diagrams and interface studies.",
-    "tts": "Speak one line on Strix with .tts voice text. CPU and CUDA voices.",
+    "tts": "Play speech or 12 seconds of music on Strix. Try .tts music Warm jazz.",
     "spindle": "Runspindle sites, fullscreen in this guest. Type .spindle for home.",
     "mlabs": "Meeting Lab sites, fullscreen in this guest. .mlab also works.",
     "card": "Exhibit cards with a verified read-only Codex tool call.",
@@ -111,7 +111,9 @@ def directory(books, full=False):
 def listing(family, book):
     first = f".{family} {next(iter(book))}" + (" Hello" if family == "tts" else "")
     controls = (
-        f" Use `.{family} focus` to return or `.{family} exit` to close."
+        " Describe a track with `.tts music Warm jazz`, `.tts music-flex Synthwave` or `.tts music-sft Acoustic folk`."
+        if family == "tts"
+        else f" Use `.{family} focus` to return or `.{family} exit` to close."
         if family in CONTROLLED
         else " Use `.dash exit` to restore the normal tiles."
         if family == "dash"

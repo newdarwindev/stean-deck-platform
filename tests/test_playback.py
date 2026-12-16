@@ -3,6 +3,8 @@
 from contextlib import contextmanager
 from hashlib import sha256
 import json
+import io
+import wave
 import os
 from pathlib import Path
 import struct
@@ -50,7 +52,7 @@ class TestPlayback(unittest.TestCase):
         self.assertGreaterEqual(len(speech.VOICES), 30)
         self.assertEqual(
             set(r["engine"] for r in speech.VOICES.values()),
-            {"espeak", "flite", "kokoro", "piper"},
+            {"espeak", "flite", "kokoro", "piper", "acestep"},
         )
         raw = "День добрый. $(echo x) <speak>Hi!</speak> '©' 🌙"
         for name in speech.VOICES:
@@ -131,6 +133,82 @@ class TestPlayback(unittest.TestCase):
                 self.assertEqual(
                     json.loads(run.call_args.kwargs["input"])["text"], secret
                 )
+
+    def test_music_is_bounded_text_only_and_the_gpu_lock_is_shared(self):
+        for choice, steps in (("music", 8), ("music-flex", 12), ("music-sft", 50)):
+            entry = speech.VOICES[choice]
+            task = speech.compose(entry, "Evening jazz")
+            self.assertEqual(task["inference_steps"], steps)
+            self.assertEqual(task["duration"], 12)
+            self.assertEqual(task["lyrics"], "[Instrumental]")
+            self.assertIn(task["synth_model"], speech.MUSIC["models"])
+            self.assertEqual(
+                task["seed"], speech.compose(entry, "Evening jazz")["seed"]
+            )
+        with (
+            TemporaryDirectory() as temp,
+            patch.object(speech, "image_id", return_value="sha256:" + "a" * 64),
+            patch.object(speech, "gpu_ready", return_value=True) as ready,
+            patch.object(speech.subprocess, "run") as run,
+        ):
+            cache = Path(temp)
+            with (cache / "speech-gpu.lock").open("a") as lock:
+                speech.fcntl.flock(lock, speech.fcntl.LOCK_EX)
+                with self.assertRaises(BlockingIOError):
+                    speech.synthesize(cache, 6144, "music-flex", "Wait")
+            run.assert_not_called()
+            payload = io.BytesIO()
+            with wave.open(payload, "wb") as output:
+                output.setparams((2, 2, 48000, 0, "NONE", "uncompressed"))
+                output.writeframes(struct.pack("<hh", 12000, -8500) * 576000)
+            model = task["synth_model"]
+            run.return_value = MagicMock(stdout=payload.getvalue(), stderr=b"CPU only")
+            with self.assertRaises(RuntimeError):
+                speech.synthesize(cache, 6144, "music-sft", "violin")
+            run.return_value.stderr = ("CUDA0 " + model + "\n").encode()
+            with self.assertRaises(RuntimeError):
+                speech.synthesize(cache, 6144, "music-flex", "wrong model selected")
+            rate, samples = speech.synthesize(cache, 6144, "music-sft", "Warm jazz")
+            ready.assert_called_with(6144, True)
+            self.assertEqual((rate, len(samples)), (48000, 2304000))
+            self.assertEqual(samples[:4] + samples[-4:], bytes(8))
+            self.assertEqual(struct.unpack_from("<hh", samples, 48000), (3360, -2380))
+            cmd = run.call_args.args[0]
+            self.assertNotIn("Warm jazz", str(cmd))
+            self.assertEqual(
+                json.loads(run.call_args.kwargs["input"])["caption"], "Warm jazz"
+            )
+            for item in (
+                "--network=none",
+                "--read-only",
+                "--memory=1536m",
+                "--memory-swap=1536m",
+                "--pull=never",
+                "--rm",
+                "--cap-drop=ALL",
+                f"type=bind,source={cache}/music,target=/models,readonly",
+            ):
+                self.assertIn(item, cmd)
+            with self.assertRaises(RuntimeError):
+                speech.instrumental(
+                    MagicMock(stderr=run.return_value.stderr, stdout=b""), model
+                )
+
+    def test_music_downloads_are_pinned_and_separate_from_voices(self):
+        self.assertNotEqual(speech.recipe(), speech.recipe(True))
+        self.assertEqual(len(speech.MUSIC["models"]), 5)
+        code = (speech.ASSETS / "Music.Dockerfile").read_text()
+        for group, entries in speech.MUSIC.items():
+            for name, item in entries.items():
+                self.assertRegex(item["url"], r"^https://.+/[0-9a-f]{40}(/|$)")
+                self.assertRegex(item["sha256"], r"^[a-f0-9]{64}$")
+                if group == "sources":
+                    self.assertIn(item["sha256"], code)
+                else:
+                    self.assertGreater(item["size"], 0)
+                    self.assertFalse((speech.ASSETS / name).exists())
+        for phase in ("DiT", "VAE", "TextEncoder", "CondEncoder", "CUDA0"):
+            self.assertIn(phase, code)
 
     def test_reports_only_the_corresponding_playback(self):
         for state, expected in (

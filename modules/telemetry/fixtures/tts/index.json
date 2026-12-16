@@ -163,5 +163,23 @@
     "title": "GPU · Piper · US English · LJ Speech",
     "engine": "piper",
     "voice": "en_US-ljspeech-medium"
+  },
+  "music": {
+    "title": "GPU · ACE-Step 1.5 Turbo · 8 steps",
+    "engine": "acestep",
+    "voice": "turbo",
+    "steps": 8
+  },
+  "music-flex": {
+    "title": "GPU · ACE-Step 1.5 Turbo Continuous · 12 steps",
+    "engine": "acestep",
+    "voice": "turbo-continuous",
+    "steps": 12
+  },
+  "music-sft": {
+    "title": "GPU · ACE-Step 1.5 SFT · 50 steps",
+    "engine": "acestep",
+    "voice": "sft",
+    "steps": 50
   }
 }

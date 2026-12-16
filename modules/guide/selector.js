@@ -7,7 +7,7 @@ const shapes = @SHAPES@;
 const colors = {Work:"#82e8ef",Sites:"#c5b6ff",Play:"#92e6b9",Create:"#ffca87"};
 const direction = {ArrowUp:"↑",ArrowDown:"↓",ArrowRight:"→",ArrowLeft:"←"};
 const names = {"↑":"Up","↓":"Down","←":"Left","→":"Right"};
-let prefix = "", focusSide = "L", query = "", speechText = "Hello";
+let prefix = "", focusSide = "L", query = "", speechText = "Hello", musicText = "Warm jazz";
 const rail = $("choice");
 const sub = $("description");
 const grid = $("grid");
@@ -66,7 +66,11 @@ function ticket(item,chapter) {
     if (item) {
         title=item.title;
         const tts=item.cmd.startsWith(".tts ") && item.cmd!==".tts list";
-        if(tts) extra+='<input maxlength="240" value="'+esc(speechText)+'" aria-label="Text to speak" id="say" placeholder="Type text to speak">';
+        if(tts) {
+            const music=item.path.startsWith("tts/music");
+            const hint=music?"Describe the music":"Text to speak";
+            extra+='<input maxlength="240" value="'+esc(music?musicText:speechText)+'" aria-label="'+hint+'" id="say" placeholder="'+hint+'">';
+        }
         extra+='<code id="prompt"></code><button id="copy" class="action copy">Copy command</button>';
         extra+='<a class="permalink" href="#fixture/'+item.path+'">Permanent link · '+item.path+'</a>';
         if(item.role && item.role!==side.toLowerCase()) {
@@ -87,9 +91,14 @@ function ticket(item,chapter) {
     if(item) {
         const update=()=>{
             const say=$("say");
-            if(say) speechText=say.value;
-            $("prompt").textContent=say?item.cmd.slice(0,-5)+speechText.trim():item.cmd;
-            $("copy").disabled=!!say && !speechText.trim();
+            let command=item.cmd;
+            if(say) {
+                if(item.path.startsWith("tts/music")) musicText=say.value;
+                else speechText=say.value;
+                command=item.cmd.split(" ",2).join(" ")+" "+say.value.trim();
+            }
+            $("prompt").textContent=command;
+            $("copy").disabled=!!say && !say.value.trim();
             $("copy").textContent="Copy command";
         };
         if($("say")) $("say").addEventListener("input",update);

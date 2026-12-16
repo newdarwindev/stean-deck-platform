@@ -229,8 +229,8 @@ CHAPTERS = {
         ],
     ),
     "tts": (
-        "Speech studio",
-        "Replace Hello with up to 240 characters on one line. Audio plays on Strix.",
+        "Speech and music",
+        "Replace the example with speech or a music description. Up to 240 characters. Plays on Strix.",
         [
             (
                 "CPU languages",
@@ -241,6 +241,7 @@ CHAPTERS = {
             ("Kokoro US voices II", "sky adam echo liam michael puck"),
             ("Kokoro UK voices", "emma lily george lewis"),
             ("Piper", "thorsten siwis lj"),
+            ("Instrumental music", "music music-flex music-sft"),
         ],
     ),
     "hi": (
@@ -355,7 +356,13 @@ def map_data():
             )
         if family == "langfuse" and name in ("diagnostics", "archive"):
             role = "left"
-        example = cmd + " Hello" if family == "tts" and name != "list" else cmd
+        example = cmd
+        if family == "tts" and name != "list":
+            example += (
+                " Warm jazz"
+                if entries("tts")[name]["engine"] == "acestep"
+                else " Hello"
+            )
         return dict(
             cmd=example,
             buttons=route,
