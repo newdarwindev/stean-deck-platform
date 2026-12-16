@@ -7,6 +7,8 @@ test -e /opt/stean/.persistent-workstation
 src=/opt/stean/modules/desktop/viewer
 home=/home/deck
 uid=$(id -u deck)
+install -d -o deck -g deck -m 0700 "$home/.local/bin"
+bash "$src/link-launchers.sh"
 as_deck() {
     sudo -Hu deck env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
 }
