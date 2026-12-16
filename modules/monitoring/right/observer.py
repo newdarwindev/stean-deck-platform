@@ -157,7 +157,7 @@ def system_units():
 
 def runner_inventory():
     """Expose the live runner repository and completion in the compact overview."""
-    script = ROOT / "modules/runner/view.py"
+    script = ROOT / "runner/view.py"
     jobs = run(sys.executable, str(script), timeout=3)
     repositories = run(sys.executable, str(script), "--repositories", timeout=3)
     if not jobs or not repositories:

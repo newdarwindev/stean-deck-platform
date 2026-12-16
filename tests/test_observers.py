@@ -35,7 +35,7 @@ class ObserverTests(unittest.TestCase):
                 "Slot 0  completed · success · Verify the job disk checksum",
                 "stean/checks  0 PRs  0 issues\n1/1 repositories checked",
             ),
-        ):
+        ) as execute:
             self.assertEqual(
                 runner_inventory(),
                 {
@@ -44,6 +44,10 @@ class ObserverTests(unittest.TestCase):
                     )
                 },
             )
+        self.assertEqual(
+            execute.call_args_list[0].args[1],
+            str(BASE.parent / "runner/view.py"),
+        )
 
     def test_left_rail_and_workspace_geometry(self):
         for width, height in (
