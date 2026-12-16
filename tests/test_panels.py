@@ -60,6 +60,36 @@ class Panels(unittest.TestCase):
             guard.check(settled, 772, 956)
             self.assertEqual(run.call_count, 2)
 
+    def test_missing_panel_only_restarts_on_the_correct_unowned_session_bus(self):
+        guard = panels.PanelGuard()
+        with (
+            patch.object(panels.subprocess, "check_output") as bus,
+            patch.object(panels.subprocess, "Popen") as start,
+        ):
+            guard.ensure_panel([], 0)
+            guard.ensure_panel([], 4)
+            bus.assert_not_called()
+            bus.return_value = "boolean true"
+            guard.ensure_panel([], 5)
+            start.assert_not_called()
+            self.assertIn("string:org.xfce.Panel", bus.call_args.args[0])
+            bus.return_value = "boolean false"
+            guard.ensure_panel([], 19)
+            start.assert_not_called()
+            guard.ensure_panel([], 20)
+            start.assert_called_once()
+            start.return_value.poll.return_value = None
+            guard.ensure_panel([], 48)
+            guard.ensure_panel(["0x01 -1 0 -29 956 26 right xfce4-panel"], 49)
+            guard.ensure_panel([], 80)
+            self.assertEqual(start.call_count, 1)
+            start.return_value.poll.return_value = 1
+            guard.ensure_panel([], 86)
+            self.assertEqual(start.call_count, 2)
+            bus.side_effect = OSError
+            guard.ensure_panel([], 106)
+            self.assertEqual(start.call_count, 2)
+
     def test_never_reconfigure_a_nonstandard_dock(self):
         with (
             patch(

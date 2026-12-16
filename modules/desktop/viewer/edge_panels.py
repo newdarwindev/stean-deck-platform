@@ -1,4 +1,4 @@
-"""Repair an Xfce dock left at its old hidden Y coordinate after RandR."""
+"""Restore a missing Xfce panel or repair a dock stranded by RandR."""
 
 import subprocess
 import time
@@ -70,9 +70,51 @@ class PanelGuard:
         self.next_check = 0
         self.height = None
         self.triggers = set()
+        self.absent = None
+        self.retry = 0
+        self.process = None
+
+    def ensure_panel(self, lines, now):
+        if self.process is not None and self.process.poll() is not None:
+            self.process = None
+        if any(line.endswith(" xfce4-panel") for line in lines):
+            self.absent = None
+            return
+        if self.absent is None:
+            self.absent = now
+        if self.process is not None or now - self.absent < 5 or now < self.retry:
+            return
+        # Use the Xfce session's own bus. A panel may still be starting and a
+        # second panel must never be started during login or a RandR switch.
+        self.retry = now + 15
+        try:
+            reply = subprocess.check_output(
+                [
+                    "dbus-send",
+                    "--session",
+                    "--print-reply",
+                    "--dest=org.freedesktop.DBus",
+                    "/org/freedesktop/DBus",
+                    "org.freedesktop.DBus.NameHasOwner",
+                    "string:org.xfce.Panel",
+                ],
+                text=True,
+                timeout=2,
+                stderr=subprocess.DEVNULL,
+            )
+            if "boolean false" in reply:
+                self.process = subprocess.Popen(
+                    ["xfce4-panel", "--disable-wm-check"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     def check(self, lines, height, width=None):
         now = time.monotonic()
+        self.ensure_panel(lines, now)
         if height != self.height:
             self.next_check = 0
             self.height = height
