@@ -23,7 +23,9 @@ verify-portable:
 	@$(PYTHON) -B tests/portable_images.py
 images verify-images:
 	@$(PYTHON) platform/controller.py $@
-.PHONY: verify-cost
+.PHONY: verify-cost verify-recovery
+verify-recovery:
+	@$(PYTHON) platform/controller.py verify-recovery
 verify-cost:
 	@$(PYTHON) platform/controller.py verify-cost
 verify-input:

@@ -234,7 +234,7 @@ def main(action):
     target = os.environ.get("TARGET_HOST", "bazzite")
     profile, platform = selection(target, os.environ.get("SDP_PROFILE"))
     if (
-        action in {"verify-input", "verify-displays", "verify-cost"}
+        action in {"verify-input", "verify-displays", "verify-cost", "verify-recovery"}
         and platform != "kali"
     ):
         raise ValueError("The selected gate requires the retained Strix workstation")
@@ -259,6 +259,7 @@ def main(action):
         "verify": "make verify",
         "verify-displays": "python3 tests/display_check.py",
         "verify-input": "python3 tests/input_check.py",
+        "verify-recovery": "python3 tests/recovery_check.py",
         "qualify": "python3 platform/qualify.py",
     }[action]
     check = f'test "$(python3 platform/fingerprint.py)" = {fingerprint(ROOT)} || {{ echo "Source differs. Run make target." >&2; exit 1; }}'
