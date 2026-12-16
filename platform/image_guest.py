@@ -86,15 +86,17 @@ def compare(base, expected, found, archive=None, owner=0):
 
 
 def legacy_directory(path, base, meta):
-    # The original tar-based factory preserved the build account and 0775 on
-    # source directories. Only adopt ancestors of verified source members.
+    # The original tar-based factory preserved the build account and either
+    # 0755 or 0775 on source directories. Only adopt ancestors of verified
+    # source members, and require an enrollment marker or retained rollback.
+    mode = stat.S_IMODE(meta.st_mode)
     return (
         base == APP
         and path != base
         and path.relative_to(base).parts[0] in ("modules", "platform", "profiles")
         and stat.S_ISDIR(meta.st_mode)
-        and (meta.st_uid, meta.st_gid, stat.S_IMODE(meta.st_mode))
-        == (1000, 1000, 0o775)
+        and (meta.st_uid, meta.st_gid) == (1000, 1000)
+        and mode in (0o755, 0o775)
         and (
             (base / ".persistent-workstation").is_file()
             or BACKUP.with_name("stean-original.tgz").is_file()

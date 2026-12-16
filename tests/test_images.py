@@ -177,6 +177,11 @@ class ImageTests(unittest.TestCase):
             self.assertFalse(guest.legacy_directory(path, self.root, meta))
             (self.root / ".persistent-workstation").touch()
             self.assertTrue(guest.legacy_directory(path, self.root, meta))
+            meta.st_mode = stat.S_IFDIR | 0o755
+            self.assertTrue(guest.legacy_directory(path, self.root, meta))
+            (self.root / ".persistent-workstation").unlink()
+            (self.root / "stean-original.tgz").write_bytes(b"retained rollback")
+            self.assertTrue(guest.legacy_directory(path, self.root, meta))
             for name in ("guide", "modules-other", "packaged", "state"):
                 self.assertFalse(
                     guest.legacy_directory(self.root / name, self.root, meta)
@@ -184,6 +189,8 @@ class ImageTests(unittest.TestCase):
             meta.st_uid = 1001
             self.assertFalse(guest.legacy_directory(path, self.root, meta))
             meta.st_uid = 1000
+            meta.st_mode = stat.S_IFDIR | 0o700
+            self.assertFalse(guest.legacy_directory(path, self.root, meta))
             meta.st_mode = stat.S_IFLNK | 0o775
             self.assertFalse(guest.legacy_directory(path, self.root, meta))
         self.destination.mkdir()
