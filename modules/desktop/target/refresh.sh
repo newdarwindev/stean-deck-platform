@@ -58,7 +58,9 @@ TimeoutStartSec=30
 WantedBy=multi-user.target
 UNIT
     systemctl daemon-reload
-    systemctl enable --now stean-memory
+    systemctl enable stean-memory
+    # Re-evaluate the idempotent RAM budget on an already running image.
+    systemctl restart stean-memory
     cat > /etc/systemd/user/stean-metrics.service <<'UNIT'
 [Unit]
 Description=One local sample for Observe, Conky and SSH Workbench

@@ -224,6 +224,52 @@ class RetainedInstallation(unittest.TestCase):
         ):
             self.assertNotIn(operation, text)
 
+    def test_compression_growth_preserves_live_swaps_and_allocation_bound(self):
+        import subprocess
+
+        # Exercise only the accounting section, against a temporary proc/sys
+        # tree. No device or swap command can run from this test.
+        text = (ROOT / "modules/desktop/target/compressed-memory.sh").read_text()
+        sizes = text[text.index('case "$(hostname') : text.index("cd /run")]
+        count = text[text.index("owned=0") : text.index("# Keep general")]
+        foreign = text[text.index("if [[ $(awk 'END") : text.index("modprobe ")]
+        plan = sizes.replace("$(hostname -s)", "$1") + count + foreign
+        script = (
+            'set -eu\nblkid() { echo "$LABEL"; }\n'
+            + plan.replace("/sys/block", "blocks").replace("/proc/swaps", "swaps")
+            + '\necho "grow $size"'
+        )
+
+        def simulate(role, devices=(), extra="", label="stean-zram"):
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                active = ""
+                for i, mb in enumerate(devices):
+                    block = root / f"blocks/zram{i}"
+                    block.mkdir(parents=True)
+                    (block / "disksize").write_text(str(mb * 1048576))
+                    active += f"/dev/zram{i}\n"
+                (root / "stean-zram.device").write_text(active)
+                (root / "swaps").write_text("Filename\n" + active + extra)
+                return subprocess.check_output(
+                    ["bash", "-c", 'LABEL="$2"\n' + script, "budget", role, label],
+                    cwd=folder,
+                    text=True,
+                ).strip()
+
+        self.assertEqual(simulate("right"), "grow 2048")
+        self.assertEqual(simulate("left"), "grow 1024")
+        self.assertEqual(simulate("right", [768]), "grow 1280")
+        self.assertEqual(simulate("right", [768, 1280]), "")
+        self.assertEqual(simulate("right", [2048]), "")
+        self.assertEqual(simulate("left", [1024]), "")
+        self.assertIn("unchanged", simulate("right", [768], "/dev/other\n"))
+        self.assertIn("unchanged", simulate("left", extra="/dev/other\n"))
+        with self.assertRaises(subprocess.CalledProcessError):
+            simulate("right", [768], label="other")
+        with self.assertRaises(subprocess.CalledProcessError):
+            simulate("viewer")
+
     def test_admit_running_guests_only_once(self):
         self.assertEqual(admit_memory(self.profile, set(), 17280), 11136)
         with self.assertRaises(RuntimeError):
