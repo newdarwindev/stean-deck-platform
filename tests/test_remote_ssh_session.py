@@ -34,9 +34,10 @@ class RemoteSSHSessionTests(unittest.TestCase):
                 args = capture.read_text().splitlines()
                 self.assertIn("-t", args)
                 self.assertEqual(args[-2], machine)
-                self.assertIn("-L stean-shell new-session -A", args[-1])
+                self.assertIn("-L stean-shell new-session -d", args[-1])
                 self.assertIn("-s codex-workbench -n Codex", args[-1])
                 self.assertIn("/usr/local/bin/codex hi", args[-1])
+                self.assertIn("attach-session -t '=codex-workbench'", args[-1])
 
     def test_rejects_unknown_remote_targets(self):
         result = subprocess.run(
