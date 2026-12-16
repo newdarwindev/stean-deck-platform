@@ -254,17 +254,17 @@ class Book:
             y += 72
         self.label(32, 457, "Quick access", 18, BOLD)
         for i, item in enumerate(self.data["shortcuts"]):
-            y = 476 + i * 36
+            y = 470 + i * 27
             if i % 2 == 0:
-                self.rect(32, y, INNER, 36, TINT, 4)
-            self.sequence(44, y + 9, item["buttons"], 18)
-            self.label(146, y + 22, item["cmd"], 12, MONO)
-            self.label(264, y + 22, item["title"], 10, FONT, MUTED)
-            self.permalink(item, 32, y, INNER, 36)
+                self.rect(32, y, INNER, 27, TINT, 4)
+            self.sequence(44, y + 4, item["buttons"], 18)
+            self.label(146, y + 17, item["cmd"], 12, MONO)
+            self.label(264, y + 17, item["title"], 10, FONT, MUTED)
+            self.permalink(item, 32, y, INNER, 27)
         self.lines(
             32,
-            727,
-            "In the Workbench, click inside the pane before typing. The L and R markers are separate from every fixture sequence. For .viewer, paste the returned command in a local Ubuntu Viewer terminal.",
+            739,
+            "Use L or R to focus a pane on the workstation. Start resets the buttons. Paste .viewer commands into the local Ubuntu Viewer terminal.",
             INNER,
             10.5,
             15,

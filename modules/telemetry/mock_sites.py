@@ -169,9 +169,58 @@ def navigate(env, key, wid, port):
                 value,
             )
         ):
+            control(
+                env,
+                "xprop",
+                "-id",
+                wid,
+                "-f",
+                "_STEAN_LAUNCH",
+                "8u",
+                "-set",
+                "_STEAN_LAUNCH",
+                key,
+            )
             return "opened"
         time.sleep(0.16)
     return "failed"
+
+
+def window_action(family, action, base):
+    if family not in SITES or action not in ("exit", "focus"):
+        raise ValueError("Not a site control")
+    env = local_display()
+    state = base / "pages.window"
+    with (base / "pages.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            wid, port = state.read_text().split()
+            if not re.fullmatch("[0-9]{1,10}", wid):
+                return "absent"
+            props = control(
+                env, "xprop", "-id", wid, "_SURF_URI", "_STEAN_LAUNCH", "WM_PROTOCOLS"
+            )
+            tag = re.search(
+                r'^_STEAN_LAUNCH\(UTF8_STRING\) = "([a-z0-9-]+)"$', props, re.M
+            )
+            if not tag or tag[1].partition("-")[0] != family:
+                return "absent"
+            url = address(tag[1], int(port))
+            if f'_SURF_URI(UTF8_STRING) = "{url}"' not in props.splitlines():
+                return "absent"
+            if action == "focus":
+                control(env, "wmctrl", "-ia", wid)
+                return "focused"
+            if "WM_DELETE_WINDOW" not in props:
+                return "manual"
+            control(env, "wmctrl", "-ic", wid)
+            for _ in range(18):
+                if not state.exists():
+                    return "closed"
+                time.sleep(0.08)
+            return "closing"
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return "absent"
 
 
 def request(key, ticket, base):

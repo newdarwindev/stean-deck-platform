@@ -98,6 +98,38 @@ class Published(unittest.TestCase):
                 "https://newdarwindev.github.io:45123/meeting-lab-demo/index.html?view=terminal#workspaces",
             )
 
+    def test_switching_site_invalidates_the_previous_exit_target(self):
+        from tempfile import TemporaryDirectory
+
+        with (
+            TemporaryDirectory() as temp,
+            patch.object(mock_sites, "local_display", return_value={}),
+        ):
+            base = Path(temp)
+            (base / "pages.window").write_text("777 45000")
+            url = mock_sites.address("mlabs-home", 45000)
+            good = f'_SURF_URI(UTF8_STRING) = "{url}"\n_STEAN_LAUNCH(UTF8_STRING) = "mlabs-home"\nWM_DELETE_WINDOW'
+            for props, family in (
+                (good, "spindle"),
+                (good.replace("45000", "47000"), "mlabs"),
+                (good.replace("_STEAN_LAUNCH", "_UNRELATED"), "mlabs"),
+            ):
+                with patch.object(mock_sites, "control", return_value=props) as run:
+                    self.assertEqual(
+                        mock_sites.window_action(family, "exit", base), "absent"
+                    )
+                    self.assertEqual(run.call_count, 1)
+            with patch.object(mock_sites, "control", return_value=good) as run:
+                self.assertEqual(
+                    mock_sites.window_action("mlabs", "focus", base), "focused"
+                )
+                self.assertEqual(run.call_args.args[1:], ("wmctrl", "-ia", "777"))
+                with patch.object(mock_sites.time, "sleep"):
+                    self.assertEqual(
+                        mock_sites.window_action("mlabs", "exit", base), "closing"
+                    )
+                self.assertEqual(run.call_args.args[1:], ("wmctrl", "-ic", "777"))
+
     def test_reuse_observes_uri_fullscreen_and_tls_before_confirming(self):
         def props(key):
             uri = mock_sites.address(key, 45000)
@@ -105,7 +137,7 @@ class Published(unittest.TestCase):
 
         before, after = props("spindle-home"), props("mlabs-home")
         with patch.object(
-            mock_sites, "control", side_effect=[before, "", "", "", before, after]
+            mock_sites, "control", side_effect=[before, "", "", "", before, after, ""]
         ) as proc:
             self.assertEqual(
                 mock_sites.navigate({}, "mlabs-home", "111", 45000), "opened"

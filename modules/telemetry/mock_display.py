@@ -1,5 +1,6 @@
 """Run a named fixture on the operator's current Xfce workspace."""
 
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import os
 from pathlib import Path
@@ -20,9 +21,14 @@ from fixtures import arcade
 
 GUIDES = {"pdf": "PDF", "html": "HTML", "both": "PDF and HTML"}
 GUIDE_ROOT = Path("/opt/stean/guide")
-CONTROLLED = ("game", "ss", "js", "elisp", "img")
+CONTROLLED = ("game", "ss", "js", "elisp", "img", *mock_sites.SITES)
 CONTROLS = ("focus", "exit")
-FAMILIES = (*CONTROLLED, "guide", *mock_sites.SITES)
+FAMILIES = (*CONTROLLED, "guide")
+CLOSE_READERS = {
+    "pdf-exit": ("pdf",),
+    "html-exit": ("html",),
+    "both-exit": ("pdf", "html"),
+}
 
 
 def parse(key):
@@ -30,6 +36,8 @@ def parse(key):
     if family not in FAMILIES or not re.fullmatch("[a-z0-9-]+", name):
         raise ValueError("Not a display fixture")
     if family in CONTROLLED and name in CONTROLS:
+        return family, name, 1
+    if family == "guide" and name in CLOSE_READERS:
         return family, name, 1
     variant = 1
     if family == "ss" and name[-2:] in ("-1", "-2", "-3"):
@@ -46,7 +54,11 @@ def title(key):
             "Return to" if name == "focus" else "Close"
         ) + f" the last .{family} window"
     if family == "guide":
-        return "Fixture handbook · " + GUIDES[name]
+        return (
+            ("Close " if name in CLOSE_READERS else "")
+            + "Fixture handbook · "
+            + GUIDES[name.removesuffix("-exit")]
+        )
     if family == "ss":
         return "XScreenSaver · " + arcade.BOOKS[family][name]["programs"][variant - 1]
     return entries(family)[name]["title"]
@@ -55,7 +67,9 @@ def title(key):
 def message(key, role, output):
     family, name, _ = parse(key)
     state = output.strip().split()[-1:] or [""]
-    if family in CONTROLLED and name in CONTROLS:
+    if (family in CONTROLLED and name in CONTROLS) or (
+        family == "guide" and name in CLOSE_READERS
+    ):
         action = {
             "closed": "Closed the window.",
             "closing": "Requested a normal close. Check for a save prompt.",
@@ -68,7 +82,8 @@ def message(key, role, output):
             if output.strip() == f"STEAN-APP {key} {role} {state[0]}"
             else None
         )
-        return f"**.{family} {name} · {role.upper()}**  \n" + (
+        label = title(key) if family == "guide" else f".{family} {name}"
+        return f"**{label} · {role.upper()}**  \n" + (
             result or "Could not confirm the window state."
         )
     feedback = {
@@ -91,7 +106,7 @@ def message(key, role, output):
             and output.strip() == f"STEAN-APP {key} {role} preparing"
         ):
             status = "Waiting for the published page on " + role.upper()
-        return f"**{title(key)}**  \n{status}\n\n{entries(family)[name]['body']}\n\nAlt+F4 closes the guest browser."
+        return f"**{title(key)}**  \n{status}\n\n{entries(family)[name]['body']}\n\nUse `.{family} exit` or Alt+F4 to close the guest browser."
     if family in ("js", "elisp"):
         ext = "html" if family == "js" else "el"
         keys = (
@@ -357,13 +372,20 @@ def select_art(wid, name):
     return False
 
 
-def control_window(family, action, base):
+def control_window(family, action, base, reader=None):
     """Address one visible, locked launch only. Never terminate an application."""
-    if family not in CONTROLLED or action not in CONTROLS:
+    if family in mock_sites.SITES:
+        return mock_sites.window_action(family, action, base)
+    if (
+        family not in CONTROLLED
+        and (family != "guide" or reader not in ("pdf", "html"))
+    ) or action not in CONTROLS:
         raise ValueError("Unknown window action")
     candidates = (
         base.glob(f"{family}-*.lock") if family != "img" else base.glob("img.lock")
     )
+    if family == "guide":
+        candidates = base.glob("guide-" + reader + ".lock")
     for path in sorted(candidates, key=lambda f: f.stat().st_mtime_ns, reverse=True):
         if path.is_symlink() or not path.is_file():
             continue
@@ -396,6 +418,44 @@ def control_window(family, action, base):
     return "absent"
 
 
+def guide_layout(base):
+    """Retile a pair with independent lifetimes. Ignore stale and re-used XIDs."""
+    with (base / "readers.layout").open("a") as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        visible = windows()
+        ids = []
+        for fmt in ("pdf", "html"):
+            marker = base / f"guide-{fmt}.lock"
+            if marker.is_symlink() or not marker.is_file():
+                continue
+            with marker.open() as stream:
+                try:
+                    fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    continue
+                except BlockingIOError:
+                    wid = stream.read(60).strip()
+            if not re.fullmatch(r"0x[0-9a-f]+", wid) or wid not in visible:
+                continue
+            props = subprocess.check_output(
+                ["xprop", "-id", wid, "_STEAN_LAUNCH"], text=True, timeout=2
+            )
+            if f'_STEAN_LAUNCH(UTF8_STRING) = "{marker.stem}"' in props.splitlines():
+                ids.append(wid)
+        if ids:
+            place(ids, True)
+
+
+def close_guides(name, base):
+    results = [
+        control_window("guide", "exit", base, fmt) for fmt in CLOSE_READERS[name]
+    ]
+    if "closed" in results and name != "both-exit":
+        guide_layout(base)
+    return next(
+        state for state in ("manual", "closing", "closed", "absent") if state in results
+    )
+
+
 def foreground(wid):
     subprocess.run(["wmctrl", "-ia", wid], check=True, timeout=2)
     subprocess.run(["xdotool", "windowraise", wid], check=True, timeout=2)
@@ -419,6 +479,9 @@ def launch(key, ticket):
                     old.unlink(missing_ok=True)
             except OSError:
                 pass
+    if family == "guide" and name in CLOSE_READERS:
+        receipt(close_guides(name, base))
+        return
     if family in CONTROLLED and name in CONTROLS:
         receipt(control_window(family, name, base))
         return
@@ -451,6 +514,9 @@ def launch(key, ticket):
             for wid in ids:
                 foreground(wid)
                 os.utime(lock.fileno())
+            if ids and family == "guide":
+                guide_layout(base)
+                foreground(ids[0])
             receipt("focused" if ids else "preparing")
             return
         lock.seek(0)
@@ -477,7 +543,7 @@ def launch(key, ticket):
                         wid = mapped(child, before, overlay)
                         before[wid] = child.pid
                         ids.append(wid)
-                    if family in CONTROLLED:
+                    if family in (*CONTROLLED, "guide"):
                         subprocess.run(
                             [
                                 "xprop",
@@ -505,6 +571,8 @@ def launch(key, ticket):
                             == "Terminal"
                         ),
                     )
+                    if family == "guide":
+                        guide_layout(base)
                     receipt("opened")
                 except (
                     RuntimeError,
@@ -535,6 +603,23 @@ def launch(key, ticket):
 
 def request(key):
     parse(key)
+    if key == "guide-both":
+        if not all(
+            (GUIDE_ROOT / path).is_file()
+            for path in ("index.html", "stean-fixtures.pdf")
+        ):
+            return "unavailable"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            states = list(pool.map(request, ("guide-pdf", "guide-html")))
+        if any(state not in ("opened", "focused", "preparing") for state in states):
+            return "unavailable"
+        return (
+            "preparing"
+            if "preparing" in states
+            else "focused"
+            if states == ["focused"] * 2
+            else "opened"
+        )
     env = local_display()
     ticket = uuid.uuid4().hex
     env.update(

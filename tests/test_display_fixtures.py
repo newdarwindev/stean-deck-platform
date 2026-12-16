@@ -111,6 +111,36 @@ class TestDisplayFixtures(unittest.TestCase):
                     [call(["wmctrl", "-ic", "0x42"], check=True, timeout=2)],
                 )
 
+    def test_control_guide_formats_and_desktop_exit_without_killing_shells(self):
+        with patch("mock_llm.socket.gethostname", return_value="left"):
+            for name, expect in [
+                ("..pdf", "pdf"),
+                ("..html", "html"),
+                ("...", "both"),
+                ("..", "both"),
+                (".guide", "both"),
+            ]:
+                key = "guide-" + expect + "-exit"
+                turn = turn_request(name + " exit")
+                self.assertEqual(turn[0]["display"], key)
+                self.assertIn(
+                    "Closed",
+                    show.message(key, "left", "STEAN-APP " + key + " left closed"),
+                )
+            self.assertEqual(turn_request(".dash exit")[0]["dash"], "tile")
+            self.assertEqual(
+                turn_request(".viewer exit")[0]["reply"],
+                turn_request(".viewer reset")[0]["reply"],
+            )
+            self.assertEqual(turn_request(".mlab exit")[0]["display"], "mlabs-exit")
+        with patch.object(
+            show, "control_window", side_effect=["absent", "closed"]
+        ) as close:
+            self.assertEqual(show.close_guides("both-exit", Path("/demo")), "closed")
+            self.assertEqual(
+                [c.args[-1] for c in close.call_args_list], ["pdf", "html"]
+            )
+
     def test_launch_rejects_untrusted_arguments_before_talking_to_tmux(self):
         with patch.object(show, "local_display") as display:
             for key in (

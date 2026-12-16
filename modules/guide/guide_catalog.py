@@ -94,7 +94,7 @@ CHAPTERS = {
     ),
     "spindle": (
         "Runspindle",
-        "Open a published page in this guest. Alt+F4 closes its fullscreen browser.",
+        "Open a published page in this guest. Use .spindle exit to close it.",
         [
             (
                 "How it works",
@@ -315,6 +315,9 @@ SHORTCUT_PATHS = {
     "..html": "guide/html",
     "...": "guide/both",
     "hi": "hi/next",
+    "..pdf exit": "guide/close-pdf",
+    "..html exit": "guide/close-html",
+    "... exit": "guide/close-both",
 }
 
 
@@ -364,6 +367,14 @@ def map_data():
     shortcut = [
         item(cmd, "Z" + SLOTS[i], label) for i, (cmd, label) in enumerate(Z_MENU)
     ]
+    shortcut.extend(
+        item(cmd, "Z↓" + button, label)
+        for cmd, button, label in (
+            ("..pdf exit", "A", "Close the PDF"),
+            ("..html exit", "B", "Close the interactive map"),
+            ("... exit", "X", "Close both guides"),
+        )
+    )
     chapters = []
     for direction, (group, keys) in zip(DIRECTIONS, GROUPS):
         for face, family in zip(FACES, keys):
@@ -380,6 +391,13 @@ def map_data():
                         ("exit", "B", "Request a normal close"),
                     )
                 ]
+            elif family in ("dash", "viewer"):
+                label = (
+                    "Restore both dashboard tiles"
+                    if family == "dash"
+                    else "Copy the Viewer reset command"
+                )
+                controls = [item("." + family + " exit", prefix + "←B", label)]
             parts = []
             for i, (label, names) in enumerate(sections):
                 code = prefix + (
@@ -458,7 +476,7 @@ def page_index(bindings):
 
 
 def button_map(data):
-    hints = {"Z": "Guide"}
+    hints = {"Z": "Guide", "Z↓": "Close guides"}
     for chapter in data["chapters"]:
         family = chapter["buttons"]
         hints[family[0]] = chapter["group"]

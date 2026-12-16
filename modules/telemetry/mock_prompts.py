@@ -82,7 +82,7 @@ def directory(books, full=False):
     count = sum(len(book) for book in books.values())
     parts = [
         f"**Stean Deck · {count} fixtures**",
-        "Enter `.family list` for descriptions or `.family name` to select one. Try `.dash status`. Open `..pdf`, `..html` or `...` for both.",
+        "Enter `.family list` for descriptions or `.family name` to select one. Try `.dash status`. Open `..pdf`, `..html` or `...` for both. Append ` exit` to close a guide or modal family.",
         table(
             ["Family", "Count", "Synopsis"],
             [
@@ -113,6 +113,10 @@ def listing(family, book):
     controls = (
         f" Use `.{family} focus` to return or `.{family} exit` to close."
         if family in CONTROLLED
+        else " Use `.dash exit` to restore the normal tiles."
+        if family == "dash"
+        else " Use `.viewer exit` for the Viewer reset command."
+        if family == "viewer"
         else ""
     )
     return "\n\n".join(
@@ -142,6 +146,13 @@ def direct_reply(prompts, cards):
     if prompt.lower().startswith(".tts"):
         if request := mock_speech.parse(prompt):
             return request
+    close = re.fullmatch(
+        r"(\.\.pdf|\.\.html|\.\.\.|\.\.|\.guide)[ \t]+exit", prompt, re.ASCII | re.I
+    )
+    if close:
+        fmt = {"..pdf": "pdf", "..html": "html"}.get(close[1].lower(), "both")
+        key = f"guide-{fmt}-exit"
+        return {"id": key, "display": key}
     if prompt in ("..pdf", "..html", "..."):
         view = {"..pdf": "pdf", "..html": "html", "...": "both"}[prompt]
         return {"id": "guide-" + view, "display": "guide-" + view}
@@ -177,6 +188,10 @@ def direct_reply(prompts, cards):
         return {"id": "tts-help", "reply": mock_speech.HELP}
     if family == "hi" and name.isdigit():
         name = name.zfill(2)
+    if family == "dash" and name == "exit":
+        return {"id": "dash-tile", "dash": "tile"}
+    if family == "viewer" and name == "exit":
+        return {"id": "viewer-reset", "reply": render("viewer", "reset")}
     if family in CONTROLLED and name in CONTROLS:
         return {"id": family + "-" + name, "display": family + "-" + name}
     if name not in book:
