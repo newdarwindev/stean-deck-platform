@@ -12,6 +12,7 @@ from Xlib import display as x11
 from Xlib.error import XError
 
 BASE = Path("/opt/stean/modules/monitoring")
+NAV_STRIP = 40
 sys.path[:0] = [str(BASE), str(BASE / "left")]
 from browser import BOARD, CONFIG, browser_frames
 from layout import actual_frame, command, display_area, extents, target_frames, windows
@@ -233,16 +234,28 @@ def native():
 def browsers():
     routes = authenticated_profiles()
     task = [sys.executable, str(BASE / "left/browser.py")]
-    process = subprocess.Popen(task, stdout=subprocess.DEVNULL)
-    state = (
-        Path(os.environ["XDG_RUNTIME_DIR"])
-        / f"stean-browser-{os.environ['DISPLAY']}.json"
-    )
+    managed = Path("/opt/stean/.persistent-workstation").exists()
+    if managed:
+        display = os.environ["DISPLAY"].replace("/", "_")
+        state = Path(os.environ["XDG_RUNTIME_DIR"]) / f"stean-surf-{display}.json"
+        # Enrolled hosts route this command to the persistent browser manager;
+        # the short-lived client exits after requesting the native view.
+        subprocess.run(task, stdout=subprocess.DEVNULL, check=True, timeout=8)
+        process = None
+    else:
+        process = subprocess.Popen(task, stdout=subprocess.DEVNULL)
+        state = (
+            Path(os.environ["XDG_RUNTIME_DIR"])
+            / f"stean-browser-{os.environ['DISPLAY']}.json"
+        )
 
     def ids():
-        if process.poll() is not None:
+        if process is not None and process.poll() is not None:
             raise RuntimeError("Browser supervisor exited")
-        windows = json.loads(state.read_text())
+        value = json.loads(state.read_text())
+        windows = value.get("windows", []) if managed else value
+        if managed and value.get("mode") not in ("native", "portal"):
+            return None
         return windows if all(windows) else None
 
     def native():
@@ -250,7 +263,19 @@ def browsers():
         if actual:
             urls = [property_value(window, "_SURF_URI") for window in actual]
             if urls == [routes["diagnostics"], routes["sessions"]]:
-                expected = browser_frames(display_area())
+                area = display_area()
+                if managed:
+                    from native_ui import geometry, package
+
+                    x, y, width, height = area
+                    expected = [
+                        (x + dx, y + dy + NAV_STRIP, frame_width, frame_height)
+                        for dx, dy, frame_width, frame_height in geometry(
+                            width, height - NAV_STRIP, package().pane_geometries
+                        )
+                    ]
+                else:
+                    expected = browser_frames(area)
                 if [actual_frame(window) for window in actual] == expected:
                     return actual
 
@@ -291,7 +316,7 @@ def browsers():
             "home": True,
         }
     finally:
-        if process.poll() is None:
+        if process is not None and process.poll() is None:
             process.terminate()
             process.wait(timeout=8)
 
