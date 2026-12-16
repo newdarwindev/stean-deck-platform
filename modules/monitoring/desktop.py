@@ -57,6 +57,15 @@ def main():
 
     prepare_gtk()
     programs = apps(ROLE)
+    if (
+        ROLE in ("left", "right")
+        and (BASE.parents[1] / ".persistent-workstation").is_file()
+    ):
+        programs["Fixture previews"] = lambda: [
+            "python3",
+            "-B",
+            str(BASE.parent / "desktop/viewer/scene.py"),
+        ]
     children = {}
     due = {}
     if ROLE == "left":

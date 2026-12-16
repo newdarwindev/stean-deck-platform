@@ -11,6 +11,7 @@ from reportlab.pdfgen import canvas
 from controller_art import art, COLORS, PRESS, draw_cap, NAMES, Paper, WHITE
 from guide_catalog import button_map, commands, GUIDE_URL
 from print_book import ACCENTS, BOLD, FONT, MONO
+from previews import LEAF, cards
 
 W, H = 1280, 720
 BASE = "#0b1325"
@@ -260,18 +261,9 @@ class Slides:
 
     def choices(self, seq):
         choices = self.tree[seq]
-        cols = 3 if len(choices) > 4 else len(choices) if len(choices) == 3 else 2
-        rows = math.ceil(len(choices) / cols)
-        gap = 14
-        w = (850 - (cols - 1) * gap) / cols
-        h = (498 - (rows - 1) * gap) / rows
-        for i, child in enumerate(choices):
-            x = 36 + (i % cols) * (w + gap)
-            y = 146 + (i // cols) * (h + gap)
+        for child, rows, (x, y, w, h), picture in cards(choices):
             self.box(x, y, w, h, PANEL, 15)
-            self.preview(
-                child, x + 10, y + 10, w - 20, h - 73 if rows == 3 else min(h - 94, 220)
-            )
+            self.preview(child, *picture)
             name = self.title(child)
             if name.startswith(".card ") and "-" in name:
                 name = name.rsplit("-", 1)[-1].title()
@@ -314,7 +306,7 @@ class Slides:
     def selected(self, seq):
         row = self.rows[seq]
         self.box(36, 146, 850, 498, PANEL, 19)
-        self.preview(seq, 52, 162, 818, 279)
+        self.preview(seq, *LEAF)
         self.txt(65, 482, "FIXTURE SELECTED", 17, self.accent, BOLD)
         if row["role"]:
             self.txt(
@@ -349,7 +341,7 @@ class Slides:
             self.accent,
             BOLD,
         )
-        self.txt(886, 56, "PREVIEW ILLUSTRATIONS", 14, GRAY, BOLD, align="right")
+        self.txt(886, 56, "FIXTURE PREVIEWS", 14, GRAY, BOLD, align="right")
         self.txt(
             36, 115, self.title(seq), 45, WHITE, MONO if seq in self.rows else BOLD, 850
         )

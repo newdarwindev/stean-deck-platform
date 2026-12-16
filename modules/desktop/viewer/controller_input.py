@@ -9,6 +9,7 @@ import json
 import time
 
 from tones import ACCENT
+import previews
 from viewer_api import WINDOW, query, select
 
 CODES = "ABXYURDLZS"  # directions and Start use one ASCII byte on the wire
@@ -122,7 +123,7 @@ def run():
     gi.require_version("Gdk", "3.0")
     gi.require_version("Poppler", "0.18")
     gi.require_foreign("cairo")
-    from gi.repository import GLib, Gtk, Gdk, Poppler
+    from gi.repository import GLib, Gtk, Gdk, GdkPixbuf, Poppler
 
     class Preview(Index):
         def __init__(self):
@@ -140,6 +141,8 @@ def run():
             if hashlib.sha256(pdf.read_bytes()).hexdigest() != data["pdfSHA256"]:
                 raise ValueError("The controller index and PDF do not match")
             self.book = Poppler.Document.new_from_file(pdf.as_uri(), None)
+            self.boxes = previews.slide_boxes(data)
+            self.paths = previews.catalog(data)
             super().__init__(data)
 
         def draw(self, window, ctx):
@@ -149,6 +152,20 @@ def run():
             w, h = self.page.get_size()
             ctx.scale(width / w, height / h)
             self.page.render(ctx)
+            for pixbuf, (x, y, w, h) in self.images:
+                ctx.save()
+                ctx.rectangle(x, y, w, h)
+                ctx.clip()
+                ctx.set_source_rgb(11 / 255, 19 / 255, 37 / 255)
+                ctx.paint()
+                Gdk.cairo_set_source_pixbuf(
+                    ctx,
+                    pixbuf,
+                    x + (w - pixbuf.get_width()) / 2,
+                    y + (h - pixbuf.get_height()) / 2,
+                )
+                ctx.paint()
+                ctx.restore()
             ctx.set_source_rgb(*(v / 255 for v in bytes.fromhex(ACCENT[self.role][1:])))
             ctx.set_line_width(3)
             ctx.rectangle(925, 445 if self.role == "left" else 503, 297, 50)
@@ -157,6 +174,7 @@ def run():
 
         def clear(self):
             super().clear()
+            self.images = []
             self.window.hide()
             if self.timer:
                 GLib.source_remove(self.timer)
@@ -164,6 +182,15 @@ def run():
 
         def show(self, page, role):
             self.page = self.book.get_page(page - 1)
+            self.images = []
+            for file, box in previews.visible(self.paths, self.boxes[page]):
+                try:
+                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                        str(file), int(box[2]), int(box[3]), True
+                    )
+                except (GLib.Error, OSError):
+                    continue  # A single damaged preview cannot block a selection.
+                self.images.append((pixbuf, box))
             # Stay above the Workbench, never hiding its prompt or focus bar.
             display = Gdk.Display.get_default()
             screen = display.get_primary_monitor() or display.get_monitor(0)

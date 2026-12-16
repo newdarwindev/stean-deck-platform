@@ -333,6 +333,8 @@ def reconcile_ui():
             "modules/telemetry/fixtures/spindle/index.json",
             "modules/telemetry/fixtures/mlabs/index.json",
             "modules/desktop/media/playback.py",
+            "modules/desktop/media/objects.py",
+            "modules/desktop/viewer/previews.py",
             "platform/ubuntu-media.json",
             "modules/desktop/media/guest_audio.py",
             "modules/desktop/media/acquire.py",
@@ -375,7 +377,9 @@ def main():
             publish(STATE / "installed-profile", PROFILE_PATH)
         install_package()
         sys.path.insert(0, str(ROOT / "modules/desktop"))
-        from media import acquire, speech
+        from media import acquire, speech, objects
+
+        objects.stage(STATE / "cache")
 
         acquire.audio(STATE / "cache", remote)
         audio_packages.stage(remote, STATE / "cache")

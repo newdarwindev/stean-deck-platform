@@ -146,6 +146,7 @@ class Stream:
     def __init__(self, role, cache, reserve, runtime, profile=None, master=None):
         self.profile = profile
         self.master = master
+        self.previews = None
         self.peak = 0
         self.signal = 0
         self.packets = 0
@@ -267,6 +268,10 @@ class Stream:
             ask = json.loads(data)
         except ValueError:
             return
+        if isinstance(ask, dict) and set(ask) == {"preview", "tag"}:
+            if self.previews:
+                self.previews.submit(self.role, ask["preview"], ask["tag"])
+            return
         if isinstance(ask, dict) and set(ask) == {"site", "tag"}:
             if mock_sites.valid(ask["site"], ask["tag"]) and self.pages.acquire(
                 blocking=False
@@ -372,7 +377,7 @@ class Stream:
             time.sleep(5)
 
 
-def start(runtime, state, profile):
+def start(runtime, state, profile, previews=None):
     from guest import ssh_command
 
     if not shutil.which("pw-play") or not (state / "acceptance.json").is_file():
@@ -387,6 +392,7 @@ def start(runtime, state, profile):
             profile,
             master,
         )
+        stream.previews = previews
         if role == "viewer":
             master = stream
         cmd = ssh_command(

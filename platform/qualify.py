@@ -195,6 +195,13 @@ def qualify():
         for p in Path("/sys/module").glob("kvm_*/parameters/nested")
     )
     check_host(PROFILE, system, platform.machine(), nested)
+    if system == "kali":
+        import importlib.util
+
+        require(
+            importlib.util.find_spec("PIL") is not None,
+            "Install python3-pil for fixture previews",
+        )
     for tool in (
         "qemu-system-x86_64",
         "qemu-img",

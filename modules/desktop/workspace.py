@@ -93,9 +93,14 @@ def main():
 
         record("workspace-ready")
         if host.get("runtime") == "persistent":
-            from media import playback
+            from media import playback, objects
 
-            playback.start(runtime, STATE, PROFILE)
+            previews = (
+                objects.start(runtime, STATE, PROFILE)
+                if host.get("os") == "kali"
+                else None
+            )
+            playback.start(runtime, STATE, PROFILE, previews)
         while True:
             if not (STATE / "viewer/display.sock").is_socket():
                 time.sleep(3)
