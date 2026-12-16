@@ -116,6 +116,7 @@ if [[ "$role" == right ]]; then
     bash "$base/monitoring/right/install-journal.sh"
 fi
 if [[ "$role" == left ]]; then
+    bash "$base/monitoring/left/install-health.sh"
     bash "$base/monitoring/left/install-graphs.sh"
     dir=/home/operator/.local/share/applications
     install -d -m 0750 -o operator -g operator "$dir"

@@ -333,6 +333,11 @@ class MonitorTests(unittest.TestCase):
         )
         self.assertIn("PartOf=stean-ui.service", units)
         self.assertIn("Restart=always", units)
+        refresh = (ROOT / "modules/desktop/target/refresh.sh").read_text()
+        self.assertLess(
+            refresh.index("bash \"$base/monitoring/left/install-health.sh\""),
+            refresh.index("bash \"$base/monitoring/left/install-graphs.sh\""),
+        )
 
 
 if __name__ == "__main__":
