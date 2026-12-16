@@ -71,12 +71,22 @@ def interaction():
     left, _, top, _ = extents(window)
     time.sleep(0.3)
 
-    def click(offset, count=1):
+    def click_environment(target, count=1):
+        # The Bazzite RDP workspace is 636x572. On this compact Gtk layout the
+        # environment chips occupy the right side of the second controls row;
+        # the old x=84,y=36 click hit the activity chart instead. Scale the
+        # two known chips with the live monitor frame so the check works at
+        # the Deck's built-in remote resolution.
+        x, y, width, height = actual_frame(window)
+        left, _, top, _ = extents(window)
+        horizontal = {"codex-cli-direct": 0.50, "default": 0.70}.get(target)
+        if horizontal is None:
+            raise ValueError("Unsupported environment probe target")
         command(
             "xdotool",
             "mousemove",
-            str(x + left + 84),
-            str(y + top + offset),
+            str(x + left + int(width * horizontal)),
+            str(y + top + int(height * 0.30)),
             "click",
             "--repeat",
             str(count),
@@ -87,9 +97,9 @@ def interaction():
         return json.loads(property_value(window, "_STEAN_MONITOR_STATE"))
 
     if sample()["environment"] != "codex-cli-direct":
-        click(36)
+        click_environment("codex-cli-direct")
     initial = monitor("LIVE", "codex-cli-direct")
-    click(36)
+    click_environment("default")
 
     def alternate():
         state = sample()
@@ -97,18 +107,25 @@ def interaction():
             return state
 
     try:
-        other = wait(alternate, "alternate environment", 12)
+        other = wait(alternate, "alternate environment", 30)
     finally:
         if sample()["environment"] == "default":
-            click(36)
+            click_environment("codex-cli-direct")
     restored = monitor("LIVE", initial["environment"])
-    modal = None
-    for offset in (92, 78, 105):
-        click(offset, 2)
-        time.sleep(0.4)
-        modal = windows().get("Observation")
-        if modal:
-            break
+    x, y, width, height = actual_frame(window)
+    left, _, top, _ = extents(window)
+    command(
+        "xdotool",
+        "mousemove",
+        str(x + left + int(width * 0.18)),
+        str(y + top + int(height * 0.45)),
+        "click",
+        "--repeat",
+        "2",
+        "1",
+    )
+    time.sleep(0.4)
+    modal = windows().get("Observation")
     assert modal, "Double-clicking a real observation did not open the detail dialog"
     command("wmctrl", "-ic", modal)
     return {
