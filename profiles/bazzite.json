@@ -1,4 +1,5 @@
 {
+  "controller": "steam",
   "subnet": "10.182.44.0/24",
   "roles": {
     "viewer": {"os": "ubuntu", "ip": "10.182.44.10", "ram": 1152, "cpu": 2, "disk": 20, "ssh": 32210},

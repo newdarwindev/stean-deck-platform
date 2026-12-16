@@ -97,7 +97,12 @@ def press(pane, index):
     state = tmux("show-options", "-pqv", "-t", pane, "@fixture_buttons")
     tmux("set", "-p", "-u", "-t", pane, "@fixture_buttons")
     if index == len(BUTTONS):
-        return note("Ready   ↑ Work   → Sites   ← Play   ↓ Create   Z Guide")
+        try:
+            _, data = plugin()
+        except (OSError, KeyError, ValueError, TypeError):
+            return note("Install the current fixture guide and controller plugin")
+        key = data.get("controller", {}).get("labels", {}).get("Z", "Z")
+        return note(f"Ready   ↑ Work   → Sites   ← Play   ↓ Create   {key} Guide")
     if not composer(pane, ""):
         return note("Select an empty, idle Codex prompt")
     now = int(time.monotonic())
@@ -106,11 +111,16 @@ def press(pane, index):
         lookup, data = plugin()
         result = lookup(data, seq)
     except (OSError, KeyError, ValueError, TypeError):
-        return note("No match. Press Start for the menu.")
+        return note("No match. Use reset to start again.")
     if "next" in result:
         tmux("set", "-p", "-t", pane, "@fixture_buttons", seq + ":" + str(now))
-        choices = "   ".join(f"{k} {v}" for k, v in result["next"].items())
-        return note(seq + "   /   " + choices)
+        labels = data.get("controller", {}).get("labels", {})
+
+        def label(k):
+            return labels.get("Z", "Z") if k == "Z" else k
+
+        choices = "   ".join(f"{label(k)} {v}" for k, v in result["next"].items())
+        return note(" ".join(map(label, seq)) + "   /   " + choices)
     prompt = result["prompt"]
     if not composer(pane, ""):
         return

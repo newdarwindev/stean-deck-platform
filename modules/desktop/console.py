@@ -51,7 +51,7 @@ def main():
         fullscreen_on_secondary_monitor(window)
     else:
         window.set_default_size(1200, 750)
-    if role == "viewer" and PROFILE.get("host", {}).get("runtime") == "persistent":
+    if role == "viewer" and PROFILE.get("controller") in {"steam", "gamecube"}:
         from pad_input import Controller
         from guest import ssh_command
 
@@ -63,6 +63,7 @@ def main():
                 "exec /usr/bin/python3 -B /opt/stean/modules/desktop/viewer/controller_input.py",
                 keepalive=True,
             ),
+            edition=PROFILE["controller"],
         )
     window.show_all()
     window.set_focus(display)

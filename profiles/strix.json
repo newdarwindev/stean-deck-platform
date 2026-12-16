@@ -1,4 +1,5 @@
 {
+  "controller": "gamecube",
   "host": {
     "os": "kali",
     "runtime": "persistent",

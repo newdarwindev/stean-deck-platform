@@ -24,6 +24,11 @@ BUTTONS = {
     0x222: "L",
     0x223: "R",
 }
+# hid-steam exposes View as BTN_SELECT (0x13a) and Menu as BTN_START.
+# Neither trigger, the Steam button, Quick Access nor a grip is a guide key.
+# This also applies to Steam Input's virtual gamepad on Bazzite.
+STEAM = {k: v for k, v in BUTTONS.items() if k not in (0x135, 0x139)}
+VALVE = {"1102", "1142", "1205", "1302", "1303", "1304", "1305", "11ff"}
 HAT = {16: ("L", "R"), 17: ("U", "D")}
 
 # This USB pad uses contiguous HID bits Y B A X L R ZL ZR minus plus.
@@ -43,11 +48,26 @@ HORIPAD = {
 }
 
 
-def mapping(props):
+def steam_device(props):
+    fields = dict(
+        line[2:].split("=", 1)
+        for line in props
+        if line.startswith("E:") and "=" in line
+    )
+    # USB IDs may be absent on the virtual or Bluetooth node.
+    vendor = fields.get("ID_VENDOR_ID", "").lower()
+    model = fields.get("ID_MODEL_ID", "").lower()
+    name = fields.get("ID_MODEL", "").lower().replace("_", " ")
+    return (vendor == "28de" and model in VALVE) or name == "steam virtual gamepad"
+
+
+def mapping(props, edition="gamecube"):
     if {"E:ID_VENDOR_ID=0f0d", "E:ID_MODEL_ID=00c1", "E:ID_MODEL=HORIPAD_S"} <= set(
         props
     ):
         return HORIPAD
+    if edition == "steam" or steam_device(props):
+        return STEAM
     return BUTTONS
 
 
@@ -65,7 +85,13 @@ def edges(events, state, buttons=BUTTONS):
         else:
             continue
         identity = kind, code
-        if key and state.get(identity) != key:
+        # Some virtual devices publish the same D-pad edge as both a hat
+        # and a button. Suppress the duplicate until both have released.
+        if (
+            key
+            and state.get(identity) != key
+            and not (key in "UDLR" and key in state.values())
+        ):
             out.append(key)
         state[identity] = key
     return "".join(out).encode("ascii")
@@ -80,9 +106,14 @@ def joystick(props):
 
 
 def device(
-    directory=Path("/dev/input"), database=Path("/run/udev/data"), *, with_map=False
+    directory=Path("/dev/input"),
+    database=Path("/run/udev/data"),
+    *,
+    with_map=False,
+    edition="gamecube",
 ):
     # udev grants the local seat temporary read access to controllers.
+    candidates = []
     for path in sorted(directory.glob("event[0-9]*")):
         try:
             meta = path.lstat()
@@ -93,11 +124,21 @@ def device(
             properties = props.read_text().splitlines()
             if not joystick(properties):
                 continue
+            buttons = mapping(properties, edition)
+            preferred = (
+                steam_device(properties) if edition == "steam" else buttons is HORIPAD
+            )
+            candidates.append((not preferred, path, meta, buttons))
+        except (OSError, UnicodeError):
+            continue
+    for _, path, meta, buttons in sorted(candidates):
+        try:
             fd = os.open(
                 path, os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK | os.O_NOFOLLOW
             )
-            if os.fstat(fd).st_ino == meta.st_ino:
-                return (fd, mapping(properties)) if with_map else fd
+            opened = os.fstat(fd)
+            if (opened.st_rdev, opened.st_ino) == (meta.st_rdev, meta.st_ino):
+                return (fd, buttons) if with_map else fd
             os.close(fd)
         except (OSError, UnicodeError):
             continue
@@ -105,7 +146,8 @@ def device(
 
 
 class Controller:
-    def __init__(self, window, glib, command):
+    def __init__(self, window, glib, command, edition="gamecube"):
+        self.edition = edition
         self.window = window
         self.glib = glib
         self.command = command
@@ -159,7 +201,7 @@ class Controller:
         if self.link and self.link.poll() is not None:
             self.close()
         if self.fd is None:
-            controller = device(with_map=True)
+            controller = device(with_map=True, edition=self.edition)
             if controller is not None:
                 self.fd, self.buttons = controller
                 try:

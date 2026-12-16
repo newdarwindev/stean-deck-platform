@@ -109,6 +109,93 @@ class Controller(unittest.TestCase):
             self.assertIn(f"\\e[85;{910 + i}~", conf)
             self.assertIn(f"User{910 + i} run-shell", conf)
 
+    def test_steam_deck_and_controller_use_view_menu_and_shoulders(self):
+        def key(k, value=1):
+            return host.EVENT.pack(0, 0, 1, k, value)
+
+        for model in ("1102", "1142", "1205", "1302", "1303", "1304", "1305", "11ff"):
+            node = ["E:ID_VENDOR_ID=28de", "E:ID_MODEL_ID=" + model]
+            self.assertIs(host.mapping(node), host.STEAM)
+        self.assertIs(host.mapping(["E:ID_MODEL=Steam_Virtual_Gamepad"]), host.STEAM)
+        self.assertIs(host.mapping(["E:ID_MODEL_ID=028e"], "steam"), host.STEAM)
+        # hid-steam (Deck and contemporary Steam Controllers) reports letters
+        # BTN_X, BTN_Y, View=SELECT, Menu=START and four digital directions.
+        events = [
+            0x136,
+            0x137,
+            0x13A,
+            0x130,
+            0x131,
+            0x133,
+            0x134,
+            0x13B,
+            0x220,
+            0x223,
+            0x221,
+            0x222,
+        ]
+        self.assertEqual(
+            host.edges(b"".join(map(key, events)), {}, host.STEAM), b"[]ZABXYSURDL"
+        )
+        self.assertEqual(
+            host.edges(
+                b"".join(
+                    key(k) for k in (0x135, 0x138, 0x139, 0x13C, 0x13D, 0x13E, 0x126)
+                ),
+                {},
+                host.STEAM,
+            ),
+            b"",
+        )
+        hat = host.EVENT.pack(0, 0, 3, 17, -1)
+        neutral = host.EVENT.pack(0, 0, 3, 17, 0)
+        state = {}
+        self.assertEqual(
+            host.edges(
+                hat + key(0x220) + neutral + key(0x220, 0) + hat, state, host.STEAM
+            ),
+            b"UU",
+        )
+
+    def test_physical_steam_input_resolves_every_strix_mnemonic(self):
+        original = button_map(map_data("strix"))
+        handheld = button_map(map_data("bazzite"))
+        for section in ("bindings", "hints", "pages", "paths"):
+            self.assertEqual(original[section], handheld[section])
+        self.assertEqual(handheld["controller"]["labels"]["Z"], "View")
+        self.assertEqual(handheld["controller"]["labels"]["Start"], "Menu")
+        self.assertEqual(handheld["controller"]["labels"]["L"], "L1")
+        self.assertEqual(handheld["controller"]["labels"]["R"], "R1")
+        self.assertNotEqual(original["url"], handheld["url"])
+        wire = {v: k for k, v in host.STEAM.items()}
+        for seq, cmd in original["bindings"].items():
+            events = b""
+            for label in seq:
+                code = wire[viewer.CODES[target.BUTTONS.index(label)]]
+                events += b"".join(host.EVENT.pack(0, 0, 1, code, i) for i in (1, 2, 0))
+            actual = host.edges(events, {}, host.STEAM).decode()
+            resolved = "".join(target.BUTTONS[viewer.CODES.index(k)] for k in actual)
+            self.assertEqual(handheld["bindings"][resolved], cmd)
+
+    def test_tmux_hints_speak_the_target_legends(self):
+        def lookup(data, seq):
+            return {"next": {"Z": "List", "B": "Next"}}
+
+        for target_id, key in (("bazzite", "View"), ("strix", "Z")):
+            data = button_map(map_data(target_id))
+            with (
+                patch.object(target, "plugin", return_value=(lookup, data)),
+                patch.object(target, "tmux", return_value="") as tmux,
+                patch.object(target, "composer", return_value=True),
+            ):
+                target.press("%1", len(target.BUTTONS))
+                self.assertIn(key + " Guide", tmux.call_args.args[-1])
+                target.press("%1", target.BUTTONS.index("Z"))
+                self.assertIn(key + " List", tmux.call_args.args[-1])
+                self.assertFalse(
+                    any("send-keys" in c.args for c in tmux.call_args_list)
+                )
+
     def test_preview_dismisses_on_lost_focus_timeout_or_an_unreadable_pane(self):
         index = viewer.Index({"pages": {"Z": 2, "ZA": 3}, "bindings": {"ZA": {}}})
         index.show = Mock()

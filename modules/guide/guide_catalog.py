@@ -1,6 +1,7 @@
-"""Single GameCube-style selector map for the website, print and terminal."""
+"""One selector tree with hardware-specific legends for the website, print and terminal."""
 
 from pathlib import Path
+from editions import STRIX, EDITIONS, edition
 import re
 import sys
 
@@ -308,7 +309,7 @@ def detail(family, name, title):
     return title
 
 
-GUIDE_URL = "https://newdarwindev.github.io/stean-deck-platform/#fixture/"
+GUIDE_URL = STRIX.url
 SHORTCUT_PATHS = {
     "..": "guide/directory",
     ".. all": "guide/tables",
@@ -335,7 +336,7 @@ def fixture_path(cmd):
     return name
 
 
-def map_data():
+def map_data(target="strix"):
     books = contents(FIXTURES)
     used = set()
 
@@ -453,6 +454,7 @@ def map_data():
     ):
         raise ValueError("Family map does not match the live catalog")
     return dict(
+        controller=EDITIONS[target].public(),
         chapters=chapters,
         focus={"L": ACCENT["left"], "R": ACCENT["right"]},
         shortcuts=shortcut,
@@ -508,7 +510,8 @@ def button_map(data):
         pages=page_index(bindings),
         hints=hints,
         paths=paths,
-        url=GUIDE_URL,
+        url=edition(data).url,
+        controller=data["controller"],
     )
 
 

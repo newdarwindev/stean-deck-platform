@@ -28,6 +28,10 @@ def load_profile(path):
     host = data.get("host", {"os": "bazzite"})
     if host.get("os") not in ("bazzite", "kali"):
         raise ValueError("Unsupported workstation host")
+    controller = "gamecube" if host["os"] == "kali" else "steam"
+    if data.get("controller", controller) != controller:
+        raise ValueError("Controller edition does not match the workstation platform")
+    data.setdefault("controller", controller)
     if host["os"] == "kali":
         if (
             host.get("runtime") != "persistent"
