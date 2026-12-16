@@ -172,6 +172,19 @@ print(json.dumps({
     )
 
 
+def expected_viewer_frames(width, height):
+    """Tile half-width desktops above a terminal at 72% of the live display."""
+    if width < 1 or height < 1:
+        raise ValueError("Viewer display dimensions must be positive")
+    split_x = width // 2
+    split_y = height * 72 // 100
+    return {
+        "Left RDP": [0, 0, split_x, split_y],
+        "Right RDP": [split_x, 0, width - split_x, split_y],
+        "SSH Workbench": [0, split_y, width, height - split_y],
+    }
+
+
 def desktops():
     ssh_checks = "; ".join(
         f"ssh -o BatchMode=yes rdp-{n} 'test $(hostname) = {n}'"
@@ -210,11 +223,13 @@ def desktops():
         "kiosk",
         "pgrep -u operator -x xfce4-session >/dev/null; swapon --noheadings --show=NAME | grep -Fx /var/lib/stean/kiosk.swap",
     )
-    expected_frames = {
-        "Left RDP": [0, 0, 960, 864],
-        "Right RDP": [960, 0, 960, 864],
-        "SSH Workbench": [0, 864, 1920, 336],
-    }
+    resolution = tuple(
+        map(
+            int,
+            guest("viewer", "DISPLAY=:0 xdotool getdisplaygeometry").split(),
+        )
+    )
+    expected_frames = expected_viewer_frames(*resolution)
     for attempt in range(15):
         geometry = viewer_geometry()
         if geometry == expected_frames:
@@ -222,7 +237,7 @@ def desktops():
         time.sleep(1)
     else:
         raise ValueError(
-            f"The viewer frames differ from the Lima reference: {geometry}"
+            f"The viewer frames differ from the expected {resolution[0]}x{resolution[1]} layout: {geometry}"
         )
     guest("right", "sudo -Hu operator tmux list-windows -t observe | grep -q Storage")
     for attempt in range(15):
@@ -248,7 +263,7 @@ def desktops():
         raise ValueError(
             "The signed-in dashboard must display the node, Docker workload and runner inventory"
         )
-    return geometry
+    return geometry, list(resolution)
 
 
 def verify():
@@ -372,7 +387,7 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
             (ROOT / "tests/guest_health.sh").read_bytes(),
         )
         health_checks[role] = json.loads(result.splitlines()[-1])
-    frames = desktops()
+    frames, resolution = desktops()
     print(
         "Checking inner RDP frames, observation recovery and native dashboard panes",
         flush=True,
@@ -401,6 +416,7 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
         "tokscaleImageID": actual_image,
         "runner": runner,
         "guestHealth": health_checks,
+        "viewerResolution": resolution,
         "viewerFrames": frames,
         "innerDesktop": inner,
         "localConsoles": console,
