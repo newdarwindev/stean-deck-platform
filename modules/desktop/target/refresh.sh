@@ -178,11 +178,16 @@ fi
 if [[ ! -e "$stamp" ]]; then
     # Remove the old per-login dashboard only once. A new xrdp login invokes
     # the manager. Shell logins, local seats and target services are unrelated.
-    for session in $(loginctl list-sessions --no-legend | awk '$3 == "operator" {print $1}'); do
-        if [[ $(loginctl show-session "$session" -p Service --value) == xrdp-sesman ]]; then
-            loginctl terminate-session "$session"
-        fi
-    done
+    attached=$(as_operator tmux -N list-clients -F '#{client_pid}' 2>/dev/null || true)
+    if [[ -n "$attached" ]]; then
+        echo "Preserving attached tmux clients; defer desktop replacement to normal re-entry."
+    else
+        for session in $(loginctl list-sessions --no-legend | awk '$3 == "operator" {print $1}'); do
+            if [[ $(loginctl show-session "$session" -p Service --value) == xrdp-sesman ]]; then
+                loginctl terminate-session "$session"
+            fi
+        done
+    fi
 elif [[ $(cat "$stamp") != "$fingerprint" ]]; then
     as_operator systemctl --user try-restart stean-ui
 fi

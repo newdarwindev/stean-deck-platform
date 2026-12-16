@@ -342,6 +342,8 @@ class MonitorTests(unittest.TestCase):
         self.assertIn(
             "ln -sfn /etc/systemd/user/stean-monitor-tmux.service", refresh
         )
+        self.assertIn("tmux -N list-clients", refresh)
+        self.assertIn("Preserving attached tmux clients", refresh)
 
 
 if __name__ == "__main__":
