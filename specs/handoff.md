@@ -1,8 +1,10 @@
-# Drive the platform to a tested implementation
+# Operating handoff
 
-## Goal to assign
+## Persistent Strix deployment
 
-> Work in the private `stean-deck-platform` checkout. Deploy the declared stack to the SSH alias `bazzite` using the repository entry point. Verify the running guests, cross-guest isolation, real application data, graphical sessions and nested workloads. Fix failures in the IaC, rerun the affected stage and finish with an end-to-end deployment. Record the exact source fingerprint and the new runtime receipt. Continue the reference qualification items below with a real fixture and a test for each item. Report implemented, failed and untested behaviors separately.
+The active branch on Strix is `kali-persistent-deployment`. Publish the same tested history to `main`. Follow the [Strix runbook](strix.md) from the Mac. Run `make launch` with the Strix environment for normal operation. When refreshing, compare the release receipt with both source fingerprints. The user manager owns the installed workstation. Do not reinitialize enrolled disks or clusters or change the Lima installation. The portable profile uses a separate controller edition and installation.
+
+The remaining sections document the original Bazzite reference and its historical backlog. Treat its dated receipts separately from the live Strix checks.
 
 ## Start from a clean checkout
 
@@ -36,7 +38,7 @@ Compare both fingerprints and the receipt's `sourceSHA256`. Check that its UTC t
 | Traces | Run the left `probe.py` as operator. Use `make simulate-codex` for an explicit end-to-end run. | Both guests have persisted CLI turns with linked token-bearing generations. The old sample timers stay off. |
 | Nested job dispatcher | `platform/guest.py right sudo journalctl -b -u stean-runner` and `platform/guest.py right sudo -Hu operator python3 /opt/stean/modules/runner/view.py` | The monitor reports the current reservation or latest completed job. The verification runs real checksum, failure and cancellation jobs. Docker, rootless Podman and K3s each have a live sample. |
 | Viewer | `platform/guest.py viewer env DISPLAY=:0 wmctrl -lGx` | Left and right RDP plus the workbench. Check the inner guest windows and actual SSH children. |
-| Release | `make verify` on Bazzite | A fresh receipt for the source being released. Preserve private visibility when publishing. |
+| Release | `make verify` on Bazzite | A fresh receipt for the source being released. Publish reviewed source and gallery images only. |
 
 Use `make machines`, `make clusters`, `make workloads` or `make desktops` to replay the owning stage. Machine and desktop reconciliation can reconnect the graphical sessions. The `platform/guest.py ROLE COMMAND ...` helper routes commands over the host-local management forward. Keep private keys, cookies, application passwords and authorization headers out of logs and commits.
 

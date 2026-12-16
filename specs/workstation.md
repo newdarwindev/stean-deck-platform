@@ -1,11 +1,11 @@
 # Operator workstation
 
-The Bazzite desktop opens a private viewer console. LightDM signs the viewer into Xfce. Both target desktops use a separate guest account, Xorg and xrdp. A fourth VM supplies the kiosk shown inside the left desktop.
+The [Strix or Bazzite desktop](strix.md) opens a private viewer console. LightDM signs the viewer into Xfce. Both target desktops use a separate guest account, Xorg and xrdp. A fourth VM supplies the kiosk shown inside the left desktop.
 
-The **Stean Deck Left Console** and **Stean Deck Right Console** launchers open each Kali guest's local LightDM session over its private VNC socket. The operator can choose the left panel mode from a terminal with `python3 /opt/stean/modules/monitoring/console.py left --mode auto`. Use `compact` or `expanded` for a fixed mode. The left console opens the dashboard panes on workspace 4.
+On Bazzite the **Stean Deck Left Console** and **Stean Deck Right Console** launchers open each Kali guest's local LightDM session over its private VNC socket. The operator can choose the left panel mode from a terminal with `python3 /opt/stean/modules/monitoring/console.py left --mode auto`. Use `compact` or `expanded` for a fixed mode. The left console opens the dashboard panes on workspace 4.
 
 ```text
-Bazzite application menu
+Strix workspace four or Bazzite application menu
   ├─ Stean Deck Workstation ── private Unix VNC socket ── viewer
   │    ┌─────────────────────────────┬─────────────────────────────┐
   │    │ Left RDP                    │ Right RDP                   │
@@ -21,13 +21,13 @@ Bazzite application menu
 
 | Surface | Behavior | Binding |
 |---|---|---|
-| RDP | Pin both SHA-256 server certificates. Pass passwords through stdin. Disable clipboard sharing. Use a loopback SSH tunnel for left and direct private Ethernet for right. | `modules/desktop/wire.py` and `viewer/rdp-login-dashboard` |
-| Keyring | Create two items in the viewer Login collection. Unlock it from an owner-only credential on Bazzite after a new graphical login. | `viewer/secret-service.py` and `unlock.py` |
-| Terminal | Maintain two live OpenSSH clients in the `remote-ssh` tmux session. Both terminal clients share pane selection and input. | `viewer/remote-workspace` and `workbench.py` |
-| Desktop layout | Place the two RDP frames side by side in the top 72% of the workarea. Place the terminal below. Account for frame extents and odd pixel counts. | `viewer/rdp-dashboard-tile` |
-| Reconnect | Bound the keyring wait to 45 seconds. Enforce one session supervisor with a runtime lock. Close its children and SSH control master on exit. | `viewer/rdp-login-dashboard` |
+| RDP | Pin both SHA-256 server certificates. Pass passwords through stdin. Disable clipboard sharing. Use a loopback SSH tunnel for left and direct private Ethernet for right. | `modules/desktop/wire.py` and `viewer/rdp.py` |
+| Keyring | Create two items in the viewer Login collection. Unlock it from an owner-only credential on the host after an authorized graphical login or a new keyring daemon. Keep deliberate locks. | `viewer/keyring_state.py` and `unlock.py` |
+| Terminal | Maintain two live OpenSSH clients in the `remote-ssh` tmux session. Both terminal clients share pane selection and input. | `viewer/workbench_monitor.py` and `workbench.py` |
+| Desktop layout | Place the two RDP frames side by side in the top 72% of the workarea. Place the terminal below. Account for frame extents and odd pixel counts. | `viewer/dashboard.py` and the packaged Lima tiler |
+| Reconnect | Bound the keyring wait to 45 seconds. Restart clients independently and retain the remote desktop and shell across outages. | `viewer/refresh.sh` and `target/session_policy.py` |
 
-The viewer starts at 1920×1200, matching the running Lima desktop. For a workarea of width W and height H, the dividers are floor(W/2) and floor(0.72H). A 1921×1201 workarea has top frames of 960×864 and 961×864, and a 1921×337 terminal below. The workarea origin applies to all three frames.
+Strix follows its active display, measured at 1920×1080. The 1920×1200 Lima reference remains one of the test modes. For a workarea of width W and height H, the dividers are floor(W/2) and floor(0.72H). A 1921×1201 workarea has top frames of 960×864 and 961×864, and a 1921×337 terminal below. The workarea origin applies to all three frames.
 
 ## Inside the targets
 
@@ -50,7 +50,7 @@ Open **Usage by device** on the left desktop to see the current Tokscale device 
 
 ## Reference presentation targets
 
-These are the detailed acceptance targets for the successor implementation. The automated Bazzite receipt identifies the behaviors exercised on each release.
+The following historical Bazzite targets explain the original reference. The [current Strix gates](strix.md#what-each-gate-does) measure frame positions in the running sessions. Each active edge follows the Langfuse host tint and each inactive edge uses a near-background shade.
 
 | Surface | Target | Qualification case |
 |---|---|---|
@@ -66,4 +66,4 @@ These are the detailed acceptance targets for the successor implementation. The 
 
 Use the Xfce workspace switcher inside either RDP frame (or Ctrl+Alt+Right inside that guest). Right starts on Observe. Resources, Repositories and KPIs have dedicated scrollable windows. At widths of at least 1850 and heights of at least 840 they share the Resources workspace. Left opens on Monitor. Kiosk and Browsers occupy the next two workspaces. The browser pair uses separate cookie files and reloads the current page every 30 seconds. Below 1000 pixels wide the home and health panes stack vertically. Close a pane and its supervisor reopens it after 15 seconds.
 
-Left workspace four, Console, provides a scrollable resource panel with an auto/compact/expanded selector. Auto uses the active guest display dimensions. The viewer follows its host console allocation through virtio on Kali. The host launcher places its window on workspace index 3 before showing it and maximizes it once when opened.
+Left workspace four, Console, provides a scrollable resource panel with an auto/compact/expanded selector. Auto uses the active guest display dimensions. The viewer follows its host console allocation through virtio on Kali. The host launcher places its window on workspace index 3 before showing it and enters fullscreen without changing the host workspace.

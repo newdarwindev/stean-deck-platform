@@ -1,5 +1,11 @@
 # Dashboard data contracts
 
+## Controller maps and telemetry
+
+Both published `fixtures.json` files use the same canonical tokens, fixture slugs and index paths. The controller block selects physical labels and artwork. `L` and `R` are reserved for local focus. Steam displays them as L1/R1 and shows View/Menu for Z/Start. The presentation PDF digest and page indices must match the installed edition. Rebuild from [the catalog](../modules/guide/guide_catalog.py) and verify both editions together. A link ends in `#fixture/family/name` and stays stable when a page moves.
+
+The two SSH panels identify the host independently of the app title. A connected pane starts pending. Polls use the guest sample age. Thresholds at 15 and 35 seconds distinguish amber and red stale readings. A failed poll retains its last sample. A disconnected transport invalidates that sample and shows offline until reconnection. A successful fresh poll marks recovery for ten seconds. Capacity warnings start at 80 and 95 percent. Missing guest values remain unavailable. Physical GPU and runner totals are explicitly attributed to Strix.
+
 ## Observation table field contract
 
 Display columns in declaration order. Keys prefixed with @ are derived by the UI. Widths are baseline pixels before display-specific adjustments.

@@ -1,5 +1,11 @@
 # Workloads and state
 
+## Persistent workstation
+
+The [Strix runbook](strix.md) covers controlled recovery, media playback and published fixtures. The managed desktop reads verified upstream packages pinned in [ui-sources.json](../platform/ui-sources.json), including the GTK observation monitor and dashboard integrations. On Strix the retired periodic fixture reader stays disabled. New conversation traces come from user or explicitly requested test turns. Audit previously retained activity by timestamp and source.
+
+Use `SDP_PROFILE=profiles/strix.json TARGET_HOST=strix make simulate-codex` for the four-turn test. Conversations receives the official Codex Stop hook. Diagnostics receives native OTLP. Tokscale records device token changes separately from Langfuse pricing. The isolated model rate is $0.01 per input and output token. A separate $100 flat per-turn fee is unavailable in the installed pricing interface. The application and statusline use the native cost without a surcharge.
+
 ## Runtime inventory
 
 | Role | Workload | Persistent state | Verification interface |

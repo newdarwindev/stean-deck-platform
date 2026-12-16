@@ -18,7 +18,31 @@ A monitoring workstation for Strix and Bazzite. One viewer presents two live RDP
 | Right · Kali | 2,304 MiB | K3s, Docker, rootless Podman, two nested QEMU jobs and the terminal monitoring dashboard |
 | Kiosk · Ubuntu | 1,024 MiB | Xfce/xrdp, reachable from left on the private switch |
 
-## Deploy
+## Launch on Strix
+
+Use the existing Mac SSH alias and the [Strix profile](profiles/strix.json). The registered installation uses a dedicated data volume on a Kali KVM host. The Mac supplies code and commands. Strix runs all four guests, accepts mouse, keyboard and controller input, and plays the sound.
+
+```bash
+export SDP_PROFILE=profiles/strix.json TARGET_HOST=strix
+make launch
+make qualify
+make verify-target
+```
+
+For an update, first run `make test` on a clean committed checkout, then `make target`. The controller checks both histories, stages pinned UI packages and the matching GameCube guides, updates the managed application files in place and verifies the running workstation. Existing VM disks and clusters stay in place. The Strix update path needs the enrolled installation. See [setup and recovery](specs/strix.md) before using it.
+
+| Additional check | Command |
+|---|---|
+| Rebuild and compare the four application images | `make images verify-images` |
+| Mouse, keyboard, odd dimensions and display restoration | `make verify-input verify-displays` |
+| Four real Codex turns and interactive token pricing | `make simulate-codex verify-cost` |
+| Controlled client failures and a Viewer logout | Switch away from the workstation on Strix, then run `make verify-recovery` |
+| Build both editions of the handbooks, hints, HTML and JSON | `make guide` |
+| Isolated Steam Controller replay and portable images | `make verify-portable` |
+
+The last two commands run locally. For the remote checks keep the two environment variables above. The fourth Xfce workspace contains the fullscreen viewer. Press **Print** for the current desktop, **Alt+Print** for a window or **Shift+Print** for a region.
+
+## Deploy on Bazzite
 
 Use an SSH-configured x86-64 Bazzite host with KVM, QEMU, skopeo, Podman, xorriso, make and a user systemd manager. The controller needs SSH, rsync, Helm, Python and PyYAML. The default profile reserves **10.875 GiB** for outer guests. Virtual disks are sparse. Initial staging needs network access for locked media and distribution packages.
 
@@ -55,13 +79,14 @@ Copy [the Bazzite profile](profiles/bazzite.json) to `profiles/<name>.json` and 
 | `modules/hypervisor/` | Image factories, NoCloud seeds, KVM guests, private Ethernet, ACLs and systemd supervision |
 | `modules/workloads/` | Chart rendering, offline images, application bootstrap, TLS, storage and service access |
 | `modules/desktop/`, `modules/monitoring/` | Guest identity pairing, viewer console, remote sessions, read-only dashboards and observation fields |
-| `modules/telemetry/`, `modules/runner/` | Real synthetic telemetry and usage submissions, container runtime fixtures and nested jobs |
-| `tests/` | Template regression tests, application probes and the Bazzite release gate |
+| `modules/telemetry/`, `modules/runner/` | Codex conversations, on-demand fixtures, usage submissions, container runtime fixtures and nested jobs |
+| `tests/` | Template regression tests, application probes and live release gates |
 
-To stage manifests separately, run `make render STATE=/absolute/staging/path` on the controller, copy its `manifests/` directory into the Bazzite state directory, and run `make deploy` in the Bazzite checkout. Preserve the backing images and overlays together when retaining installation state. Credentials, cookies, captures and virtual disks are installation data and belong outside Git.
+Use the controller entry point for Bazzite so verified guides and UI packages are available before image provisioning. Preserve the backing images and overlays together when retaining installation state. Credentials, cookies, captures and virtual disks are installation data and belong outside Git.
 
 ## Specifications and handoff
 
+- [Strix installation, controllers and troubleshooting](specs/strix.md)
 - [Deployment contract and evidence](specs/deployment.md)
 - [Services, storage and telemetry](specs/services.md)
 - [Operator workstation and layout](specs/workstation.md)

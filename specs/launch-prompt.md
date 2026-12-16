@@ -1,5 +1,11 @@
-# Agent prompt for launching Stean
+# Launching Stean
 
-> Launch Stean Deck Workstation on the Bazzite target from this checkout. Run `TARGET_HOST=bazzite make launch` from the repository root. Use a different SSH alias only if I supply one. Use the existing accepted installation. If the target needs installation or an update, run `TARGET_HOST=bazzite make target` first.
->
-> Wait for the command to finish. Report the target, the acceptance timestamp and source fingerprint, and whether the viewer connected. If it fails, report the first failing stage and its error. For a viewer startup failure, inspect `journalctl --user -u stean-workstation-console.service` on the target.
+For the installed Strix workstation, run the following from the Mac checkout.
+
+```sh
+SDP_PROFILE=profiles/strix.json TARGET_HOST=strix make launch
+```
+
+Wait for the private display socket connection and report the target, the acceptance timestamp and source fingerprint. If the fingerprint differs, compare the two checkouts and follow the [Strix update procedure](strix.md). Check the existing Xfce login, boot grace period and `journalctl --user -u sdp-workspace.service` on Strix before changing the installation. Preserve all active workloads, guest disks and clusters.
+
+Only when explicitly targeting a separate Bazzite installation, use `SDP_PROFILE=profiles/bazzite.json TARGET_HOST=bazzite make launch`. Its console unit is `stean-workstation-console.service`.

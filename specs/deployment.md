@@ -1,4 +1,8 @@
-# Bazzite deployment contract
+# Deployment contracts
+
+For an enrolled workstation follow the [Strix procedure](strix.md). The earlier Bazzite receipts below describe those specific releases.
+
+## Portable Bazzite deployment
 
 | Phase | Durable output | Readiness |
 |---|---|---|
@@ -146,7 +150,7 @@ The installer resumed after two first-boot timing fixes. It applies dashboard RB
 After the independent test, the original workstation returned and passed the same release gate at **14:26:48 UTC** with the same fingerprint. Its original guest identities, SSH and application credentials, K3s and Langfuse project IDs, claim IDs and bindings, and Tokscale device histories matched the pre-test records. The Bazzite launcher reconnected over the original viewer socket.
 ## Kali host deployment
 
-Use `make deploy-local` on kali-strix1. The host installation is configured in
+Use `SDP_PROFILE=profiles/strix.json TARGET_HOST=strix make target` from the Mac for a clean fast-forward update. The host installation is configured in
 `~/.config/stean-deck-platform/installation.json`. It identifies the data mount
 by filesystem UUID and sets state, temporary and build-cache locations. Preserve
 this file and all qcow2 backing chains with the installation state.
@@ -155,7 +159,7 @@ After every reboot, the Xfce viewer launcher waits until host uptime reaches
 900 seconds. **The Stean Deck workspace launches only after the 15-minute grace
 period.** An early desktop login waits for the remaining interval. A later login
 opens the viewer as soon as its socket is ready. Guests start during the interval.
-The viewer is maximized on the named Stean Deck workspace without changing focus.
+The viewer runs fullscreen on the fourth Xfce workspace without changing focus.
 A disconnected viewer reconnects automatically.
 
 Guest units request ACPI shutdown before terminating QEMU. Serial and RDP logs
@@ -226,3 +230,18 @@ The 88 audit decisions are in [reference-inputs.md](reference-inputs.md). The re
 The host launcher records active workspace and focus before and after mapping. After the final pre-reboot receipt, arm the one-time check with `python3 platform/verify_boot.py --arm`. On the first mapping after the host boot ID changes, the check verifies the launch evidence, runs live acceptance and compares cluster identities against the pinned receipt. The durable result is `/srv/stean-deck/state/next-boot-result.json` and the execution log is `boot-verification.log`. Arming the check leaves reboot timing with the operator.
 
 The post-restart deployment passed at 2026-12-04T20:20:10.295169+00:00. The archived receipt SHA-256 is `3edbe6523ae0808ac6c35a9f44a01c79fcdbac3e453a2b2810061d04d360aa53` and the source fingerprint is `e2d743dc3d0a3d2e2c76c6a21cb160f8bf8628583a286cbf18746b21870bf77f`. All 24 unit tests passed, all 106 packaged module hashes matched on each of the four guests, and the signed-in 1910×1044 QEMU capture is in `final-workstation.png`.
+
+## Strix release evidence, 16 December 2026
+
+The controller deployed runtime commit `9fc908cd208016244657dff1fa5fbeb49f45bf3b` in place. The acceptance receipt at 03:17:04 UTC identified source SHA-256 `d9219306e32ef882e395e77733394ea3031b74027c450f0b6ee2852e14278d5e`. The subsequent launch attached to the same private display. This evidence records the run on Strix. Physical Bazzite hardware was left untouched.
+
+| Check | Result |
+|---|---|
+| Automated regressions | 288 discovered on each controller and Linux staging run. Two platform skips on macOS and one on Linux, covered across the two runs. |
+| Image reconciliation | 333 Viewer, 402 left, 392 right and 327 kiosk files plus nine checked fonts per guest. The portable check also reapplied all four layers with zero file changes on the second pass. |
+| Input and layout | A shared GTK connection delivered mouse, wheel and keyboard events to three separate test windows. X11 and framebuffer checks covered 1280×800, 1365×769, 1920×1080, 1920×1200 and 2560×1600. The final mode was 1920×1080. |
+| Client recovery | All eleven exercises passed. The shared terminal returned to 212 columns after clients of 110 and 232 columns. The 14.42 s intentional keyring lock survived polling. A new daemon regained access and a separate graphical logout recovered in 21.14 s. Both guest Xorg sessions and shell identities were preserved. |
+| CLI and accounting | Two real fixture turns added 48 input and 16 output tokens per guest. A separate pricing check found 48 tokens, $0.48 total and $0.32 last-turn cost per test session. Older incomplete Tokscale rollouts remain visible in its own diagnostics. |
+| Publication | Both editions contain 561 named fixtures, 662 selector sequences, a 49-page handbook and 819 indexed hint pages. All 662 Steam sequences passed on each packaged guest plugin in isolated replay. |
+
+A two-hour mixed-load run sampled at 30-second intervals saw two RDP clients, one attached Workbench and the same four QEMU process IDs at all 241 sample times. The lowest available host memory was 6,125 MiB with four other runner VMs. The 6,144 MiB threshold is enforced at admission. Host loads can subsequently change. Raw screenshots, machine identities, logs and receipts stay outside Git.
