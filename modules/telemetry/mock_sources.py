@@ -190,7 +190,7 @@ def source(family, name):
         prefix = (
             ""
             if name == "install"
-            else "Run `.viewer install` first for setup instructions. "
+            else "The Viewer enables commands at login. If needed, use `.viewer install`. "
         )
         return (
             "bash",

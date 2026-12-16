@@ -1,0 +1,35 @@
+#!/bin/bash
+# Run in the authenticated Viewer session. Keep the login path idempotent.
+set -euo pipefail
+umask 077
+test "$(id -un)" = deck
+test "$(hostname -s)" = viewer
+test -f /opt/stean/.persistent-workstation
+: "${DISPLAY:?}" "${XDG_RUNTIME_DIR:?}"
+src=/opt/stean/modules/desktop/viewer
+api=$src/viewer_api.py
+link=$HOME/.local/bin/stean-viewer
+
+if [[ ${1:-} == --terminal ]]; then
+    test -t 1
+    printf '\n  \033[1;36mSTEAN DECK    /    VIEWER CONTROLS\033[0m\n\n'
+    echo '  Enabling local layout commands in five seconds.'
+    printf '\n  $ python3 %s install\n\n' "$api"
+    sleep 5
+    if python3 "$api" install; then
+        sleep 2
+    else
+        echo '  No changes made. Check the existing command path.'
+        sleep 6
+        exit 1
+    fi
+    exit 0
+fi
+if [[ $(readlink "$link" || :) == "$api" && -x $link ]]; then
+    exit 0
+fi
+exec /usr/bin/flock -n -E 0 "$XDG_RUNTIME_DIR/stean-viewer-install.lock" \
+    /usr/bin/xfce4-terminal --disable-server --dynamic-title-mode=none \
+    --title='Stean Deck · Viewer controls' --geometry=84x10 \
+    --hide-menubar --hide-toolbar --hide-scrollbar \
+    --execute /bin/bash "$src/install-commands" --terminal

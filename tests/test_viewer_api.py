@@ -47,6 +47,21 @@ class Controls(unittest.TestCase):
         api.uninstall()
         self.assertTrue(api.LINK.is_symlink())
 
+    def test_login_runs_the_visible_delay_before_install(self):
+        folder = Path(api.__file__).parent
+        autostart = (folder / "managed-workspace").read_text()
+        installer = (folder / "install-commands").read_text()
+        self.assertLess(
+            autostart.index("start stean-desktop"), autostart.index("install-commands")
+        )
+        self.assertIn("--execute /bin/bash", installer)
+        self.assertIn("test -t 1", installer)
+        self.assertIn("flock -n", installer)
+        self.assertLess(installer.index("echo "), installer.index("sleep 5"))
+        self.assertLess(
+            installer.index("sleep 5"), installer.index('python3 "$api" install')
+        )
+
     def test_copy_only_no_remote_calls(self):
         self.assertGreaterEqual(len(api.COMMANDS), 30)
         for key in api.COMMANDS:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in commands for the current Viewer. Consumed by the existing GTK loop."""
+"""Local commands for the current Viewer. Consumed by the existing GTK loop."""
 
 import fcntl
 import json

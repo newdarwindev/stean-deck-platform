@@ -6,4 +6,5 @@ test "$(id -un)" = deck
 : "${DISPLAY:?}"
 export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
 systemctl --user import-environment DISPLAY XAUTHORITY
-exec systemctl --user start stean-desktop.service
+systemctl --user start stean-desktop.service
+exec /bin/bash /opt/stean/modules/desktop/viewer/install-commands

@@ -107,6 +107,14 @@ if [[ ! -e $marker ]]; then
 else
     as_deck systemctl --user enable --now stean-tmux stean-workbench
     as_deck systemctl --user start stean-desktop
+    # Migrate an already logged-in Viewer once. On later upgrades respect an
+    # explicit uninstall until Xfce starts the next session.
+    if [[ ! -e /var/lib/stean/viewer-controls-seeded ]] &&
+       as_deck env DISPLAY=:0 XAUTHORITY="$home/.Xauthority" wmctrl -m >/dev/null 2>&1; then
+        as_deck env DISPLAY=:0 XAUTHORITY="$home/.Xauthority" /bin/bash "$src/install-commands"
+        as_deck test "$(readlink "$home/.local/bin/stean-viewer" || :)" = "$src/viewer_api.py"
+        touch /var/lib/stean/viewer-controls-seeded
+    fi
 fi
 cd "$src"
 refresh_unit() {
