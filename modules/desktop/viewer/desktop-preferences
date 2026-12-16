@@ -42,6 +42,9 @@ set_pref xsettings /Xft/Hinting int 1
 set_pref xsettings /Xft/HintStyle string hintslight
 set_pref xsettings /Gtk/CursorThemeSize int 20
 if [[ -e /opt/stean/.persistent-workstation ]]; then
+    if [[ $(hostname -s) != kiosk ]]; then
+        python3 -B /opt/stean/modules/desktop/media/panel.py
+    fi
     exec bash /opt/stean/packaged/lima-remote-desktop/desktop-preferences.sh
 fi
 set_pref xsettings /Net/ThemeName string Adwaita-dark

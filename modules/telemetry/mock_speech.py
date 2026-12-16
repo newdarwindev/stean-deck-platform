@@ -108,16 +108,18 @@ def request(name, text, folder=FOLDER, seconds=95):
             except FileNotFoundError:
                 continue
             reply = re.fullmatch(
-                rf"{tag} (played|busy|failed) ([0-9]{{1,7}}) ([0-9]{{1,5}})", raw
+                rf"{tag} (played|busy|failed|silent) ([0-9]{{1,7}}) ([0-9]{{1,5}})", raw
             )
             if not reply:
                 continue
+            if reply[1] == "silent":
+                return "No audio reached Strix. Check mute and volume on this guest and the Viewer."
             if reply[1] == "busy":
                 return "The host is busy. Try a CPU voice such as `.tts english Hello` or wait for the current playback."
             frames, rate = int(reply[2]), int(reply[3])
             if (
                 reply[1] == "played"
-                and rate in (16000, 22050, 24000)
+                and rate in (16000, 22050, 24000, 48000)
                 and 0 < frames <= 45 * rate
             ):
                 return f"**{entries('tts')[name]['title']}**  \nPlayed on Strix · {frames / rate:.2f} s · {rate:,} Hz"

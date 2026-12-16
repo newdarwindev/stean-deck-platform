@@ -1,0 +1,10 @@
+#!/bin/bash
+# Xfce invokes the installed GTK volume control inside its own desktop session.
+set -euo pipefail
+root=/opt/stean/packaged/mixer
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native
+export LD_LIBRARY_PATH=$root/usr/lib/x86_64-linux-gnu
+export XDG_DATA_DIRS="$root/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export NO_AT_BRIDGE=1
+exec "$root/usr/bin/pavucontrol" --tab=3

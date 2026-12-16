@@ -14,7 +14,10 @@ from unittest.mock import MagicMock, patch
 
 BASE = Path(__file__).resolve().parents[1] / "modules"
 sys.path[:0] = [str(BASE / "desktop"), str(BASE / "telemetry")]
-from media import guest_audio, playback, speech
+from media import guest_audio, playback, speech, panel
+
+sys.path.insert(0, str(BASE.parent / "platform"))
+import audio_packages
 import mock_speech
 from mock_llm import turn_request
 
@@ -134,6 +137,7 @@ class TestPlayback(unittest.TestCase):
             ("played", "Played on Strix"),
             ("busy", "busy"),
             ("failed", "unavailable"),
+            ("silent", "Check mute"),
         ):
             records = []
             with fifo_reply(state, records) as folder:
@@ -205,6 +209,65 @@ class TestPlayback(unittest.TestCase):
         finally:
             os.close(r)
             os.close(w)
+
+    def test_native_panel_controls_retain_order_and_are_idempotent(self):
+        existing = "/plugins/plugin-1 clock\n/plugins/plugin-4 launch\n/plugins/plugin-3 separator\n"
+        index, row = panel.layout(existing, ["3", "1"])
+        self.assertEqual((index, row), ("5", ["3", "5", "1"]))
+        self.assertEqual(
+            panel.layout(existing + "/plugins/plugin-5 pulseaudio\n", row), (index, row)
+        )
+        with self.assertRaises(ValueError):
+            panel.layout(existing, ["3", "8"])
+
+    def test_mixer_package_partition_and_hashes(self):
+        for role in ("viewer", "left", "right"):
+            pins = audio_packages.packages(role)
+            self.assertIn("pavucontrol.deb", pins)
+            self.assertEqual("pulseaudio.deb" in pins, role == "viewer")
+            self.assertTrue(all(len(p["sha256"]) == 64 for p in pins.values()))
+        with self.assertRaises(ValueError):
+            audio_packages.packages("kiosk")
+        self.assertEqual(
+            audio_packages.version("left"), audio_packages.version("right")
+        )
+        self.assertNotEqual(
+            audio_packages.version("left"), audio_packages.version("viewer")
+        )
+
+    def test_viewer_only_combines_playback_and_never_requests_fixtures(self):
+        conf = dict(
+            roles={
+                key: dict(ssh=n) for n, key in enumerate(("viewer", "left", "right"))
+            }
+        )
+        link = MagicMock()
+        for side in ("left", "right"):
+            playback.link_player(link, conf, side, "music", 48000, 2)
+            self.assertIn("--player music 48000 2", link.call_args.args[1])
+            playback.link_player(link, conf, "viewer", side)
+            self.assertEqual(link.call_args.args[0], 0)
+            self.assertNotIn("sudo", link.call_args.args[1])
+            self.assertIn("--player " + side, link.call_args.args[1])
+        with self.assertRaises(ValueError):
+            playback.link_player(link, conf, "left", "right")
+        with self.assertRaises(ValueError):
+            guest_audio.playback_command(Path("/bin"), "capture", 48000, 2)
+        with self.assertRaises(ValueError):
+            guest_audio.playback_command(Path("/bin"), "music", 500000, 3)
+        args = guest_audio.playback_command(Path("/bin"), "music", 48000, 2)
+        self.assertIn("--playback", args)
+        self.assertIn("--device=stean", args)
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(playback.threading, "Thread") as worker,
+        ):
+            master = playback.Stream("viewer", Path(tmp), 6144, Path(tmp))
+            master.request(
+                None, b'{"family":"game","name":"x","ticket":"test","groups":[]}'
+            )
+            worker.assert_not_called()
+            self.assertEqual(master.destination()[0], "pw-play")
 
     def test_guest_output_is_private_and_has_no_input_source(self):
         with TemporaryDirectory() as tmp:

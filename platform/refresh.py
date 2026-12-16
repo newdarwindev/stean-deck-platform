@@ -14,6 +14,7 @@ import time
 from fingerprint import fingerprint
 from payload import write_payload
 import ui_deps
+import audio_packages
 import ui_packages
 import fixture_guide
 from qualify import ROOT, qualify, receipt, require
@@ -319,6 +320,7 @@ def reconcile_ui():
             "modules/telemetry/fixtures/spindle/index.json",
             "modules/telemetry/fixtures/mlabs/index.json",
             "modules/desktop/media/playback.py",
+            "platform/ubuntu-media.json",
             "modules/desktop/media/guest_audio.py",
             "modules/desktop/media/acquire.py",
             "modules/desktop/media/speech.py",
@@ -363,6 +365,7 @@ def main():
         from media import acquire, speech
 
         acquire.audio(STATE / "cache", remote)
+        audio_packages.stage(remote, STATE / "cache")
         speech.stage(STATE / "cache")
         reconcile_telemetry()
         for role in ("left", "right", "viewer"):

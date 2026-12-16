@@ -1,4 +1,6 @@
-"""Play two independent output streams as children of the Strix workspace."""
+"""Mix two guest playback devices through the Viewer, then play on Strix."""
+
+from array import array
 
 import json
 import os
@@ -21,6 +23,39 @@ GUEST = (
     "/opt/stean/modules/desktop/media/guest_audio.py"
 )
 ERRORS = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
+
+
+SCRIPT = "/opt/stean/modules/desktop/media/guest_audio.py"
+MASTER = (
+    "sudo -n install -d -m 0700 -o deck -g deck /run/stean-media && "
+    "exec /usr/bin/python3 -B " + SCRIPT
+)
+
+
+def link_player(ssh, profile, role, source, rate=48000, channels=2):
+    if (
+        role == "viewer"
+        and source in ("left", "right")
+        and (rate, channels) == (48000, 2)
+    ):
+        prefix = ["exec"]
+    elif role in ("left", "right") and source in ("music", "speech"):
+        prefix = ["exec", "sudo", "-nHu", "operator"]
+    else:
+        raise ValueError("No playback route")
+    cmd = shlex.join(
+        [
+            *prefix,
+            "/usr/bin/python3",
+            "-B",
+            SCRIPT,
+            "--player",
+            source,
+            str(rate),
+            str(channels),
+        ]
+    )
+    return ssh(profile["roles"][role]["ssh"], cmd, keepalive=True)
 
 
 def player(role, rate=48000, channels=2):
@@ -108,7 +143,13 @@ def pages_command(ssh_command, guest_port, site, tag, port):
 
 
 class Stream:
-    def __init__(self, role, cache, reserve, runtime):
+    def __init__(self, role, cache, reserve, runtime, profile=None, master=None):
+        self.profile = profile
+        self.master = master
+        self.peak = 0
+        self.signal = 0
+        self.packets = 0
+        self.online = False
         self.role = role
         self.cache = cache
         self.reserve = reserve
@@ -130,12 +171,16 @@ class Stream:
                         connections=self.connections,
                         frames=self.frames,
                         spoken=self.voiced,
+                        packets=self.packets,
+                        signalPackets=self.signal,
+                        peak=self.peak,
                         updated=int(time.time()),
                     )
                 )
                 + "\n"
             )
             tmp.replace(self.marker)
+            self.peak = 0
         except OSError:
             pass
 
@@ -151,16 +196,33 @@ class Stream:
             rate, audio = speech.synthesize(self.cache, self.reserve, voice, text)
             if link.poll() is not None:
                 return
+            from guest import ssh_command
+
+            if not self.master or not self.master.online:
+                raise OSError("Viewer playback offline")
+            channels = 2 if rate == 48000 else 1
+            kind = "music" if channels == 2 else "speech"
+            first = self.signal, self.master.signal
             subprocess.run(
-                player(self.role + "-voice", rate, 1),
+                link_player(ssh_command, self.profile, self.role, kind, rate, channels),
                 input=audio,
                 timeout=50,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=True,
             )
-            self.voiced += 1
-            self.report(link, tag, "played", len(audio) // 2, rate)
+            for _ in range(22):
+                if (
+                    self.signal > first[0]
+                    and self.master.signal > first[1]
+                    and self.master.online
+                ):
+                    self.voiced += 1
+                    self.report(link, tag, "played", len(audio) // (2 * channels), rate)
+                    break
+                time.sleep(0.1)
+            else:
+                self.report(link, tag, "silent")
         except BlockingIOError:
             self.report(link, tag, "busy")
         except ERRORS:
@@ -199,6 +261,8 @@ class Stream:
             self.pages.release()
 
     def request(self, link, data):
+        if self.role == "viewer":
+            return
         try:
             ask = json.loads(data)
         except ValueError:
@@ -231,9 +295,17 @@ class Stream:
             target=self.pronounce, args=(link, tag, voice, text), daemon=True
         ).start()
 
+    def destination(self):
+        if self.role == "viewer":
+            return player("viewer")
+        from guest import ssh_command
+
+        return link_player(ssh_command, self.profile, "viewer", self.role)
+
     def play(self, link):
         output = None
         self.connections += 1
+        written = last_signal = 0
         try:
             while True:
                 if output and not select.select([link.stdout], [], [], 1.5)[0]:
@@ -241,26 +313,43 @@ class Stream:
                     output = None
                     self.status("ready")
                 kind, data = frame(link.stdout)
+                self.online = True
                 if kind == b"H":
                     self.status("playing" if output else "ready")
                 elif kind == b"T":
                     self.request(link, data)
-                elif output or any(data):
-                    if not output:
-                        output = subprocess.Popen(
-                            player(self.role),
-                            stdin=subprocess.PIPE,
-                            bufsize=0,
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                        )
-                        self.status("playing")
-                    if not select.select([], [output.stdin], [], 2)[1]:
-                        raise TimeoutError("Unresponsive playback")
-                    if output.stdin.write(data) != len(data):
-                        raise OSError("Short audio frame")
-                    self.frames += len(data) // 4
+                else:
+                    self.packets += 1
+                    now = time.monotonic()
+                    signal = any(data)
+                    if signal:
+                        last_signal = now
+                    elif output and now - last_signal > 1.5:
+                        close(output)
+                        output = None
+                    if signal or output:
+                        if not output:
+                            output = subprocess.Popen(
+                                self.destination(),
+                                stdin=subprocess.PIPE,
+                                bufsize=0,
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                            )
+                        if not select.select([], [output.stdin], [], 2)[1]:
+                            raise TimeoutError("Unresponsive playback")
+                        if output.stdin.write(data) != len(data):
+                            raise OSError("Short audio frame")
+                        self.frames += len(data) // 4
+                        if signal:
+                            samples = array("h", data)
+                            self.peak = max(self.peak, max(samples), -min(samples))
+                            self.signal += 1
+                    if now - written >= 0.5:
+                        self.status("playing" if output else "ready")
+                        written = now
         finally:
+            self.online = False
             close(output)
 
     def follow(self, command):
@@ -288,9 +377,23 @@ def start(runtime, state, profile):
 
     if not shutil.which("pw-play") or not (state / "acceptance.json").is_file():
         return
-    for role in ("left", "right"):
-        stream = Stream(role, state / "cache", profile["host"]["reserveMiB"], runtime)
-        cmd = ssh_command(profile["roles"][role]["ssh"], GUEST, keepalive=True)
+    master = None
+    for role in ("viewer", "left", "right"):
+        stream = Stream(
+            role,
+            state / "cache",
+            profile["host"]["reserveMiB"],
+            runtime,
+            profile,
+            master,
+        )
+        if role == "viewer":
+            master = stream
+        cmd = ssh_command(
+            profile["roles"][role]["ssh"],
+            MASTER if role == "viewer" else GUEST,
+            keepalive=True,
+        )
         threading.Thread(
             target=stream.follow, args=(cmd,), daemon=True, name=role + "-sound"
         ).start()

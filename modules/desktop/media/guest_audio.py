@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import selectors
 import stat
+import socket
 import struct
 import subprocess
 import sys
@@ -47,7 +48,8 @@ def sink(roots, run, output):
         "-p",
         modules,
         "--load=module-native-protocol-unix",
-        f"--load=module-pipe-sink sink_name=stean file={output} format=s16le rate=48000 channels=2",
+        "--load=module-device-restore restore_volume=true restore_muted=true",
+        f"--load=module-pipe-sink sink_name=stean file={output} format=s16le rate=48000 channels=2 sink_properties=device.description=Stean-{socket.gethostname().split('.')[0].title()}",
         "--load=module-suspend-on-idle timeout=1",
     ]
     return args, env
@@ -61,7 +63,7 @@ def packet(kind, payload=b""):
 def reply(data, folder):
     # Only tightly constrained numeric receipts cross back into the guest.
     if not re.fullmatch(
-        rb"[a-f0-9]{32} (?:played|busy|failed) [0-9]{1,7} [0-9]{1,5}", data
+        rb"[a-f0-9]{32} (?:played|busy|failed|silent) [0-9]{1,7} [0-9]{1,5}", data
     ):
         return
     tmp = folder / "result.new"
@@ -132,51 +134,83 @@ def stream(proc, output, folder):
         os.close(sound)
 
 
-def serve(folder=RUNTIME, run=None, cache=arcade.CACHE, base=arcade.DATA):
+RUN = Path(f"/run/user/{os.getuid()}")
+NATIVE = RUN / "pulse/native"
+OUTPUT = RUNTIME / "pcm"
+MARKER = RUNTIME / "socket-owner"
+MASTER = Path("/opt/stean/packaged/mixer")
+
+
+def roots():
+    if socket.gethostname().split(".")[0] == "viewer":
+        return [MASTER]
+    return arcade.install("sound", "playback")[0]
+
+
+def validate():
     os.umask(0o077)
-    run = run or Path(f"/run/user/{os.getuid()}")
-    if (
-        folder.is_symlink()
-        or folder.stat().st_uid != os.getuid()
-        or folder.stat().st_mode & 0o077
-    ):
-        raise RuntimeError("Private runtime required")
-    with (folder / "active.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        roots, _ = arcade.install("sound", "playback", cache, base)
-        output = folder / "pcm"
-        native = run / "pulse/native"
-        # Preserve a pre-existing sound stack. Only recover our own stale socket.
-        marker = folder / "socket-owner"
-        if native.exists():
-            if (
-                native.is_symlink()
-                or not native.is_socket()
-                or not marker.exists()
-                or marker.read_text() != str(native.stat().st_ino)
-            ):
+    for folder in (RUNTIME, RUN):
+        meta = folder.lstat()
+        if (
+            not stat.S_ISDIR(meta.st_mode)
+            or meta.st_uid != os.getuid()
+            or meta.st_mode & 0o077
+        ):
+            raise RuntimeError("Private runtime required")
+
+
+def owned():
+    return (
+        not NATIVE.is_symlink()
+        and NATIVE.is_socket()
+        and NATIVE.stat().st_uid == os.getuid()
+        and MARKER.is_file()
+        and MARKER.read_text() == str(NATIVE.stat().st_ino)
+    )
+
+
+def locked(name):
+    with (RUNTIME / name).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
+def run_sink():
+    # Keep applications attached across short transport outages, including
+    # a workspace update. The output process expires after the last consumer.
+    with (RUNTIME / "mixer.lock").open("a") as owner:
+        fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if NATIVE.exists() or NATIVE.is_symlink():
+            if not owned():
                 raise RuntimeError("A different audio session owns playback")
-            native.unlink()
-        if output.is_fifo():
-            output.unlink()
-        cmd, env = sink(roots, run, output)
+            NATIVE.unlink()
+        if OUTPUT.is_fifo():
+            OUTPUT.unlink()
+        MARKER.unlink(missing_ok=True)
+        cmd, env = sink(roots(), RUN, OUTPUT)
         proc = subprocess.Popen(
-            cmd,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL
         )
         try:
-            for _ in range(80):
+            for _ in range(120):
                 if proc.poll() is not None:
+                    raise RuntimeError("Audio mixer exited")
+                if OUTPUT.is_fifo() and NATIVE.is_socket():
+                    MARKER.write_text(str(NATIVE.stat().st_ino))
                     break
-                if output.is_fifo() and native.is_socket():
-                    marker.write_text(str(native.stat().st_ino))
-                    stream(proc, output, folder)
-                    return
-                time.sleep(0.05)
-            raise RuntimeError("No output device")
+                time.sleep(0.04)
+            else:
+                raise RuntimeError("No output device")
+            idle = time.monotonic()
+            while proc.poll() is None:
+                if locked("active.lock"):
+                    idle = time.monotonic()
+                elif time.monotonic() - idle > 25:
+                    break
+                time.sleep(1)
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -187,8 +221,86 @@ def serve(folder=RUNTIME, run=None, cache=arcade.CACHE, base=arcade.DATA):
                     proc.wait()
 
 
+class Mixer:
+    def __init__(self):
+        self.checked = 0
+
+    def poll(self):
+        now = time.monotonic()
+        if now - self.checked >= 1:
+            if not locked("mixer.lock") or not owned():
+                return 1
+            self.checked = now
+        return None
+
+
+def serve():
+    with (RUNTIME / "active.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not locked("mixer.lock"):
+            subprocess.Popen(
+                [sys.executable, "-B", __file__, "--sink"],
+                start_new_session=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        for _ in range(140):
+            if locked("mixer.lock") and owned() and OUTPUT.is_fifo():
+                stream(Mixer(), OUTPUT, RUNTIME)
+                return
+            time.sleep(0.05)
+        raise RuntimeError("Playback did not start")
+
+
+def playback_command(binaries, label, rate, channels):
+    if label not in ("left", "right", "speech", "music") or (rate, channels) not in (
+        (16000, 1),
+        (22050, 1),
+        (24000, 1),
+        (48000, 2),
+    ):
+        raise ValueError("Unknown audio source")
+    return [
+        binaries / "pacat",
+        "--playback",
+        "--raw",
+        "--device=stean",
+        "--format=s16le",
+        f"--rate={rate}",
+        f"--channels={channels}",
+        "--latency-msec=75",
+        "--process-time-msec=15",
+        "--client-name=Stean Deck",
+        "--stream-name=Stean " + label.title(),
+    ]
+
+
+def player(args):
+    if not owned() or not locked("mixer.lock"):
+        raise RuntimeError("No managed output")
+    paths = roots()
+    _, env = sink(paths, RUN, OUTPUT)
+    bins = paths[-1] / "usr/bin"
+    if args == ["--level"]:
+        command = [bins / "pactl", "-f", "json", "list", "sinks"]
+    else:
+        _, label, rate, channels = args
+        command = playback_command(bins, label, int(rate), int(channels))
+    os.execve(command[0], command, env)
+
+
 if __name__ == "__main__":
     try:
-        serve()
+        validate()
+        args = sys.argv[1:]
+        if not args:
+            serve()
+        elif args == ["--sink"]:
+            run_sink()
+        elif args[0] == "--player" or args == ["--level"]:
+            player(args)
+        else:
+            sys.exit(2)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         sys.exit(1)
