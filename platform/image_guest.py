@@ -104,6 +104,23 @@ def legacy_directory(path, base, meta):
     )
 
 
+def legacy_file(path, base, meta):
+    """Adopt a packaged source file only when the original tree is retained."""
+    mode = stat.S_IMODE(meta.st_mode)
+    return (
+        base == APP
+        and path.relative_to(base).parts[0] in ("modules", "platform", "profiles")
+        and stat.S_ISREG(meta.st_mode)
+        and (meta.st_uid, meta.st_gid) == (1000, 1000)
+        and meta.st_nlink == 1
+        and mode in (0o644, 0o755)
+        and (
+            (base / ".persistent-workstation").is_file()
+            or BACKUP.with_name("stean-original.tgz").is_file()
+        )
+    )
+
+
 def check_parent(path, base, owner, migrate=False):
     if not path.exists() and not path.is_symlink():
         return
@@ -157,10 +174,25 @@ def install(stream, digest, base, owner=0):
                     if directory not in parents:
                         check_parent(directory, base, owner, migrate=True)
                         parents.add(directory)
-                if target.is_symlink() or (
-                    target.exists() and target.stat().st_uid != owner
-                ):
+                if target.is_symlink():
                     raise ValueError(f"Unmanaged image destination at {target}")
+                if target.exists():
+                    meta = target.lstat()
+                    if meta.st_uid != owner:
+                        if not legacy_file(target, base, meta):
+                            raise ValueError(
+                                f"Unmanaged image destination at {target}"
+                            )
+                        fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW)
+                        try:
+                            opened = os.fstat(fd)
+                            if opened.st_ino != meta.st_ino:
+                                raise ValueError(
+                                    "Image destination changed during migration"
+                                )
+                            os.fchown(fd, owner, owner)
+                        finally:
+                            os.close(fd)
                 source.parent.mkdir(parents=True, exist_ok=True)
                 with archive.extractfile(entry) as content, source.open("xb") as out:
                     shutil.copyfileobj(content, out)

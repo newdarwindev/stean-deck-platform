@@ -182,6 +182,21 @@ class ImageTests(unittest.TestCase):
             (self.root / ".persistent-workstation").unlink()
             (self.root / "stean-original.tgz").write_bytes(b"retained rollback")
             self.assertTrue(guest.legacy_directory(path, self.root, meta))
+            file_meta = SimpleNamespace(
+                st_uid=1000,
+                st_gid=1000,
+                st_mode=stat.S_IFREG | 0o644,
+                st_nlink=1,
+            )
+            self.assertTrue(
+                guest.legacy_file(
+                    self.root / "modules/desktop/console.py", self.root, file_meta
+                )
+            )
+            file_meta.st_mode = stat.S_IFREG | 0o600
+            self.assertFalse(
+                guest.legacy_file(self.root / "modules/desktop/console.py", self.root, file_meta)
+            )
             for name in ("guide", "modules-other", "packaged", "state"):
                 self.assertFalse(
                     guest.legacy_directory(self.root / name, self.root, meta)
