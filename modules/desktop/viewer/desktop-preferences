@@ -3,9 +3,6 @@ set -euo pipefail
 # xfdesktop --reload is a headless configuration command.
 export NO_AT_BRIDGE=1
 
-# Keep the virtual display available even while nobody is using the host console.
-xset s off -dpms
-
 # Strix follows its actual host console. Keep the portable viewer default.
 if [[ ! -e /opt/stean/.persistent-workstation ]]; then
     output=$(xrandr --query | awk '$2 == "connected" && $3 == "primary" {print $1; exit}')
@@ -31,7 +28,7 @@ dark_rgba() {
 # This VM is a persistent console, including when its host workspace is hidden.
 xset s off
 xset s noblank
-xset -dpms
+if LC_ALL=C xset q | grep -q 'DPMS is Enabled'; then xset -dpms; fi
 set_pref xfce4-power-manager /xfce4-power-manager/dpms-enabled bool false
 set_pref xfce4-screensaver /saver/enabled bool false
 set_pref xfce4-screensaver /saver/idle-activation/enabled bool false
@@ -45,12 +42,16 @@ if [[ -e /opt/stean/.persistent-workstation ]]; then
     if [[ $(hostname -s) != kiosk ]]; then
         python3 -B /opt/stean/modules/desktop/media/panel.py
     fi
+    # Lima sets its own theme. Preserve Stean focus before running it and
+    # serialize any concurrent focus update until our theme is back in place.
+    exec 8>"/run/user/$(id -u)/stean-frame.lock"
+    flock -x -w 5 8
+    previous=$(xfconf-query -c xfwm4 -p /general/theme || :)
     bash /opt/stean/packaged/lima-remote-desktop/desktop-preferences.sh
     python3 -B /opt/stean/modules/desktop/viewer/capture.py bind
     if [[ $(hostname -s) != kiosk ]]; then
         # Adwaita-dark as a name alone silently falls back to light GTK controls
         # on both distributions. Use GTK's bundled dark resource explicitly.
-        previous=$(xfconf-query -c xfwm4 -p /general/theme || :)
         if theme=$(python3 -B /opt/stean/modules/desktop/viewer/tones.py panel); then
             set_pref xsettings /Net/ThemeName string "$theme"
             if [[ -f "$HOME/.themes/$theme/xfwm4/.stean" ]]; then
@@ -65,6 +66,7 @@ if [[ -e /opt/stean/.persistent-workstation ]]; then
             set_pref xfce4-panel "/panels/panel-$id/background-style" uint 0
         done
     fi
+    flock -u 8
     exit 0
 fi
 set_pref xsettings /Net/ThemeName string Adwaita-dark

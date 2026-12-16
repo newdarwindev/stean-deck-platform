@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import subprocess
+import os
 import sys
 import tempfile
 import unittest
@@ -79,6 +80,60 @@ class Focus(unittest.TestCase):
             relay.update(rows, 0)
             self.assertEqual(popen.call_count, 3)
             self.assertTrue(popen.call_args.args[0][-1].endswith(" quiet"))
+
+    def test_reapplying_lima_preferences_preserves_quiet_guest_and_skips_missing_dpms(
+        self,
+    ):
+        # Exercise the real order of the shell script, including the pinned
+        # upstream program's deliberate selection of its own theme.
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "modules/desktop/viewer/desktop-preferences"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            (home / ".persistent-workstation").touch()
+            upstream = home / "packaged/lima-remote-desktop/desktop-preferences.sh"
+            upstream.parent.mkdir(parents=True)
+            upstream.write_text('echo "Lima Dark" > "$HOME/theme"')
+            for theme in [THEME, REST]:
+                dest = home / ".themes" / theme / "xfwm4"
+                dest.mkdir(parents=True)
+                (dest / ".stean").touch()
+            body = (
+                source.read_text()
+                .replace("/opt/stean", d)
+                .replace("/run/user/$(id -u)", d)
+            )
+            commands = r"""
+hostname() { echo left; }
+xset() {
+    case "$1" in
+        q) echo "Server does not have the DPMS Extension" ;;
+        -dpms) exit 20 ;;
+    esac
+}
+flock() { :; }
+python3() { if [[ "$*" == *"tones.py panel" ]]; then echo 'Stean Monitor'; fi; }
+xfconf-query() {
+    if [[ "$*" == *"/general/theme"* ]]; then
+        if [[ "$*" == *" -s "* ]]; then
+            printf '%s' "${!#}" > "$HOME/theme"
+        else
+            cat "$HOME/theme"
+        fi
+    fi
+}
+"""
+            for before in (REST, THEME):
+                (home / "theme").write_text(before)
+                subprocess.run(
+                    ["bash", "-c", commands + body],
+                    env=dict(os.environ, HOME=d),
+                    check=True,
+                    capture_output=True,
+                )
+                self.assertEqual((home / "theme").read_text(), before)
 
     def test_only_xrdp_bus_may_recolour_the_managed_theme(self):
         with (

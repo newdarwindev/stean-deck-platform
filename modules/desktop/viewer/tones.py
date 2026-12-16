@@ -1,5 +1,6 @@
 """Shared colours for the Stean chrome, following the pinned Langfuse Monitor."""
 
+import fcntl
 import os
 import re
 from pathlib import Path
@@ -141,7 +142,9 @@ if __name__ == "__main__":
         install(Path.home(), name)
         print(THEME)
     elif name in ("left", "right") and sys.argv[1:] in (["selected"], ["quiet"]):
-        set_focus(sys.argv[1] == "selected")
+        with Path(f"/run/user/{os.getuid()}/stean-frame.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            set_focus(sys.argv[1] == "selected")
     elif sys.argv[1:] == ["tmux"]:
         print(ACCENT[name], TINT[name], BORDER[name])
     else:
