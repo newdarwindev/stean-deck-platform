@@ -43,6 +43,29 @@ class DashboardTests(unittest.TestCase):
                 resolve(dict(job, **{key: "mismatch"})), "unverified association", key
             )
 
+    def test_runner_slot_status_includes_repository_before_job_state(self):
+        data = json.loads(FIXTURE.read_text())
+        job = data["jobs"][1]
+        runner = data["runners"][1]
+        row = dict(
+            id="fixture-resource-1",
+            repository=job["repository"],
+            requested_job=job["id"],
+            phase="destroyed",
+            runner_name=runner["name"],
+            details=json.dumps(dict(run=[job["run_id"], job["run_attempt"]])),
+        )
+        result = association(
+            "inactive",
+            row["id"],
+            row,
+            job,
+            job,
+            runner,
+        )
+        self.assertIn(job["repository"] + " · completed", result)
+        self.assertIn(job["name"], result)
+
     def test_receipt_provenance_missing_phases_and_cohorts(self):
         data = model()
         project = data["runspindle"]

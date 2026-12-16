@@ -12,7 +12,14 @@ sys.path[:0] = [str(BASE), str(BASE / "right")]
 from agent_activity import read_row
 from desktop import apps
 from layout import positions, target_frames
-from observer import draw_docker, draw_podman, draw_cluster, draw_logs, throughput
+from observer import (
+    draw_docker,
+    draw_podman,
+    draw_cluster,
+    draw_logs,
+    runner_inventory,
+    throughput,
+)
 import observe
 import terminal_window
 import journal_view
@@ -21,6 +28,23 @@ from terminal_view import fit, Screen
 
 
 class ObserverTests(unittest.TestCase):
+    def test_compact_system_pane_includes_live_runner_repository_and_completion(self):
+        with patch(
+            "observer.run",
+            side_effect=(
+                "Slot 0  completed · success · Verify the job disk checksum",
+                "stean/checks  0 PRs  0 issues\n1/1 repositories checked",
+            ),
+        ):
+            self.assertEqual(
+                runner_inventory(),
+                {
+                    "stean/checks": (
+                        "completed · success · Verify the job disk checksum"
+                    )
+                },
+            )
+
     def test_left_rail_and_workspace_geometry(self):
         for width, height in (
             (636, 572),

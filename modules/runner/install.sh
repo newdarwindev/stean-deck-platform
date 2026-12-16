@@ -91,6 +91,7 @@ fi
 systemctl daemon-reload
 systemctl enable stean-runner
 systemctl restart stean-runner
+bash /opt/stean/modules/runner/provider.sh
 
 # Exercise each container runtime with the same small offline fixture.
 content=$(mktemp -d "$root/image/container.XXXXXX")

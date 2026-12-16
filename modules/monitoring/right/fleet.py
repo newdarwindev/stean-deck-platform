@@ -63,12 +63,14 @@ def association(state, resource_id, row, event, job, runner):
     if row["phase"] == "destroyed":
         if state != "inactive" or job["status"] != "completed" or not job["conclusion"]:
             return "unverified association"
-        return "completed · " + event["name"] + " · " + job["conclusion"]
-    return (
-        ("assigned" if live and job["runner_id"] else "reserved")
-        + " · "
-        + event["name"]
-    )
+        return (
+            job["repository"]
+            + " · completed · "
+            + event["name"]
+            + " · "
+            + job["conclusion"]
+        )
+    return f"{job['repository']} · {'assigned' if live and job['runner_id'] else 'reserved'} · {event['name']}"
 
 
 def slot_line(slot, data):

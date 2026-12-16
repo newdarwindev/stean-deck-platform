@@ -139,7 +139,7 @@ def draw_podman(view, data):
 
 
 def system_units():
-    return system(
+    items = system(
         [
             "k3s",
             "docker",
@@ -151,6 +151,32 @@ def system_units():
             "xrdp",
         ]
     )
+    items.update(runner_inventory())
+    return items
+
+
+def runner_inventory():
+    """Expose the live runner repository and completion in the compact overview."""
+    script = ROOT / "modules/runner/view.py"
+    jobs = run(sys.executable, str(script), timeout=3)
+    repositories = run(sys.executable, str(script), "--repositories", timeout=3)
+    if not jobs or not repositories:
+        return {}
+    repository = next(
+        (
+            line.split()[0]
+            for line in repositories.splitlines()
+            if line.strip() and "repositories checked" not in line
+        ),
+        None,
+    )
+    completed = next(
+        (line.strip() for line in jobs.splitlines() if " completed " in line), None
+    )
+    if not repository or not completed:
+        return {}
+    status = completed.split("completed", 1)[1].strip()
+    return {repository: "completed " + status}
 
 
 def user_units():

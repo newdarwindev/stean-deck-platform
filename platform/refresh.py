@@ -158,6 +158,11 @@ def reconcile_homarr():
     remote("left", "sudo python3 /opt/stean/modules/workloads/homarr.py", timeout=120)
 
 
+def reconcile_runner_fixture_api():
+    """Keep the right guest's read-only runner dashboard data source available."""
+    remote("right", "sudo bash /opt/stean/modules/runner/provider.sh")
+
+
 def migrate_launcher():
     """Retire only the pre-systemd launcher and its direct, known console child."""
     if (
@@ -345,6 +350,7 @@ def main():
             )
         reconcile_telemetry()
         reconcile_homarr()
+        reconcile_runner_fixture_api()
         launchers()
         reconcile_ui()
         require(fingerprint(ROOT) == original, "Source changed during deployment")
