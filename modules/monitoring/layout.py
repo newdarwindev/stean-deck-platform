@@ -76,6 +76,13 @@ def place(wid, origin, frame):
     if "_NET_WM_STATE_FULLSCREEN" in props:
         # F11 is a deliberate operator request, including small native TUIs.
         return True
+    if "_NET_WM_STATE_SHADED" in props:
+        # A managed dashboard pane cannot be tiled while Xfwm has rolled it
+        # into its title bar. Restore it and let the next pass place it.
+        subprocess.run(
+            ["wmctrl", "-ir", wid, "-b", "remove,shaded"], check=True
+        )
+        return False
     if "_NET_WM_STATE_MAXIMIZED_" in props:
         subprocess.run(
             ["wmctrl", "-ir", wid, "-b", "remove,maximized_vert,maximized_horz"],
