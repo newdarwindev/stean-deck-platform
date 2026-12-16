@@ -153,6 +153,11 @@ def reconcile_telemetry():
     publish(marker, version)
 
 
+def reconcile_homarr():
+    """Add the pinned overview widget while preserving existing board layout."""
+    remote("left", "sudo python3 /opt/stean/modules/workloads/homarr.py", timeout=120)
+
+
 def migrate_launcher():
     """Retire only the pre-systemd launcher and its direct, known console child."""
     if (
@@ -339,6 +344,7 @@ def main():
                 role, "sudo bash /opt/stean/modules/telemetry/source.sh --retire-timer"
             )
         reconcile_telemetry()
+        reconcile_homarr()
         launchers()
         reconcile_ui()
         require(fingerprint(ROOT) == original, "Source changed during deployment")

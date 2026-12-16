@@ -43,6 +43,18 @@ class RetainedInstallation(unittest.TestCase):
             wait_kvm(2, lambda *args: False, delays.append)
         self.assertEqual(sum(delays), 3)
 
+    def test_refresh_reconciles_homarr_without_replacing_the_board(self):
+        spec = importlib.util.spec_from_file_location(
+            "retained_refresh_homarr", ROOT / "platform/refresh.py"
+        )
+        refresh = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(refresh)
+        with patch.object(refresh, "remote") as remote:
+            refresh.reconcile_homarr()
+        remote.assert_called_once_with(
+            "left", "sudo python3 /opt/stean/modules/workloads/homarr.py", timeout=120
+        )
+
     def test_guest_start_and_update_share_physical_reserve(self):
         gib = 1024**3
         host = self.profile["host"]
