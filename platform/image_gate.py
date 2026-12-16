@@ -167,7 +167,10 @@ ip -4 addr show dev lab0 | grep -Fq 'inet {spec["ip"]}/'
         if role in ("left", "right"):
             remote(
                 role,
-                """test "$(sudo -Hu operator tmux -N -L stean-shell list-keys -T root | grep -c '/desktop/target/pad.py')" = 10""",
+                """systemctl is-active --quiet xrdp-sesman
+grep -qx KillDisconnected=false /etc/xrdp/sesman.ini
+grep -qx DisconnectedTimeLimit=0 /etc/xrdp/sesman.ini
+test "$(sudo -Hu operator tmux -N -L stean-shell list-keys -T root | grep -c '/desktop/target/pad.py')" = 10""",
             )
             if deep:
                 for key in ("fixture_pad", "statusline"):

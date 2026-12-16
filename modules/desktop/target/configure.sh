@@ -86,7 +86,11 @@ exec dbus-run-session -- xfce4-session
 SH
 chown operator:operator /home/operator/.xsession
 chmod 0755 /home/operator/.xsession
-sed -i -e 's/^KillDisconnected=.*/KillDisconnected=true/I' -e 's/^DisconnectedTimeLimit=.*/DisconnectedTimeLimit=60/I' /etc/xrdp/sesman.ini
+if [[ $role == kiosk ]]; then
+    sed -i -e 's/^KillDisconnected=.*/KillDisconnected=true/I' -e 's/^DisconnectedTimeLimit=.*/DisconnectedTimeLimit=60/I' /etc/xrdp/sesman.ini
+else
+    sed -i -e 's/^KillDisconnected=.*/KillDisconnected=false/I' -e 's/^DisconnectedTimeLimit=.*/DisconnectedTimeLimit=0/I' /etc/xrdp/sesman.ini
+fi
 systemctl enable xrdp
 if $unit_changed || [[ $(sha256sum /etc/xrdp/sesman.ini) != "$old_sessions" || $(sha256sum /etc/xrdp/xrdp.ini) != "$old_ini" ]]; then
     systemctl restart xrdp-sesman xrdp
