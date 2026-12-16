@@ -80,7 +80,7 @@ def cached(row, directory):
     return path
 
 
-def install(role, remote, cache):
+def probe_command(role):
     probe = "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk"
     if role != "kiosk":
         probe += "; gi.require_version('Vte', '2.91'); from gi.repository import Vte"
@@ -94,6 +94,12 @@ def install(role, remote, cache):
         check += " && test -s /usr/lib/xorg/modules/input/libinput_drv.so && test -x /usr/bin/xinput"
     if kali:
         check += " && dpkg-query -W -f='${db:Status-Status}\\n' fonts-lato fonts-liberation fonts-firacode fonts-cantarell | grep -cx installed | grep -qx 4"
+    return check
+
+
+def install(role, remote, cache):
+    check = probe_command(role)
+    kali = role in ("left", "right")
     if remote(role, f"({check}) 2>/dev/null && echo available || true") == "available":
         return
     if remote(

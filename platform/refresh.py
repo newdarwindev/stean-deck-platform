@@ -8,15 +8,12 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 
 from fingerprint import fingerprint
-from payload import write_payload
+from images import Images, tracked
 import ui_deps
 import audio_packages
-import ui_packages
-import fixture_guide
 from qualify import ROOT, qualify, receipt, require
 
 from guest import PROFILE, PROFILE_PATH, STATE, run, service, ssh, start, wait_guest
@@ -52,15 +49,6 @@ def digest(paths):
             path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest()
         )
     return sha.hexdigest()
-
-
-def tracked():
-    return [
-        ROOT / name
-        for name in subprocess.check_output(
-            ["git", "ls-files", "modules", "platform", "profiles"], cwd=ROOT, text=True
-        ).splitlines()
-    ]
 
 
 def reconcile_guests(baseline):
@@ -99,90 +87,11 @@ def reconcile_guests(baseline):
     )
 
 
-def push_files(role, files, prefix):
-    with tempfile.TemporaryFile() as stream:
-        write_payload(stream, files)
-        stream.seek(0)
-        ssh(
-            ROLES[role]["ssh"],
-            f"sudo install -d -m 0755 {prefix} && sudo sh -ec 'umask 022; tar xzpf - --no-same-owner -C {prefix}'",
-            stdin=stream,
-            timeout=120,
-        )
-
-
-def verify_package(role, files):
-    checks = "".join(
-        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {name}\n"
-        for name, p in files.items()
-    )
-    remote(role, "cd /opt/stean && sha256sum -c --quiet", checks.encode())
-
-
 def install_package():
-    docs = fixture_guide.verified(STATE / "cache/fixture-guide", fingerprint(ROOT))
-    files = {str(p.relative_to(ROOT)): p for p in tracked()}
-    fonts = {}
-    for name, pin in json.loads((ROOT / "platform/fonts.json").read_text()).items():
-        path = STATE / "cache" / name
-        if path.exists():
-            require(
-                hashlib.sha256(path.read_bytes()).hexdigest() == pin,
-                f"Bad font digest {name}",
-            )
-            fonts[name] = path
-    for name in (
-        "dejavu/DejaVuSans.ttf",
-        "dejavu/DejaVuSans-Bold.ttf",
-        "dejavu/DejaVuSansMono.ttf",
-        "dejavu/DejaVuSansMono-Bold.ttf",
-        "noto/NotoColorEmoji.ttf",
-    ):
-        path = Path("/usr/share/fonts/truetype") / name
-        if path.exists():
-            fonts[path.name] = path
-    require(
-        {"OpenMoji-black-glyf.ttf", "SymbolsNerdFontMono-Regular.ttf"} <= fonts.keys(),
-        "Stage the pinned Lima fonts from the controller",
-    )
-    require("NotoColorEmoji.ttf" in fonts, "Install fonts-noto-color-emoji on the host")
+    images = Images(STATE, PROFILE, build=True)
+    images.describe()
     for role in ROLES:
-        remote(
-            role,
-            """cd /opt/stean
-if ! sudo test -e /opt/stean/.persistent-workstation; then
-  sudo sh -ec 'umask 077; test -f /var/backups/stean-original.tgz ||
-    (tar czf /var/backups/stean-original.new modules platform profiles &&
-    mv /var/backups/stean-original.new /var/backups/stean-original.tgz)'
-fi""",
-        )
-        ui = ui_packages.for_guest(STATE, role)
-        payload = {**files, **ui}
-        if role in ("left", "right"):
-            payload.update(docs)
-        elif role == "viewer":
-            payload.update({name: docs[name] for name in fixture_guide.VIEWER})
-        push_files(role, payload, "/opt/stean")
-        verify_package(role, payload)
-        remote(role, "sudo touch /opt/stean/.persistent-workstation")
-        font_root = "/usr/local/share/fonts/stean"
-        font_id = digest(fonts.values())
-        if remote(role, f"cat {font_root}/.version 2>/dev/null || true") != font_id:
-            push_files(role, fonts, font_root)
-            remote(
-                role,
-                f"sudo chmod 0644 {font_root}/*.ttf; sudo fc-cache -f {font_root}; "
-                f"echo {font_id} | sudo tee {font_root}/.version >/dev/null",
-            )
-        checks = "".join(
-            f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {name}\n"
-            for name, p in fonts.items()
-        )
-        remote(role, f"cd {font_root} && sha256sum -c --quiet", checks.encode())
-        print(
-            f"{role}: {len(files)} files and {len(ui)} UI dependencies verified, {len(fonts)} fonts",
-            flush=True,
-        )
+        images.apply(role, remote)
 
 
 # The only changes across this migration remove canned writes and relabel usage.
@@ -322,31 +231,37 @@ def reconcile_ui():
                 )
     run("bash", ROOT / "modules/workloads/install-ui.sh")
     version = digest(
-        ROOT / p
-        for p in (
-            "modules/desktop/workspace.py",
-            "modules/hypervisor/guest.py",
-            "modules/telemetry/fixtures/arcade.py",
-            "modules/telemetry/fixtures/arcade-lock.json",
-            "modules/telemetry/fixtures/tts/index.json",
-            "modules/telemetry/mock_sites.py",
-            "modules/telemetry/fixtures/spindle/index.json",
-            "modules/telemetry/fixtures/mlabs/index.json",
-            "modules/desktop/media/playback.py",
-            "modules/desktop/media/objects.py",
-            "modules/desktop/viewer/previews.py",
-            "platform/ubuntu-media.json",
-            "modules/desktop/media/guest_audio.py",
-            "modules/desktop/media/acquire.py",
-            "modules/desktop/media/speech.py",
-            "modules/desktop/console.py",
-            "modules/desktop/pad_input.py",
-            "modules/desktop/viewer/controller_input.py",
-            "modules/guide/guide_catalog.py",
-            "modules/desktop/placement.py",
-            "modules/workloads/install-ui.sh",
-            "platform/capacity.py",
-        )
+        [
+            ROOT / p
+            for p in (
+                "modules/desktop/workspace.py",
+                "modules/hypervisor/guest.py",
+                "modules/telemetry/fixtures/arcade.py",
+                "modules/telemetry/fixtures/arcade-lock.json",
+                "modules/telemetry/fixtures/tts/index.json",
+                "modules/telemetry/mock_sites.py",
+                "modules/telemetry/fixtures/spindle/index.json",
+                "modules/telemetry/fixtures/mlabs/index.json",
+                "modules/desktop/media/playback.py",
+                "modules/desktop/media/objects.py",
+                "modules/desktop/viewer/previews.py",
+                "platform/ubuntu-media.json",
+                "modules/desktop/media/guest_audio.py",
+                "modules/desktop/media/acquire.py",
+                "modules/desktop/media/speech.py",
+                "modules/desktop/console.py",
+                "modules/desktop/pad_input.py",
+                "modules/desktop/viewer/controller_input.py",
+                "modules/guide/guide_catalog.py",
+                "modules/desktop/placement.py",
+                "modules/workloads/install-ui.sh",
+                "platform/capacity.py",
+            )
+        ]
+        + [
+            STATE / "cache/fixture-guide/fixtures.json",
+            STATE / "cache/fixture-guide/stean-controller.pdf",
+        ]
     )
     marker = STATE / "host-ui.sha256"
     if not marker.exists() or marker.read_text() != version:

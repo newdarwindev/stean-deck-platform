@@ -392,6 +392,12 @@ if __name__ == "__main__":
         from bazzite_gate import verify as verify_bazzite
 
         report = verify_bazzite()
+    if (STATE / "cache/workstation-images/manifest.json").exists() or PROFILE.get(
+        "host", {}
+    ).get("os") == "kali":
+        import image_gate
+
+        report["workstationImages"] = image_gate.verify(STATE, PROFILE, guest)
     path = STATE / "acceptance.json"
     tmp = path.with_suffix(".new")
     tmp.write_text(json.dumps(report, indent=2) + "\n")

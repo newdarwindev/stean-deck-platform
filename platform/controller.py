@@ -160,6 +160,8 @@ def main(action):
     directory = PERSISTENT if platform == "kali" else PORTABLE
     script = {
         "target": "python3 platform/refresh.py",
+        "images": "python3 platform/image_gate.py --build",
+        "verify-images": "python3 platform/image_gate.py --verify",
         "launch": "python3 platform/launch_viewer.py",
         "verify-cost": "python3 tests/mock_check.py --interactive",
         "simulate-codex": "python3 tests/mock_check.py",

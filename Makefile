@@ -18,6 +18,9 @@ export SDP_STATE := $(STATE)
 .PHONY: qualify verify-target verify-input verify-displays refresh bootstrap-guard
 qualify:
 	@$(PYTHON) platform/controller.py qualify
+.PHONY: images verify-images
+images verify-images:
+	@$(PYTHON) platform/controller.py $@
 .PHONY: verify-cost
 verify-cost:
 	@$(PYTHON) platform/controller.py verify-cost

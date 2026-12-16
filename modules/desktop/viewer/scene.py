@@ -63,7 +63,8 @@ def launch():
     active = x.intern_atom("_NET_ACTIVE_WINDOW")
     app = x.intern_atom("_STEAN_LAUNCH")
     name = x.intern_atom("_NET_WM_NAME")
-    keys = previews.lookup(json.loads(previews.GUIDE.read_bytes()))
+    keys = {}
+    revision = None
     root.change_attributes(event_mask=X.PropertyChangeMask)
     window = None
 
@@ -90,6 +91,17 @@ def launch():
         title = prop(name)
         if not tag:
             tag = PANEL_TITLES.get(title, "")
+        # The controller may publish a new map while an Xfce session is alive.
+        # Re-read on a recognized switch only, keeping the old map on failure.
+        nonlocal keys, revision
+        try:
+            meta = previews.GUIDE.stat()
+            stamp = meta.st_ino, meta.st_mtime_ns
+            if revision != stamp:
+                keys = previews.lookup(json.loads(previews.GUIDE.read_bytes()))
+                revision = stamp
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
         return previews.resolve(keys, tag, title)
 
     def photograph(w, key):
