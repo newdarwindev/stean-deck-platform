@@ -1,4 +1,4 @@
-"""Each remote Workbench starts an interactive Codex with a hello prompt."""
+"""Each remote Workbench attaches to its Codex tmux session."""
 
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ LAUNCHER = ROOT / "modules/desktop/viewer/remote-ssh-session"
 
 
 class RemoteSSHSessionTests(unittest.TestCase):
-    def test_launches_codex_interactively_with_hi_for_each_guest(self):
+    def test_launches_codex_with_hi_inside_the_managed_tmux_session(self):
         for machine in ("rdp-left", "rdp-right"):
             with self.subTest(machine=machine), tempfile.TemporaryDirectory() as temp:
                 folder = Path(temp)
@@ -33,7 +33,18 @@ class RemoteSSHSessionTests(unittest.TestCase):
                 )
                 args = capture.read_text().splitlines()
                 self.assertIn("-t", args)
-                self.assertEqual(args[-3:], [machine, "/usr/local/bin/codex", "hi"])
+                self.assertEqual(args[-2], machine)
+                self.assertIn("-L stean-shell new-session -A", args[-1])
+                self.assertIn("-s codex-workbench -n Codex", args[-1])
+                self.assertIn("/usr/local/bin/codex hi", args[-1])
+
+    def test_rejects_unknown_remote_targets(self):
+        result = subprocess.run(
+            ["bash", str(LAUNCHER), "other"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.assertEqual(result.returncode, 2)
 
 
 if __name__ == "__main__":
