@@ -126,6 +126,17 @@ def sample(cutoff):
 
 
 def submit(guest, role, port, payload):
+    guest(
+        role,
+        f"""for attempt in $(seq 1 12); do
+    status=$(curl -sS --connect-timeout 1 --max-time 2 -o /dev/null \
+        -w '%{{http_code}}' http://127.0.0.1:{port}/v1/traces 2>/dev/null || true)
+    if [ "$status" = 405 ]; then exit 0; fi
+    sleep 1
+done
+exit 1""",
+        timeout=40,
+    )
     result = guest(
         role,
         "curl -fsS --max-time 10 -H 'Content-Type: application/json' "
