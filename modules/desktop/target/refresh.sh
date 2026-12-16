@@ -190,7 +190,17 @@ if [[ "$role" == left ]] && as_operator systemctl --user is-active --quiet stean
     as_operator systemctl --user start stean-langfuse
 fi
 if [[ "$role" != kiosk ]]; then
-    as_operator systemctl --user enable --now stean-monitor-tmux stean-shell
+    tmux_unit=$(as_operator systemctl --user show stean-monitor-tmux.service -p FragmentPath --value 2>/dev/null || true)
+    if [[ "$tmux_unit" == /run/user/*/systemd/transient/* ]]; then
+        # Keep a live transient tmux server and its attached Codex clients.
+        # Install the persistent boot link; the manager loads it on next start.
+        wants=/home/operator/.config/systemd/user/default.target.wants
+        install -d -m 0755 -o operator -g operator "$wants"
+        as_operator ln -sfn /etc/systemd/user/stean-monitor-tmux.service "$wants/stean-monitor-tmux.service"
+        as_operator systemctl --user enable --now stean-shell
+    else
+        as_operator systemctl --user enable --now stean-monitor-tmux stean-shell
+    fi
     if as_operator tmux -N -L stean-shell has-session -t =terminal 2>/dev/null; then
         as_operator tmux -N -L stean-shell source-file "$base/desktop/target/pad.conf"
     fi

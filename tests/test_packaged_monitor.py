@@ -338,6 +338,10 @@ class MonitorTests(unittest.TestCase):
             refresh.index("bash \"$base/monitoring/left/install-health.sh\""),
             refresh.index("bash \"$base/monitoring/left/install-graphs.sh\""),
         )
+        self.assertIn("/run/user/*/systemd/transient/*", refresh)
+        self.assertIn(
+            "ln -sfn /etc/systemd/user/stean-monitor-tmux.service", refresh
+        )
 
 
 if __name__ == "__main__":
