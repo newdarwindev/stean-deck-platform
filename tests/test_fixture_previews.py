@@ -163,6 +163,7 @@ class Previews(unittest.TestCase):
         with self.assertRaises(ValueError):
             scene.encode(mock, Mock())
         small.get_pixels.return_value = bytes(range(20))
+        small.get_has_alpha.return_value = False
         small.save_to_bufferv.side_effect = [
             (True, b"0" * (p.MAX_SIZE + 1)),
             (True, FAKE),
@@ -181,6 +182,24 @@ class Previews(unittest.TestCase):
         for blob in (FAKE, jpeg((50, 112)), jpeg((1025, 400)), jpeg((200, 801))):
             with self.assertRaises((ValueError, OSError)):
                 objects.normalize(blob)
+
+    def test_argb_terminal_composited_before_jpeg(self):
+        source = Mock()
+        source.get_width.return_value = 944
+        source.get_height.return_value = 760
+        source.get_has_alpha.return_value = True
+        source.scale_simple.return_value.get_pixels.return_value = bytes(range(20))
+        pixbuf = Mock()
+        target = pixbuf.Pixbuf.new.return_value
+        target.save_to_bufferv.return_value = (True, FAKE)
+        self.assertEqual(scene.encode(source, pixbuf), FAKE)
+        pixbuf.Pixbuf.new.assert_called_once_with(
+            pixbuf.Colorspace.RGB, False, 8, 944, 760
+        )
+        source.composite.assert_called_once_with(
+            target, 0, 0, 944, 760, 0.0, 0.0, 1.0, 1.0, pixbuf.InterpType.NEAREST, 255
+        )
+        source.save_to_bufferv.assert_not_called()
 
     def test_nonblocking_dispatch_never_uses_viewer_as_source(self):
         store = self.store()

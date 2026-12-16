@@ -34,6 +34,16 @@ def encode(pixels, Pixbuf):
         pixels = pixels.scale_simple(
             int(width * k), int(height * k), Pixbuf.InterpType.BILINEAR
         )
+    # Terminals and a number of GTK clients use a 32-bit ARGB visual.
+    # Glycin refuses to encode a JPEG from RGBA, even for fully opaque pixels.
+    if pixels.get_has_alpha():
+        w, h = pixels.get_width(), pixels.get_height()
+        rgb = Pixbuf.Pixbuf.new(Pixbuf.Colorspace.RGB, False, 8, w, h)
+        rgb.fill(0x0B1325FF)
+        pixels.composite(
+            rgb, 0, 0, w, h, 0.0, 0.0, 1.0, 1.0, Pixbuf.InterpType.NEAREST, 255
+        )
+        pixels = rgb
     for quality in ("89", "78", "60"):
         raw = pixels.save_to_bufferv("jpeg", ["quality"], [quality])[1]
         if len(raw) <= previews.MAX_SIZE:
