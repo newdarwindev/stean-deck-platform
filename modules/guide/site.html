@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Stean Deck · Fixture guide</title>
+<style>
+:root{--bg:#0b1322;--panel:#121f34;--line:#2d415d;--muted:#a7bad1;--copy:#edf4ff;--accent:#7de2e2;font-family:"Inter","Cantarell","DejaVu Sans",system-ui,sans-serif;color:var(--copy);background:var(--bg);font-size:15px}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+body{max-width:1400px;padding:0 clamp(14px,3vw,48px) 30px;margin:auto}
+button,input{color:inherit;font:inherit}
+button{background:none;text-align:left;border:none;padding:0;cursor:pointer}
+input{background:#0d1829;border:1px solid #445977;border-radius:8px;padding:10px 12px;min-width:0;width:100%}
+input::placeholder{color:#99aec6}
+button:focus-visible,input:focus-visible,.key:focus{outline:2px solid #63dbfa;outline-offset:2px}
+code,b,kbd,.counter,.brand,.caps{font-family:"JetBrainsMono Nerd Font Mono","DejaVu Sans Mono",ui-monospace,monospace}
+header,footer,.spread,.unit,.seq,.bar,.duo,.actions,.legend,.brand{display:flex;align-items:center;gap:9px}
+header,footer,.spread{justify-content:space-between}
+header{padding:22px 0 18px;border-bottom:1px solid var(--line);margin-bottom:24px;gap:20px}
+.brand,.caps{font-size:.74rem;letter-spacing:.105em;font-weight:700;color:var(--accent);text-transform:uppercase}
+.mark{background:linear-gradient(90deg,#89e6ef 0 46%,transparent 46% 54%,#c2adff 54%);width:22px;height:15px;border-bottom:4px solid #6bb5fa;border-radius:3px}
+h1{font-size:clamp(1.65rem,3vw,2.35rem);line-height:1.14;letter-spacing:-.045em;margin-top:6px}
+.search{position:relative;width:min(43%,406px)}
+.search input{padding-right:32px;background:var(--panel)}
+.search kbd{position:absolute;right:13px;top:10px;font-size:14px;color:var(--muted);pointer-events:none}
+main{display:grid;grid-template-columns:clamp(290px,30vw,400px) minmax(0,1fr);gap:clamp(18px,3.3vw,48px);align-items:start}
+.rail{position:sticky;top:12px;min-width:0}
+#desk{border-radius:18px;background:radial-gradient(ellipse at 55% 40%,#253755,#142139 70%);border:1px solid #304665;padding:18px 18px 14px}
+#desk svg{display:block;width:100%;max-height:199px;margin:13px 0}
+.key{cursor:pointer;outline-offset:4px}
+.key:hover,.key.on,.key:focus-visible{filter:drop-shadow(0 0 6px #ffffff9e) brightness(1.15)}
+.chooser{display:flex;align-items:center;background:#0d1729;border-radius:10px;gap:3px;padding:3px}
+.chooser button{padding:5px 11px;font-weight:700;font-size:.88rem;border-radius:7px;color:var(--muted)}
+.chooser button[aria-pressed=true]{background:var(--c);color:#101d30}
+.sub{color:var(--muted);font-size:.88rem;line-height:1.5}
+.rail .sub{font-size:.82rem}
+.actions{gap:6px;align-items:stretch;margin-top:13px}
+.action{border:1px solid #415574;color:#e6efff;border-radius:8px;padding:8px 11px;font-size:.81rem;text-align:center;font-weight:600}
+.action:hover,.action[aria-pressed=true]{background:#244565;border-color:#76cadf}
+.action:disabled{opacity:.42;cursor:default}
+.actions .action{flex:1}
+.seq{gap:4px;flex-shrink:0;white-space:nowrap}
+kbd.cap{display:inline-grid;place-items:center;font-size:.85rem;font-weight:800;color:#101c32;background:var(--c,#b8e5ff);height:1.55rem;width:1.55rem;border-radius:6px;line-height:1}
+.cap[data-val=A],.cap[data-val=B]{border-radius:50%}
+.ticket{margin-top:15px;padding:16px;background:#12233a;border:1px solid var(--line);border-radius:14px}
+.ticket .bar{min-height:25px;justify-content:space-between}
+.ticket h3{font-size:1.02rem;margin:12px 0 6px}
+.ticket code{display:block;overflow-wrap:anywhere;color:#9af2d4;white-space:pre-wrap;font-size:1.04rem;padding:12px 0 8px;user-select:all}
+.ticket input{margin-top:10px}
+.ticket .copy{width:100%;color:#0c2631;background:#83edda;border:none;padding:11px;margin:10px 0;font-weight:800}
+.ticket .copy:hover{background:#b9fff1}
+.attn{color:#ffce77;font-weight:600}
+#focusHelp{margin-bottom:1px}
+#content{min-width:0}
+#guidehead{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px}
+h2{font-size:1.24rem;letter-spacing:-.02em}
+#description{margin:6px 0 16px}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 25px}
+.group{min-width:0}
+.group h3{display:flex;align-items:center;gap:10px;font-size:.86rem;letter-spacing:.035em;color:var(--group,#aacedc);padding:10px 0;border-bottom:1px solid var(--line)}
+.group h3 button{font-weight:700;display:flex;align-items:center;gap:9px}
+.entry{display:flex;align-items:center;gap:13px;border-bottom:1px solid #24354f;width:100%;padding:12px 6px;transition:background .1s}
+.entry:hover,.group h3 button:hover,.entry.chosen{background:#19324d}
+.entry.chosen{box-shadow:inset 3px 0 var(--accent)}
+.entry code{display:block;color:#f1f7ff;font-size:.97rem;font-weight:700;overflow-wrap:anywhere}
+.entry small{display:block;margin-top:3px;font-size:.79rem;line-height:1.35;color:#b5c6d9;overflow-wrap:anywhere}
+.entry .counter{margin-left:auto;font-size:.75rem;color:#b1c6dd}
+.entry .copytext{flex:1;min-width:0}
+#grid.full{grid-template-columns:minmax(0,1fr)}
+.full .entry{padding:11px 10px}
+.full .entry .seq{min-width:9.2rem}
+#clear{display:none}
+.crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.crumbs .action{padding:6px 9px;font-size:.77rem}
+footer{margin-top:26px;padding:16px 0;border-top:1px solid var(--line);gap:16px;flex-wrap:wrap}
+[hidden]{display:none!important}
+@media(min-width:1100px){.entry{padding:15px 8px}.group h3{padding:13px 0}.entry code{font-size:1.07rem}.entry small{font-size:.86rem}}
+@media(max-width:1000px){:root{font-size:14px}body{padding:0 18px 18px}main{grid-template-columns:279px minmax(0,1fr);gap:20px}#desk{padding:12px}#grid{gap:14px}.entry{padding:10px 1px;gap:9px}.entry .seq{gap:3px}.entry .counter{display:none}header{padding:16px 0;margin-bottom:17px}.ticket{margin-top:10px;padding:13px}}
+@media(min-width:701px) and (max-width:829px){#grid{grid-template-columns:1fr}.rail{position:static}.entry{padding:8px}.entry .counter{display:block}}
+@media(max-width:700px){main{display:block}.rail{position:static;display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:16px}.ticket{margin:0}.search{width:48%}.search kbd{display:none}header{gap:10px}.brand{letter-spacing:.04em;font-size:.7rem}body{padding:0 12px 16px}.entry .counter{display:none}#desk .caps{font-size:.7rem}.full .entry .seq{min-width:auto}.action{padding:7px 9px}}
+@media(max-width:544px){header{align-items:stretch;flex-direction:column;margin-bottom:10px}.search{width:100%}.rail{display:block}#desk svg{width:68%;max-height:140px;margin:7px auto}.ticket{margin-top:9px}.ticket h3{margin:8px 0 4px}#grid{grid-template-columns:1fr 1fr;gap:16px 10px}.entry{align-items:flex-start;flex-direction:column;gap:5px;padding:9px 3px}.full .entry{flex-direction:row;gap:10px;padding:12px 3px}kbd.cap{width:1.35rem;height:1.35rem;font-size:.78rem}.rail .sub{font-size:.85rem}#desk .actions{margin-top:7px}#focusHelp{text-align:center}.entry code{font-size:.9rem}}
+@media(max-height:660px)and (min-width:700px){#desk svg{height:113px;margin:6px 0}.rail{position:static}.entry{padding:8px 4px}.group h3{padding:6px 0}header{padding:10px 0;margin-bottom:12px}.ticket{padding:10px}.ticket h3{margin-top:6px}}
+</style>
+</head>
+<body>
+<header>
+<div><span class="brand"><i class="mark"></i> Stean Deck / <span id="count"></span></span><h1>Fixture guide</h1></div>
+<label class="search"><input type="search" autocomplete="off" id="search" placeholder="Find a command or topic" aria-label="Search fixtures"><kbd>/</kbd></label>
+</header>
+<main>
+<aside class="rail">
+<div id="desk">
+<div class="spread"><span class="caps">Guide focus</span><div class="chooser"><button data-key="L" aria-pressed="true">L · Left</button><button data-key="R" aria-pressed="false">R · Right</button></div></div>
+@PAD@
+<p class="sub" id="focusHelp"></p>
+<div class="actions"><button class="action" id="back">Back</button><button class="action" data-key="Start">Reset</button><button class="action" data-route="Z">Z · Quick</button></div>
+</div>
+<div class="ticket" id="choice" aria-live="polite"></div>
+</aside>
+<section id="content">
+<div id="crumbs" class="crumbs"></div>
+<div id="guidehead"><h2 id="title"></h2><button class="action" data-key="Start" id="all">All families</button></div>
+<p class="sub" id="description"></p>
+<div id="grid"></div>
+</section>
+</main>
+<footer class="sub"><span>Use the arrows, A B X Y and Z. Start resets. Backspace goes back.</span><span>Only the Copy button writes to the clipboard.</span></footer>
+<script id="catalog" type="application/json">@DATA@</script>
+<script>
+@SCRIPT@
+</script>
+</body>
+</html>

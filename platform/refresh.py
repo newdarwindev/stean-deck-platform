@@ -15,6 +15,7 @@ from fingerprint import fingerprint
 from payload import write_payload
 import ui_deps
 import ui_packages
+import fixture_guide
 from qualify import ROOT, qualify, receipt, require
 
 from guest import PROFILE, PROFILE_PATH, STATE, run, service, ssh, start, wait_guest
@@ -118,6 +119,7 @@ def verify_package(role, files):
 
 
 def install_package():
+    docs = fixture_guide.verified(STATE / "cache/fixture-guide", fingerprint(ROOT))
     files = {str(p.relative_to(ROOT)): p for p in tracked()}
     fonts = {}
     for name, pin in json.loads((ROOT / "platform/fonts.json").read_text()).items():
@@ -155,6 +157,8 @@ fi""",
         )
         ui = ui_packages.for_guest(STATE, role)
         payload = {**files, **ui}
+        if role in ("left", "right"):
+            payload.update(docs)
         push_files(role, payload, "/opt/stean")
         verify_package(role, payload)
         remote(role, "sudo touch /opt/stean/.persistent-workstation")

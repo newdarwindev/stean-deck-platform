@@ -89,3 +89,7 @@ launch:
 .PHONY: simulate-codex
 simulate-codex:
 	@bash platform/simulate-codex.sh
+
+.PHONY: guide
+guide:
+	@PYTHON="$(PYTHON)" bash modules/guide/build.sh

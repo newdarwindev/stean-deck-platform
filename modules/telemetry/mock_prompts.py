@@ -58,16 +58,18 @@ def table(labels, rows):
     return "\n".join("| " + " | ".join(row) + " |" for row in [*header, *rows])
 
 
+GROUPS = (
+    ("Work", ("dash", "viewer", "sh", "langfuse")),
+    ("Sites", ("spindle", "mlabs", "gh", "gha")),
+    ("Play", ("game", "ss", "js", "elisp")),
+    ("Create", ("img", "tts", "hi", "card")),
+)
+
+
 def family_map(books):
     """Keep the selected families visible at the bottom of a short Codex pane."""
-    groups = (
-        ("Work", ("dash", "viewer", "sh", "langfuse")),
-        ("Sites", ("spindle", "mlabs", "gh", "gha")),
-        ("Play", ("game", "ss", "js", "elisp")),
-        ("Create", ("img", "tts", "hi", "card")),
-    )
     lines = []
-    for label, keys in groups:
+    for label, keys in GROUPS:
         commands = " ".join("." + key for key in keys if key in books)
         if commands:
             lines.append(f"**{label}** `{commands}`")

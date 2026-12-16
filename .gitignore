@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 .state/
 .ruff_cache/
+
+# Reproducible fixture guide and private local rendering checks.
+/output/
+/tmp/pdfs/

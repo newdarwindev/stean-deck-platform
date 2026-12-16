@@ -1,5 +1,9 @@
 # Stean Deck Platform
 
+**[Download the fixture guide (PDF)](https://newdarwindev.github.io/stean-deck-platform/stean-fixtures.pdf)** · **[Browse the interactive button map](https://newdarwindev.github.io/stean-deck-platform/)**
+
+![Fixture guide](https://github.com/newdarwindev/stean-deck-platform/actions/workflows/fixture-guide.yml/badge.svg) [Fixture guide](https://github.com/newdarwindev/stean-deck-platform/actions/workflows/fixture-guide.yml)
+
 An isolated monitoring workstation for Bazzite. One viewer presents two live RDP desktops and a shared two-pane SSH terminal. The targets run separate Kubernetes clusters. A fourth guest provides a kiosk desktop inside the left session.
 
 | Guest | Allocation | Workloads |

@@ -14,6 +14,7 @@ sys.path[:0] = [str(ROOT / "modules/hypervisor"), str(ROOT / "platform")]
 from lab_profile import load_profile
 from fingerprint import fingerprint
 import ui_packages
+import fixture_guide
 
 SSH = [
     "ssh",
@@ -61,6 +62,7 @@ def synchronize(ssh, profile):
             "Commit the controller changes before updating the persistent installation"
         )
     rev = output("git", "rev-parse", "HEAD")
+    documents = fixture_guide.payload(fingerprint(ROOT))
     # Do not reset or rsync over a working tree. Stage a clean, committed copy
     # on the registered data volume, qualify it, then fast-forward only.
     command = f"""set -eu
@@ -90,6 +92,13 @@ test "$(python3 platform/fingerprint.py)" = {fingerprint(ROOT)}
         run(["git", "bundle", "create", "-", "HEAD"], stdout=bundle)
         bundle.seek(0)
         run([*ssh, command], stdin=bundle)
+    run(
+        [
+            *ssh,
+            f"set -eu; cd {PERSISTENT}; SDP_PROFILE={profile} python3 platform/fixture_guide.py --receive",
+        ],
+        input=documents,
+    )
     with ui_packages.bundle() as payload:
         run(
             [

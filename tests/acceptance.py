@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "modules/hypervisor"), str(ROOT / "platform")]
 from framebuffer import inspect as inspect_framebuffer
 from fingerprint import fingerprint
+import fixture_guide
 from xrdp import ACTIVE, WINDOWS
 from guest import PROFILE, STATE, ssh
 
@@ -365,6 +366,9 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
 
     return {
         "browsers": browsers,
+        "fixtureGuideSHA256": fixture_guide.verify_guests(
+            STATE / "cache/fixture-guide", fingerprint(ROOT), guest
+        ),
         "testedAt": datetime.now(timezone.utc).isoformat(),
         "sourceSHA256": fingerprint(ROOT),
         "guests": guests,
