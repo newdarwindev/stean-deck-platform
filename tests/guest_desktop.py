@@ -74,10 +74,9 @@ def interaction():
 
     def click_environment(target, count=1):
         # The Bazzite RDP workspace is 636x572. On this compact Gtk layout the
-        # environment chips occupy the right side of the second controls row;
-        # the old x=84,y=36 click hit the activity chart instead. Scale the
-        # two known chips with the live monitor frame so the check works at
-        # the Deck's built-in remote resolution.
+        # environment chips occupy the right side of the compact controls row;
+        # scale the known chips with the live frame so the check works at the
+        # Deck's built-in remote resolution and with the controls sidebar open.
         x, y, width, height = actual_frame(window)
         left, _, top, _ = extents(window)
         horizontal = {"codex-cli-direct": 0.50, "default": 0.70}.get(target)
@@ -87,7 +86,7 @@ def interaction():
             "xdotool",
             "mousemove",
             str(x + left + int(width * horizontal)),
-            str(y + top + int(height * 0.30)),
+            str(y + top + int(height * 0.275)),
             "click",
             "--repeat",
             str(count),
