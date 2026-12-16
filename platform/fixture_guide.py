@@ -13,6 +13,7 @@ from fingerprint import fingerprint
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {
     "index.html": ("html", b"<!doctype html>"),
+    "fixtures.json": ("html", b'{"version":1,"bindings":{'),
     "stean-fixtures.pdf": ("pdf", b"%PDF-"),
 }
 LIMIT = 4 * 1024 * 1024

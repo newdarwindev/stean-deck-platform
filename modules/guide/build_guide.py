@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 
 from controller_art import COLORS, svg
-from guide_catalog import BASE, commands, map_data
+from guide_catalog import BASE, button_map, commands, map_data
 
 ROOT = BASE.parents[1]
 
@@ -56,10 +56,16 @@ def build(destination):
     with tempfile.TemporaryDirectory(dir=root) as folder:
         book = Path(folder) / "stean-fixtures.pdf"
         web = Path(folder) / "index.html"
+        mapping = Path(folder) / "fixtures.json"
+        mapping.write_text(
+            json.dumps(button_map(data), ensure_ascii=False, separators=(",", ":"))
+            + "\n",
+            encoding="utf-8",
+        )
         web.write_text(page, encoding="utf-8")
         count = Book(book, data).build()
         check(book, page, data, count)
-        for name, file in (("html", web), ("pdf", book)):
+        for name, file in (("html", web), ("pdf", book), ("html", mapping)):
             target = root / name / file.name
             target.parent.mkdir(parents=True, exist_ok=True)
             file.replace(target)

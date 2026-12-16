@@ -12,7 +12,7 @@ from unittest.mock import Mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "modules/guide"), str(ROOT / "platform")]
 from build_guide import website
-from guide_catalog import map_data, commands, FIXTURES
+from guide_catalog import button_map, map_data, commands, FIXTURES
 import fixture_guide
 from mock_prompts import direct_reply, contents
 
@@ -68,9 +68,24 @@ class Guide(unittest.TestCase):
         for btn in "ABXY↑→↓←LRZ":
             self.assertIn(f'data-key="{btn}"', site)
 
-    def test_publish_only_the_two_bound_files_and_verify_both_guests(self):
+    def test_machine_readable_map_preserves_exact_prompts_and_button_order(self):
+        data = button_map(self.data)
+        self.assertEqual(data["version"], 1)
+        self.assertEqual(
+            list(data["bindings"].items()),
+            [(i["buttons"], i["cmd"]) for i in self.rows],
+        )
+        self.assertEqual(data["bindings"]["ZA"], "..")
+        for key in "↑→←↓Z":
+            self.assertIn(key, data["hints"])
+        for key in data["hints"]:
+            self.assertTrue(any(code.startswith(key) for code in data["bindings"]), key)
+            self.assertNotIn(key, data["bindings"])
+
+    def test_publish_only_the_bound_files_and_verify_both_guests(self):
         parts = {
             "index.html": b"<!doctype html><p>offline</p>",
+            "fixtures.json": b'{"version":1,"bindings":{"ZA":".."}}',
             "stean-fixtures.pdf": b"%PDF-1",
         }
         payload = fixture_guide.encode("new", parts)
@@ -83,7 +98,8 @@ class Guide(unittest.TestCase):
                 [call.args[0] for call in guest.call_args_list], ["left", "right"]
             )
             self.assertEqual(
-                set(hashes), {"guide/index.html", "guide/stean-fixtures.pdf"}
+                set(hashes),
+                {"guide/index.html", "guide/stean-fixtures.pdf", "guide/fixtures.json"},
             )
             for data, source in [
                 (payload[:-1], "new"),

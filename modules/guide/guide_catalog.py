@@ -42,7 +42,7 @@ CHAPTERS = {
     ),
     "viewer": (
         "Ubuntu Viewer",
-        "Copy the answer into the Viewer's own terminal. Start with .viewer install.",
+        "Copy the answer into the Viewer terminal. Setup runs at login.",
         [
             (
                 "Setup and inspection",
@@ -398,6 +398,29 @@ def map_data():
         shortcuts=shortcut,
         count=sum(map(len, books.values())),
         routes=len(used),
+    )
+
+
+def button_map(data):
+    hints = {"Z": "Guide"}
+    for chapter in data["chapters"]:
+        family = chapter["buttons"]
+        hints[family[0]] = chapter["group"]
+        hints[family] = "." + chapter["key"]
+        for part in chapter["sections"]:
+            hints[part["buttons"]] = part["name"]
+            if chapter["key"] == "card":
+                prefix = part["buttons"][:-1]
+                hints.setdefault(prefix, part["name"] + " …")
+            if chapter["key"] == "ss":
+                for row in part["rows"]:
+                    hints[row["buttons"][:-1]] = row["cmd"].split()[1]
+        if chapter["controls"]:
+            hints[family + "←"] = "Window"
+    return dict(
+        version=1,
+        bindings={row["buttons"]: row["cmd"] for row in commands(data)},
+        hints=hints,
     )
 
 

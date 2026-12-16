@@ -1,6 +1,6 @@
 # Stean Deck Platform
 
-**[Download the fixture guide (PDF)](https://newdarwindev.github.io/stean-deck-platform/stean-fixtures.pdf)** · **[Browse the interactive button map](https://newdarwindev.github.io/stean-deck-platform/)**
+**[Download the fixture guide (PDF)](https://newdarwindev.github.io/stean-deck-platform/stean-fixtures.pdf)** · **[Browse the interactive button map](https://newdarwindev.github.io/stean-deck-platform/)** · [Gamepad JSON](https://newdarwindev.github.io/stean-deck-platform/fixtures.json)
 
 ![Fixture guide](https://github.com/newdarwindev/stean-deck-platform/actions/workflows/fixture-guide.yml/badge.svg) [Fixture guide](https://github.com/newdarwindev/stean-deck-platform/actions/workflows/fixture-guide.yml)
 
