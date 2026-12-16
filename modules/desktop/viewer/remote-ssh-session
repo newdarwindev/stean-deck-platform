@@ -5,7 +5,8 @@ machine=$1
 printf 'Connecting to %s over SSH\n' "$machine"
 while :; do
     result=0
-    ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=8 -o ServerAliveInterval=30 "$machine" || result=$?
+    ssh -t -o StrictHostKeyChecking=yes -o ConnectTimeout=8 -o ServerAliveInterval=30 \
+        "$machine" /usr/local/bin/codex hi || result=$?
     if [[ $result != 255 ]]; then exit "$result"; fi
     sleep 3
 done
