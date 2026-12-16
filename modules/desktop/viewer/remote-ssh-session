@@ -7,7 +7,7 @@ case "$machine" in
     *) exit 2 ;;
 esac
 printf 'Connecting to %s over SSH\n' "$machine"
-remote_command="if ! /usr/bin/tmux -N -L stean-shell has-session -t '=codex-workbench' 2>/dev/null; then /usr/bin/tmux -N -u -L stean-shell new-session -d -s codex-workbench -n Codex '/usr/local/bin/codex hi'; fi; exec /usr/bin/tmux -N -u -L stean-shell attach-session -t '=codex-workbench'"
+remote_command="if ! /usr/bin/tmux -N -L stean-shell has-session -t '=codex-workbench' 2>/dev/null; then /usr/bin/tmux -N -u -L stean-shell new-session -d -s codex-workbench -n Codex '/usr/local/bin/codex --cd /home/operator hi'; fi; exec /usr/bin/tmux -N -u -L stean-shell attach-session -t '=codex-workbench'"
 while :; do
     result=0
     ssh -t -o StrictHostKeyChecking=yes -o ConnectTimeout=8 -o ServerAliveInterval=30 \
