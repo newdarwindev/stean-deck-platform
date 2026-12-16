@@ -120,7 +120,9 @@ def check(role, prefix):
     previous = re.search(r"^\s+(\d+x\d+)\s+[^\n]*\*", geometry, re.MULTILINE).group(1)
     result = {"initialMode": previous, "kernel": run("uname", "-r")}
     mode_path = Path("/home/operator/.config/stean/console-mode")
-    original_mode = mode_path.read_text().strip() if mode_path.exists() else None
+    original_mode = (
+        (mode_path.read_text().strip() or None) if mode_path.exists() else None
+    )
 
     def select(mode):
         x("python3", "/opt/stean/modules/monitoring/console.py", "left", "--mode", mode)
