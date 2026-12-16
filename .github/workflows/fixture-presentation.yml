@@ -21,7 +21,7 @@ jobs:
         run: |
           python3 -m pip install -r modules/guide/requirements.txt
           make presentation
-          python3 -B tests/check_presentation.py
+          python3 -B tests/check_presentation.py --slides-only
           mkdir projection
           cp output/pdf/stean-controller.pdf output/html/fixtures.json projection/
       - name: Export the PDF together with its exact page index

@@ -21,7 +21,7 @@ def entries(tree):
             yield item
 
 
-def check(folder):
+def check(folder, slides_only=False):
     data = json.loads((folder / "html/fixtures.json").read_bytes())
     book = folder / "pdf/stean-controller.pdf"
     assert data.pop("pdfSHA256") == hashlib.sha256(book.read_bytes()).hexdigest()
@@ -35,14 +35,16 @@ def check(folder):
     ids = {p.indirect_reference.idnum: index for index, p in enumerate(reader.pages, 1)}
     links = 0
     external = set()
-    handbook = PdfReader(folder / "pdf/stean-fixtures.pdf")
-    book_urls = {
-        item.get_object()["/A"]["/URI"]
-        for p in handbook.pages
-        for item in p.get("/Annots", [])
-        if "/A" in item.get_object()
-    }
-    assert book_urls == {GUIDE_URL + name for name in data["paths"].values()}
+    expected_urls = {data["url"] + name for name in data["paths"].values()}
+    if not slides_only:
+        handbook = PdfReader(folder / "pdf/stean-fixtures.pdf")
+        book_urls = {
+            item.get_object()["/A"]["/URI"]
+            for p in handbook.pages
+            for item in p.get("/Annots", [])
+            if "/A" in item.get_object()
+        }
+        assert book_urls == expected_urls
     for seq, index in pages.items():
         page = reader.pages[index - 1]
         assert list(page.mediabox) == [0, 0, 1280, 720]
@@ -67,11 +69,17 @@ def check(folder):
         expected.extend(n for k, n in pages.items() if k and k[:-1] == seq)
         assert Counter(dests) == Counter(expected), (seq, dests, expected)
         links += len(dests)
-    assert external == book_urls
+    assert external == expected_urls
     print(
-        f"Verified {len(book_urls)} permanent links in both PDFs,  {len(pages)} slides and bookmarks, {links} internal links, {len(data['bindings'])} exact prompts."
+        f"Verified {len(external)} permanent links, {len(pages)} slides and bookmarks, {links} internal links, {len(data['bindings'])} exact prompts."
     )
 
 
 if __name__ == "__main__":
-    check(ROOT / "output")
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--slides-only", action="store_true")
+    parser.add_argument("--folder", type=Path, default=ROOT / "output")
+    opts = parser.parse_args()
+    check(opts.folder, opts.slides_only)

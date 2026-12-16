@@ -35,6 +35,9 @@ jobs:
           python3 -m unittest discover -s tests -p test_fixture_guide.py
           make handbook
           test -s public/fixtures.json && test -s public/stean-controller.pdf
+          cp public/fixtures.json output/html/
+          cp public/stean-controller.pdf output/pdf/
+          python3 -B tests/check_presentation.py
           cp output/html/index.html output/pdf/stean-fixtures.pdf public/
       - name: Keep a downloadable copy
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
