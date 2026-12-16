@@ -15,6 +15,14 @@ MODE = SETTINGS / "console-mode"
 MODES = ("auto", "compact", "expanded")
 
 
+def current_area():
+    """Return None while a busy graphical seat temporarily misses its query."""
+    try:
+        return display_area()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def panels(role, width, height):
     if role == "right":
         configs = [(BASE / "right/console.conf", min(480, width - 24), "Stean Resources")]
@@ -55,7 +63,10 @@ def run(role):
     signal.signal(signal.SIGTERM, stop)
     try:
         while True:
-            area = display_area()
+            area = current_area()
+            if area is None:
+                time.sleep(3)
+                continue
             wanted = panels(role, *area[2:])
             state = area, wanted
             if state != current or any(child.poll() is not None for child in children):
