@@ -153,12 +153,37 @@ def receipt(state):
     return accepted
 
 
-def desktop():
+def desktop(portable=False):
     env = dict(
         item.split("=", 1)
         for item in output("systemctl", "--user", "show-environment").splitlines()
         if "=" in item
     )
+    if portable:
+        # KDE may expose a native Wayland session without XWayland or wmctrl.
+        # The portable console uses GTK monitor geometry, not Xfwm placement.
+        for key in (
+            "DISPLAY",
+            "WAYLAND_DISPLAY",
+            "XAUTHORITY",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "XDG_RUNTIME_DIR",
+        ):
+            if env.get(key):
+                os.environ[key] = env[key]
+        require(
+            env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"),
+            "Sign into the portable desktop as the SSH user",
+        )
+        return json.loads(
+            output(
+                "/usr/bin/python3",
+                "-c",
+                "import json, gi; gi.require_version('Gtk','3.0'); from gi.repository import Gtk, Gdk; "
+                "Gtk.init_check(); display=Gdk.Display.get_default(); "
+                "print(json.dumps([display.get_monitor(i).get_model() or str(i) for i in range(display.get_n_monitors())]))",
+            )
+        )
     require(
         env.get("DISPLAY") and env.get("XDG_SESSION_TYPE", "x11") == "x11",
         "Sign into the X11 desktop as the SSH user",
@@ -209,10 +234,11 @@ def qualify():
         "ssh",
         "ss",
         "rsync",
-        "xrandr",
-        "wmctrl",
-        "xprop",
-        "xdotool",
+        *(
+            ("xrandr", "wmctrl", "xprop", "xdotool")
+            if system == "kali"
+            else ("pw-play",)
+        ),
         "findmnt",
         "fc-match",
     ):
@@ -232,7 +258,7 @@ def qualify():
         "-c",
         "import gi; gi.require_version('GtkVnc', '2.0'); from gi.repository import GtkVnc",
     )
-    screens = desktop()
+    screens = desktop(portable=system == "bazzite")
     require(screens, "No connected outputs on the user desktop")
     active = units()
     require(

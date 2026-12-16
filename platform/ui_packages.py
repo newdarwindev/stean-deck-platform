@@ -195,10 +195,12 @@ def released_files(spec, directory):
     return result
 
 
-def package(stream, directory):
+def package(stream, directory, approved=None):
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.TemporaryDirectory(prefix="stean-ui-") as tmp:
         paths = {}
+        if approved is not None:
+            paths.update(installed_sources(approved))
         for name, spec in manifest().items():
             if spec.get("installed"):
                 continue
@@ -277,13 +279,13 @@ def reference_fonts():
 
 
 @contextmanager
-def bundle():
+def bundle(approved=None):
     cache = (
         Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
         / "stean-deck-platform/git"
     )
     with tempfile.TemporaryFile() as stream:
-        package(stream, cache)
+        package(stream, cache, approved)
         stream.seek(0)
         yield stream
 
@@ -343,10 +345,27 @@ def test_rotation(folder):
             raise ValueError("The packaged log writer did not preserve private bounds")
 
 
-def stage(stream, state):
+def installed_sources(folder):
+    paths = {}
+    for name, pin in files_for(installed=True).items():
+        path = folder / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_uid != os.getuid():
+            raise ValueError("Missing reviewed desktop source " + name)
+        checked(path.read_bytes(), pin, name)
+        paths[name] = path
+    return paths
+
+
+def stage(stream, state, portable=False):
     folder = cache_root(state)
-    receive(stream, folder, files_for())
+    expected = files_for()
+    if portable:
+        expected.update(files_for(installed=True))
+    receive(stream, folder, expected)
     test_rotation(folder)
+    if portable:
+        installed_sources(folder)
+        return
     for name, spec in manifest().items():
         if not spec.get("installed"):
             continue
@@ -381,11 +400,13 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "modules/hypervisor"))
     from guest import STATE, PROFILE
 
-    if (
-        sys.argv[1:] != ["--receive"]
-        or PROFILE.get("host", {}).get("runtime") != "persistent"
-    ):
-        raise SystemExit("Run make target from the controller")
     os.umask(0o077)
-    stage(sys.stdin.buffer, STATE)
-    print("Verified pinned UI packages for " + ", ".join(PROFILE["roles"]))
+    system = PROFILE.get("host", {}).get("os", "bazzite")
+    if sys.argv[1:] == ["--export-installed"] and system == "kali":
+        # A portable controller receives the five reviewed files, never HOME.
+        write_payload(sys.stdout.buffer, installed_sources(cache_root(STATE)))
+    elif sys.argv[1:] == ["--receive"]:
+        stage(sys.stdin.buffer, STATE, portable=system == "bazzite")
+        print("Verified pinned UI packages for " + ", ".join(PROFILE["roles"]))
+    else:
+        raise SystemExit("Run make target from the controller")

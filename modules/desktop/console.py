@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+import os
 import socket
 import sys
 import gi
@@ -14,6 +15,7 @@ from placement import (
     fullscreen_on_secondary_monitor,
     before_mapping,
     accept_input,
+    PortableSize,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hypervisor"))
@@ -49,6 +51,14 @@ def main():
         GLib.timeout_add(450, accept_input, window, workspace)
     elif role == "viewer":
         fullscreen_on_secondary_monitor(window)
+        if (STATE / "cache/workstation-images/manifest.json").is_file():
+            from media import playback
+            from guest import ssh_command
+
+            playback.start(Path(os.environ["XDG_RUNTIME_DIR"]), STATE, PROFILE)
+            size = PortableSize(ssh_command, PROFILE["roles"]["viewer"]["ssh"])
+            window.connect("size-allocate", size.allocate)
+            GLib.timeout_add(500, size.sync)
     else:
         window.set_default_size(1200, 750)
     if role == "viewer" and PROFILE.get("controller") in {"steam", "gamecube"}:

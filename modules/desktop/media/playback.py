@@ -387,7 +387,7 @@ def start(runtime, state, profile, previews=None):
         stream = Stream(
             role,
             state / "cache",
-            profile["host"]["reserveMiB"],
+            profile.get("host", {}).get("reserveMiB", 3072),
             runtime,
             profile,
             master,

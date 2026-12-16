@@ -1,7 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 base=/opt/stean/modules/monitoring
-if [[ ! -e /opt/stean/.persistent-workstation ]]; then
+# A portable direct console and xrdp can be signed in at once. Only xrdp
+# may own the monitoring service and its per-display environment.
+if [[ ! -e /opt/stean/.persistent-workstation || ${XDG_CONFIG_HOME:-} == "$HOME/.config/stean-console" ]]; then
     exec bash "$base/console-desktop.sh"
 fi
 

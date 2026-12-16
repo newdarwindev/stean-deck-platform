@@ -9,7 +9,7 @@ import time
 import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hypervisor"))
-from guest import PROFILE, STATE, ssh
+from guest import PROFILE, STATE, ROOT, ssh
 
 roles = PROFILE["roles"]
 
@@ -28,6 +28,10 @@ def write(name, path, data, user="deck", mode="0600"):
 
 
 def pair():
+    if (STATE / "acceptance.json").exists():
+        raise ValueError(
+            "Existing pairings are preserved. Refresh from the controller."
+        )
     remote(
         "viewer",
         "install -d -m 700 ~/.ssh ~/.config/lima-remote-desktop; test -e ~/.ssh/rdp || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/rdp",
@@ -117,7 +121,9 @@ def pair():
         ) as stream:
             stream.write(secrets.token_hex(32))
     credentials["master"] = master.read_text()
-    remote("viewer", "sudo bash /opt/stean/modules/desktop/viewer/configure.sh")
+    subprocess.run(
+        [sys.executable, ROOT / "platform/refresh.py", "--first-boot"], check=True
+    )
     for attempt in range(45):
         try:
             remote(
@@ -130,8 +136,6 @@ def pair():
             time.sleep(1)
     else:
         raise TimeoutError("Viewer secret service did not accept enrollment")
-    for role in ("left", "right"):
-        remote(role, "sudo bash /opt/stean/modules/monitoring/reconcile-session.sh")
 
 
 if __name__ == "__main__":

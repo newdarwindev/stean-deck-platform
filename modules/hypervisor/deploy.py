@@ -6,7 +6,6 @@ import ipaddress
 import os
 import shlex
 import sys
-import tempfile
 import time
 from network import runtime_units
 
@@ -24,7 +23,12 @@ from guest import (
 )
 
 
-def converge(name, role):
+sys.path.append(str(ROOT / "platform"))
+from images import Images
+from refresh import remote
+
+
+def converge(name, role, images):
     port = role["ssh"]
     base = STATE / ("factory-" + role["os"])
     if not (base / "ready").exists():
@@ -54,25 +58,9 @@ def converge(name, role):
             + " >/dev/null",
             input=entry["content"].encode(),
         )
-    with tempfile.TemporaryFile() as bundle:
-        run(
-            "tar",
-            "-C",
-            ROOT,
-            "--exclude=__pycache__",
-            "-czf",
-            "-",
-            "modules",
-            "profiles",
-            "platform",
-            stdout=bundle,
-        )
-        bundle.seek(0)
-        ssh(
-            port,
-            "sudo install -d /opt/stean && sudo tar xzf - -C /opt/stean",
-            stdin=bundle,
-        )
+    if remote(name, "hostname -s") != name:
+        raise RuntimeError("Mismatched portable guest identity")
+    images.apply(name, remote, fresh=True)
     entries = "".join(f"{r['ip']} {label}\n" for label, r in PROFILE["roles"].items())
     ssh(port, "sudo tee /etc/hosts.stean >/dev/null", input=entries.encode())
     ssh(port, "sudo sh /opt/stean/modules/hypervisor/install-hosts.sh")
@@ -89,6 +77,8 @@ def main(names):
         assert ipaddress.ip_address(role["ip"]) in ipaddress.ip_network(
             PROFILE["subnet"]
         )
+    images = Images(STATE, PROFILE, build=True)
+    images.describe()
     service(
         "switch",
         [sys.executable, ROOT / "modules/hypervisor/switch.py", STATE / "l2.sock"],
@@ -98,7 +88,7 @@ def main(names):
             break
         time.sleep(0.1)
     for name in names:
-        converge(name, PROFILE["roles"][name])
+        converge(name, PROFILE["roles"][name], images)
 
     record = STATE / "installed-profile.new"
     record.write_text(PROFILE_PATH)

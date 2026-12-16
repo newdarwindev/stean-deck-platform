@@ -69,6 +69,7 @@ desktops: bootstrap-guard
 verify:
 	$(PYTHON) tests/acceptance.py
 deploy: preflight
+	@$(PYTHON) platform/guard.py --empty
 	$(MAKE) factories stage
 	$(MAKE) machines
 	$(MAKE) clusters

@@ -92,7 +92,14 @@ systemctl enable --now lightdm.service stean-seat.timer
 as_deck systemctl --user daemon-reload
 marker=/var/lib/stean/managed-viewer
 install -d -m 0700 /var/lib/stean
-if [[ ! -e $marker ]]; then
+if [[ ${2:-} == --first-boot && ! -e $marker ]]; then
+    test -f /opt/stean/.portable-console
+    test -f "$home/.config/lima-remote-desktop/targets.env"
+    as_deck systemctl --user enable --now stean-tmux stean-workbench
+    systemctl set-default graphical.target
+    systemctl restart lightdm
+    touch "$marker"
+elif [[ ! -e $marker ]]; then
     # Retire the old per-login scripts once. A restart of LightDM on the *viewer*
     # is necessary to release their RDP sockets. Never terminate a shared client.
     if as_deck tmux list-clients -t '=remote-ssh' -F '#{client_pid}' 2>/dev/null | awk 'END{exit !(NR>1)}'; then

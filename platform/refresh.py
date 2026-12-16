@@ -206,7 +206,7 @@ def restart_viewer():
     raise RuntimeError("Viewer did not return after migration")
 
 
-def reconcile_ui():
+def reconcile_ui(fresh=False):
     for role in ("kiosk", "left", "right", "viewer"):
         script = (
             ROOT
@@ -217,18 +217,23 @@ def reconcile_ui():
         if script.exists():
             result = remote(
                 role,
-                f"sudo bash /opt/stean/{script.relative_to(ROOT)} {role}",
+                f"sudo bash /opt/stean/{script.relative_to(ROOT)} {role}"
+                + (" --first-boot" if fresh and role == "viewer" else ""),
                 timeout=120,
             )
             if role == "viewer" and "viewer-migration" in result.splitlines():
                 restart_viewer()
-            elif role == "viewer":
+            elif role == "viewer" and not fresh:
                 # The enrollment marker lives in a root-only directory. Run
                 # X11 checks as the desktop user and only the marker test as root.
                 remote(
                     role,
                     "sudo test -e /var/lib/stean/managed-viewer && DISPLAY=:0 python3 /opt/stean/modules/desktop/viewer/input_seat.py --activate",
                 )
+    if PROFILE.get("host", {}).get("runtime") != "persistent":
+        if not fresh:
+            run("bash", ROOT / "modules/workloads/install-ui.sh")
+        return
     run("bash", ROOT / "modules/workloads/install-ui.sh")
     version = digest(
         [
@@ -272,16 +277,53 @@ def reconcile_ui():
         run("systemctl", "--user", "start", "sdp-capacity", "sdp-workspace")
 
 
+def playback_inputs(persistent):
+    sys.path.insert(0, str(ROOT / "modules/desktop"))
+    from media import acquire, speech, objects
+
+    if persistent:
+        objects.stage(STATE / "cache")
+    acquire.audio(STATE / "cache", remote)
+    audio_packages.stage(remote, STATE / "cache")
+    # GPU music images and the live preview bucket belong to Strix.
+    if persistent:
+        speech.stage(STATE / "cache")
+
+
+def launchers():
+    for role in ("left", "right", "viewer"):
+        remote(
+            role,
+            "sudo /opt/stean/modules/desktop/codex_cli.py --install-stean-launcher",
+        )
+    for guest in ROLES:
+        ui_deps.install(guest, remote, STATE / "cache")
+
+
 def main():
     os.umask(0o077)
+    persistent = PROFILE.get("host", {}).get("runtime") == "persistent"
+    fresh = sys.argv[1:] == ["--first-boot"]
     require(
-        PROFILE.get("host", {}).get("runtime") == "persistent",
-        "Select the registered persistent host profile",
+        (persistent and len(sys.argv) == 1)
+        or (not persistent and (fresh or sys.argv[1:] == ["--portable"])),
+        "Select the enrolled runtime or the portable controller",
     )
     os.chdir(ROOT)
     print(json.dumps(qualify(), sort_keys=True), flush=True)
     with (STATE / "deploy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if fresh:
+            require(
+                not (STATE / "acceptance.json").exists()
+                and (STATE / "installed-profile").read_text().strip() == PROFILE_PATH,
+                "Do not re-enroll an existing graphical seat",
+            )
+            Images(STATE, PROFILE)
+            playback_inputs(False)
+            launchers()
+            reconcile_ui(fresh=True)
+            return
         baseline = receipt(STATE)
         from private_logs import restrict_retained
 
@@ -291,26 +333,13 @@ def main():
         if (STATE / "installed-profile").read_text().strip() != PROFILE_PATH:
             publish(STATE / "installed-profile", PROFILE_PATH)
         install_package()
-        sys.path.insert(0, str(ROOT / "modules/desktop"))
-        from media import acquire, speech, objects
-
-        objects.stage(STATE / "cache")
-
-        acquire.audio(STATE / "cache", remote)
-        audio_packages.stage(remote, STATE / "cache")
-        speech.stage(STATE / "cache")
+        playback_inputs(persistent)
         for role in ("left", "right"):
             remote(
                 role, "sudo bash /opt/stean/modules/telemetry/source.sh --retire-timer"
             )
         reconcile_telemetry()
-        for role in ("left", "right", "viewer"):
-            remote(
-                role,
-                "sudo /opt/stean/modules/desktop/codex_cli.py --install-stean-launcher",
-            )
-        for guest in ROLES:
-            ui_deps.install(guest, remote, STATE / "cache")
+        launchers()
         reconcile_ui()
         require(fingerprint(ROOT) == original, "Source changed during deployment")
         run("make", "verify")
@@ -321,7 +350,8 @@ def main():
         require(
             after["sourceSHA256"] == original, "Source does not match the new receipt"
         )
-        run(sys.executable, ROOT / "platform/launch_viewer.py", PROFILE_PATH)
+        if persistent:
+            run(sys.executable, ROOT / "platform/launch_viewer.py", PROFILE_PATH)
 
 
 if __name__ == "__main__":

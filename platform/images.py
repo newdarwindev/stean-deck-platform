@@ -202,6 +202,8 @@ fi""",
                     f"sudo fc-cache -f {PRIVATE_FONT}; echo {digest} | sudo tee {PRIVATE_FONT}/.version >/dev/null",
                 )
             print(f"{role} · {name} · {changes} files updated", flush=True)
+        if self.edition == "bazzite":
+            remote(role, "sudo touch /opt/stean/.portable-console")
         remote(role, "sudo touch /opt/stean/.persistent-workstation")
         self.check(role, remote, install=True)
 

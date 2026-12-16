@@ -386,15 +386,31 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
 
 
 if __name__ == "__main__":
+    managed = (STATE / "cache/workstation-images/manifest.json").exists()
     if PROFILE.get("host", {}).get("os") == "kali":
         report = verify()
+    elif managed:
+        # Only a virgin portable image needs explicit first-turn records.
+        if not (STATE / "acceptance.json").exists():
+            from mock_check import mock_llm
+
+            mock_llm(guest)
+        report = verify()
+        report["portableConsoles"] = {
+            role: json.loads(
+                guest(
+                    role,
+                    f"sudo python3 - {role}",
+                    (ROOT / "tests/guest_console.py").read_bytes(),
+                )
+            )
+            for role in ("left", "right")
+        }
     else:
         from bazzite_gate import verify as verify_bazzite
 
         report = verify_bazzite()
-    if (STATE / "cache/workstation-images/manifest.json").exists() or PROFILE.get(
-        "host", {}
-    ).get("os") == "kali":
+    if managed or PROFILE.get("host", {}).get("os") == "kali":
         import image_gate
 
         report["workstationImages"] = image_gate.verify(STATE, PROFILE, guest)

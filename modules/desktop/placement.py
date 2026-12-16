@@ -3,6 +3,52 @@
 import subprocess
 
 
+class PortableSize:
+    """Coalesce handheld and dock events without blocking the GTK input loop."""
+
+    def __init__(self, command, port):
+        self.command, self.port = command, port
+        self.requested = self.sent = self.inflight = self.child = None
+        self.pending = False
+        self.retry = 0
+
+    def allocate(self, window, allocation):
+        size = allocation.width, allocation.height
+        if 640 <= size[0] <= 8192 and 360 <= size[1] <= 8192 and size != self.requested:
+            self.requested = size
+            self.pending = True
+
+    def sync(self):
+        if self.child is not None:
+            if self.child.poll() is None:
+                return True
+            if self.child.returncode == 0:
+                self.sent = self.inflight
+            else:
+                self.retry = 8
+            self.child = None
+        if self.pending:
+            self.pending = False
+        elif self.retry:
+            self.retry -= 1
+        elif self.requested and self.sent != self.requested:
+            self.inflight = self.requested
+            width, height = self.inflight
+            try:
+                self.child = subprocess.Popen(
+                    self.command(
+                        self.port,
+                        f"DISPLAY=:0 timeout 8 python3 /opt/stean/modules/desktop/viewer/resize.py {width} {height}",
+                        keepalive=True,
+                    ),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                )
+            except OSError:
+                self.retry = 8
+        return True
+
+
 def fullscreen_on_secondary_monitor(window):
     display = window.get_display()
     primary = display.get_primary_monitor() or display.get_monitor_at_point(0, 0)

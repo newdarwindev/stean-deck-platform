@@ -170,7 +170,10 @@ class ImageTests(unittest.TestCase):
 
         meta = SimpleNamespace(st_uid=1000, st_gid=1000, st_mode=stat.S_IFDIR | 0o775)
         path = self.root / "modules/desktop"
-        with patch.object(guest, "APP", self.root):
+        with (
+            patch.object(guest, "APP", self.root),
+            patch.object(guest, "BACKUP", self.root / "backup"),
+        ):
             self.assertFalse(guest.legacy_directory(path, self.root, meta))
             (self.root / ".persistent-workstation").touch()
             self.assertTrue(guest.legacy_directory(path, self.root, meta))

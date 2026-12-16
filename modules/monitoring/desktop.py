@@ -60,6 +60,7 @@ def main():
     if (
         ROLE in ("left", "right")
         and (BASE.parents[1] / ".persistent-workstation").is_file()
+        and not (BASE.parents[1] / ".portable-console").exists()
     ):
         programs["Fixture previews"] = lambda: [
             "python3",

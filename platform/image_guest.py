@@ -95,7 +95,10 @@ def legacy_directory(path, base, meta):
         and stat.S_ISDIR(meta.st_mode)
         and (meta.st_uid, meta.st_gid, stat.S_IMODE(meta.st_mode))
         == (1000, 1000, 0o775)
-        and (base / ".persistent-workstation").is_file()
+        and (
+            (base / ".persistent-workstation").is_file()
+            or BACKUP.with_name("stean-original.tgz").is_file()
+        )
     )
 
 
