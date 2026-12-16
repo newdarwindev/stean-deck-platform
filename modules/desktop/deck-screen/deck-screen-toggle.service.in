@@ -1,0 +1,26 @@
+[Unit]
+Description=Steam Deck Quick Access + R1 display toggle
+PartOf=user@@UID@.service
+After=user@@UID@.service sys-kernel-debug.mount
+StartLimitIntervalSec=0
+
+[Service]
+# Open only the physical Deck gamepad report stream, then drop privileges
+# before executing the listener. hidraw would disconnect the evdev gamepad.
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@UID@/bus
+ExecStart=:/usr/bin/bash -ec 'for d in /sys/bus/hid/devices/0003:28DE:1205.*; do \
+    /usr/bin/grep -qx "HID_UNIQ=@SERIAL@" "$d/uevent" || continue; \
+    /usr/bin/grep -qx "HID_PHYS=.*/input2" "$d/uevent" || continue; \
+    exec /usr/bin/setpriv --reuid=@UID@ --regid=@GID@ --clear-groups --no-new-privs /usr/bin/python3 -IB @HOME@/.local/bin/deck-screen-toggle.py < "/sys/kernel/debug/hid/${d##*/}/events"; \
+    done; exit 1'
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+PrivateTmp=yes
+
+[Install]
+WantedBy=user@@UID@.service

@@ -69,6 +69,14 @@ From the checkout on the controller, run `TARGET_HOST=bazzite make launch`. Sign
 
 Run `TARGET_HOST=bazzite make simulate-codex` to replay four real Codex turns with fixture tool calls and retrieve their exact Langfuse traces. See [mock inference verification](specs/services.md#mock-inference-for-end-to-end-codex-tests).
 
+### Optional display shortcut on Steam Deck
+
+On the Deck's Bazzite GNOME desktop, hold **… (Quick Access)** and tap **R1** to turn the display off. Repeat to turn it back on. The workstation keeps running. GNOME applies the power change to all active displays.
+
+Run `bash modules/desktop/deck-screen/install.sh` from this checkout as the desktop user to install or update the shortcut. It uses sudo to install a system service that starts with your user manager. The service opens the built-in gamepad's kernel HID debug stream, drops privileges and runs the listener as your user. This also works in desktop mouse mode, where the joystick event device can be silent.
+
+Check transitions with `journalctl -u deck-screen-toggle.service -n 10`. Disable the shortcut with `sudo systemctl disable --now deck-screen-toggle.service`.
+
 ## Customize the template
 
 Copy [the Bazzite profile](profiles/bazzite.json) to `profiles/<name>.json` and select it with `SDP_PROFILE=profiles/<name>.json TARGET_HOST=bazzite make target`. The profile defines guest roles, addresses, memory in MiB, disk limits in GiB, vCPUs and loopback SSH ports. Use a separate installation when changing topology. An existing disk keeps its provisioned geometry and identity.
