@@ -38,6 +38,7 @@ async function main() {
       await check("home-"+width);
       for(const key of ["ArrowLeft","x","a","a"]) await page.keyboard.press(key);
       assert.equal(await page.locator("#prompt").textContent(),".js orchard");
+      assert.equal(await page.evaluate(()=>location.hash),"#fixture/js/orchard");
       await page.keyboard.press("r");
       assert.equal(await page.locator(".chooser [aria-pressed=true]").textContent(),"R · Right");
       await check("pick-"+width);
@@ -51,6 +52,7 @@ async function main() {
       const message="I am testing the guest guide.";
       await page.locator("#say").fill(message);
       assert.equal(await page.locator("#prompt").textContent(),".tts lj "+message);
+      assert.equal(await page.evaluate(()=>location.hash),"#fixture/tts/lj");
       await check("speak-"+width);
     }
     await page.setViewportSize({width:944,height:760});
@@ -58,7 +60,13 @@ async function main() {
     assert.equal(await page.locator("#prompt").textContent(),".dash list");
     for(const key of ["Start","Z","↑"])await page.locator('svg [data-key="'+key+'"]').click();
     assert.equal(await page.locator("#prompt").textContent(),"...");
+    await page.evaluate(()=>{location.hash="fixture/js/orchard"});
+    await page.waitForFunction(()=>document.querySelector("#prompt")?.textContent===".js orchard");
+    await page.evaluate(()=>{location.hash="fixture/removed"});
+    await page.waitForFunction(()=>!document.querySelector("#prompt"));
     const count=await page.evaluate(()=>{
+      // Do not flood the browser's URL bar while traversing the entire tree.
+      remember=()=>{};
       speechText="Hello";
       const seen=new Set();
       for(const record of all) {

@@ -4,6 +4,7 @@
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("catalog").textContent);
 const faces = @COLORS@;
+const shapes = @SHAPES@;
 const colors = {Work:"#82e8ef",Sites:"#c5b6ff",Play:"#92e6b9",Create:"#ffca87"};
 const direction = {ArrowUp:"↑",ArrowDown:"↓",ArrowRight:"→",ArrowLeft:"←"};
 const names = {"↑":"Up","↓":"Down","←":"Left","→":"Right"};
@@ -16,10 +17,12 @@ const families = data.chapters;
 const groups = new Map();
 const topics = new Map();
 const lookup = new Map();
+const routes = new Map();
 const esc = text => String(text).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const track = (item,topic) => {
     const entry = {...item,find:(item.cmd+" "+item.title+" "+topic).toLowerCase()};
     lookup.set(entry.buttons,entry);
+    routes.set('#fixture/'+entry.path,entry.buttons);
     all.push(entry);
 };
 data.shortcuts.forEach(s => track(s,"quick"));
@@ -38,7 +41,7 @@ document.querySelectorAll(".chooser button").forEach(b=>b.style.setProperty("--c
 function seq(keys) {
     const alt=Array.from(keys,key=>names[key]||key).join(", ");
     return '<span class="seq" aria-label="'+alt+'">'+ Array.from(keys,k=>
-        '<kbd class="cap" data-val="'+k+'" style="--c:'+(faces[k]||"#b8e5ff")+'">'+k+'</kbd>').join("")+'</span>';
+        '<kbd class="cap" data-val="'+k+'">'+shapes[k]+'</kbd>').join("")+'</span>';
 }
 function button(item,chapter=false) {
     return '<button type="button" class="entry'+(prefix===item.buttons?' chosen':'')+'" data-route="'+item.buttons+'">'+
@@ -66,6 +69,7 @@ function ticket(item,chapter) {
         const tts=item.cmd.startsWith(".tts ") && item.cmd!==".tts list";
         if(tts) extra+='<input maxlength="240" value="'+esc(speechText)+'" aria-label="Text to speak" id="say" placeholder="Type text to speak">';
         extra+='<code id="prompt"></code><button id="copy" class="action copy">Copy command</button>';
+        extra+='<a class="permalink" href="#fixture/'+item.path+'">Permanent link · '+item.path+'</a>';
         if(item.role && item.role!==side.toLowerCase()) {
             body='<strong class="attn">Choose '+esc(item.role)+' manually for this view.</strong>';
         } else {
@@ -149,8 +153,24 @@ function render() {
         grid.innerHTML=Array.from(groups,([k,name])=>prefix && prefix!==k?"":block(name,k,families.filter(c=>c.group===name),true,colors[name])).join("");
     }
 }
+function remember(route) {
+    const item=lookup.get(route);
+    const hash=item?"#fixture/"+item.path:"";
+    if(location.hash!==hash) {
+        // Sample arguments, focus and search text never belong in a shared URL.
+        history.replaceState(null,"",location.href.split("#")[0]+hash);
+    }
+}
+function follow() {
+    const route=routes.get(location.hash);
+    prefix=route||""; query=""; $("search").value="";
+    render();
+    if(!route && location.hash) sub.textContent="Unknown fixture link. Select a family below.";
+    window.scrollTo(0,0);
+}
 function choose(route) {
     if(route && !all.some(e=>e.buttons.startsWith(route))) return;
+    remember(route);
     prefix=route; query="";$("search").value="";
     render();
     window.scrollTo(0,0);
@@ -171,7 +191,7 @@ function press(key) {
     }
 }
 $("back").onclick=()=>press("Back");
-$("search").addEventListener("input",e=>{query=e.target.value;prefix="";render();});
+$("search").addEventListener("input",e=>{query=e.target.value;prefix="";remember("");render();});
 document.addEventListener("click",event=>{
     const b=event.target.closest("[data-route],[data-key]");
     if(!b)return;
@@ -187,4 +207,5 @@ document.addEventListener("keydown",event=>{
     const key=control && ["Enter"," "].includes(event.key)?control.dataset.key:direction[event.key]||(event.key==="Backspace"?"Back":event.key.toUpperCase());
     if(key==="Back"||key==="Start"||/^[ABXYZLR↑←→↓]$/.test(key)){event.preventDefault();press(key);}
 });
-render();
+window.addEventListener("hashchange",follow);
+follow();

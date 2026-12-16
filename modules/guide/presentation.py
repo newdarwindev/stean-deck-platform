@@ -8,8 +8,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from controller_art import art, COLORS, DARK, DIRECTION, NAMES, Paper, WHITE
-from guide_catalog import button_map, commands
+from controller_art import art, COLORS, PRESS, draw_cap, NAMES, Paper, WHITE
+from guide_catalog import button_map, commands, GUIDE_URL
 from print_book import ACCENTS, BOLD, FONT, MONO
 
 W, H = 1280, 720
@@ -19,18 +19,6 @@ STAGE = "#101d34"
 LINE = "#334563"
 GRAY = "#b1c2da"
 CYAN = "#6fe5f2"
-SPOTS = {
-    "A": (468, 120, 42),
-    "B": (422, 142, 30),
-    "Y": (423, 84, 32),
-    "X": (517, 89, 32),
-    "Z": (480, 40, 40),
-    "↑": (219, 154, 22),
-    "→": (249, 184, 22),
-    "↓": (219, 214, 22),
-    "←": (189, 184, 22),
-    "Start": (300, 102, 43),
-}
 GROUPS = dict(zip("↑→←↓Z", ("Work", "Sites", "Play", "Create", "Guide")))
 TITLE = dict(
     zip(
@@ -114,37 +102,15 @@ class Slides:
             thickness=0,
         )
 
-    def key(self, x, y, key, size=45, lit=True):
-        self.box(
-            x,
-            y,
-            size,
-            size,
-            COLORS.get(key, CYAN) if lit else LINE,
-            size * 0.48 if key in "AB" else size * 0.22,
-        )
-        ink = DARK if lit else WHITE
-        if key in DIRECTION:
-            self.c.saveState()
-            self.c.translate(x + size / 2, H - y - size / 2)
-            Paper(self.c).arrow(key, 0, 0, size * 0.29, ink)
-            self.c.restoreState()
-        else:
-            self.txt(
-                x + size / 2,
-                y + 0.71 * size,
-                key,
-                0.58 * size,
-                ink,
-                BOLD,
-                align="center",
-            )
+    def key(self, x, y, key, size=45):
+        draw_cap(self.c, key, x, H - y, size)
 
     def forms(self):
-        # The controller outline and placeholder artwork are drawn once per PDF.
-        self.c.beginForm("controller", 0, -310, 600, 6)
-        art(Paper(self.c))
-        self.c.endForm()
+        # Reuse complete diagrams for each real button contour.
+        for i, key in enumerate([*PRESS, "Start"]):
+            self.c.beginForm("controller" + str(i), -5, -424, 604, 6)
+            art(Paper(self.c), key)
+            self.c.endForm()
         for group in FORM:
             for v in range(9):
                 accent = ACCENTS.get(GROUPS[group], "#c9a4ff")
@@ -257,16 +223,9 @@ class Slides:
             align="right",
         )
         self.c.saveState()
-        self.c.translate(924, H - 104)
-        self.c.scale(0.51, 0.51)
-        self.c.doForm("controller")
-        x, y, r = SPOTS[seq[-1] if seq else "Start"]
-        self.c.setStrokeColor(BASE)
-        self.c.setLineWidth(10)
-        self.c.circle(x, -y, r - 5, stroke=1, fill=0)
-        self.c.setStrokeColor(WHITE)
-        self.c.setLineWidth(5)
-        self.c.circle(x, -y, r - 5, stroke=1, fill=0)
+        self.c.translate(944.5, H - 88)
+        self.c.scale(0.44, 0.44)
+        self.c.doForm("controller" + str(PRESS.index(seq[-1]) if seq else len(PRESS)))
         self.c.restoreState()
         self.txt(935, 294, "BUTTONS IN ORDER", 15, GRAY, BOLD)
         for i, key in enumerate(seq):
@@ -278,12 +237,18 @@ class Slides:
         self.txt(1217, 399, NAMES.get(key, key), 22, WHITE, BOLD, align="right")
         self.box(935, 425, 282, 2, LINE)
         for i, (key, detail) in enumerate(
-            [("L", "Focus left"), ("R", "Focus right"), ("Start", "Clear & restart")]
+            [("L", "Focus left"), ("R", "Focus right"), ("Start", "Reset")]
         ):
             y = 451 + i * 58
-            self.box(935, y, 72, 38, COLORS[key], 9)
-            self.txt(971, y + 25, key, 17, BASE, BOLD, align="center")
-            self.txt(1026, y + 25, detail, 19, WHITE, FONT, 190)
+            if key == "Start":
+                self.box(955, y + 4, 30, 30, COLORS[key], 15)
+                self.txt(1026, y + 25, "Start", 19, WHITE, BOLD)
+            else:
+                self.box(942, y + 2, 58, 34, COLORS[key], 15)
+                self.txt(971, y + 25, key, 19, BASE, BOLD, align="center")
+            self.txt(
+                1110 if key == "Start" else 1026, y + 25, detail, 19, WHITE, FONT, 190
+            )
         self.link("", 932, 562, 289, 49)
 
     def choices(self, seq):
@@ -391,14 +356,19 @@ class Slides:
         if seq:
             self.txt(146, 690, "BACK", 16, CYAN, BOLD)
             self.link(seq[:-1], 126, 659, 94, 54)
-        self.txt(
-            1242,
-            690,
-            "Press in order or click a card.   ·   L and R change focus only.",
-            17,
-            GRAY,
-            align="right",
-        )
+        if seq in self.rows:
+            url = GUIDE_URL + self.rows[seq]["path"]
+            self.txt(1242, 690, url, 18, CYAN, MONO, 986, "right")
+            self.c.linkURL(url, (254, 10, 1248, 59), relative=0, thickness=0)
+        else:
+            self.txt(
+                1242,
+                690,
+                "Press in order or click a card.   ·   L and R change focus only.",
+                17,
+                GRAY,
+                align="right",
+            )
         self.c.showPage()
 
     def build(self):

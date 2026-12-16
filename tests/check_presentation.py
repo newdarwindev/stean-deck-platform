@@ -10,7 +10,7 @@ from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "modules/guide"))
-from guide_catalog import button_map, map_data
+from guide_catalog import button_map, map_data, GUIDE_URL
 
 
 def entries(tree):
@@ -34,6 +34,15 @@ def check(folder):
     ] == list(range(1, len(pages) + 1))
     ids = {p.indirect_reference.idnum: index for index, p in enumerate(reader.pages, 1)}
     links = 0
+    external = set()
+    handbook = PdfReader(folder / "pdf/stean-fixtures.pdf")
+    book_urls = {
+        item.get_object()["/A"]["/URI"]
+        for p in handbook.pages
+        for item in p.get("/Annots", [])
+        if "/A" in item.get_object()
+    }
+    assert book_urls == {GUIDE_URL + name for name in data["paths"].values()}
     for seq, index in pages.items():
         page = reader.pages[index - 1]
         assert list(page.mediabox) == [0, 0, 1280, 720]
@@ -45,14 +54,22 @@ def check(folder):
         dests = []
         for link in page.get("/Annots", []):
             obj = link.get_object()
-            assert obj["/Subtype"] == "/Link" and "/A" not in obj
+            assert obj["/Subtype"] == "/Link"
+            if "/A" in obj:
+                assert obj["/A"]["/S"] == "/URI"
+                url = obj["/A"]["/URI"]
+                assert url == GUIDE_URL + data["paths"][seq] and url in visible
+                assert url not in external
+                external.add(url)
+                continue
             dests.append(ids[obj["/Dest"][0].idnum])
         expected = [1, 1] + ([pages[seq[:-1]]] if seq else [])
         expected.extend(n for k, n in pages.items() if k and k[:-1] == seq)
         assert Counter(dests) == Counter(expected), (seq, dests, expected)
         links += len(dests)
+    assert external == book_urls
     print(
-        f"Verified {len(pages)} slides and bookmarks, {links} internal links, {len(data['bindings'])} exact prompts."
+        f"Verified {len(book_urls)} permanent links in both PDFs,  {len(pages)} slides and bookmarks, {links} internal links, {len(data['bindings'])} exact prompts."
     )
 
 

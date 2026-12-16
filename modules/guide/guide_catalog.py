@@ -1,6 +1,7 @@
 """Single GameCube-style selector map for the website, print and terminal."""
 
 from pathlib import Path
+import re
 import sys
 
 BASE = Path(__file__).resolve().parent
@@ -303,6 +304,30 @@ def detail(family, name, title):
     return title
 
 
+GUIDE_URL = "https://newdarwindev.github.io/stean-deck-platform/#fixture/"
+SHORTCUT_PATHS = {
+    "..": "guide/directory",
+    ".. all": "guide/tables",
+    "..pdf": "guide/pdf",
+    "..html": "guide/html",
+    "...": "guide/both",
+    "hi": "hi/next",
+}
+
+
+def fixture_path(cmd):
+    """A public name independent of page, controller sequence and sample speech."""
+    if cmd in SHORTCUT_PATHS:
+        return SHORTCUT_PATHS[cmd]
+    fields = cmd.removeprefix(".").split()
+    if fields[:1] == ["tts"]:
+        fields = fields[:2]
+    name = "/".join(fields)
+    if not re.fullmatch(r"[a-z]+/[a-z0-9-]+(?:/[1-3])?", name):
+        raise ValueError("Invalid fixture name")
+    return name
+
+
 def map_data():
     books = contents(FIXTURES)
     used = set()
@@ -325,7 +350,13 @@ def map_data():
         if family == "langfuse" and name in ("diagnostics", "archive"):
             role = "left"
         example = cmd + " Hello" if family == "tts" and name != "list" else cmd
-        return dict(cmd=example, buttons=route, title=title, role=role)
+        return dict(
+            cmd=example,
+            buttons=route,
+            title=title,
+            role=role,
+            path=fixture_path(example),
+        )
 
     shortcut = [
         item(cmd, "Z" + SLOTS[i], label) for i, (cmd, label) in enumerate(Z_MENU)
@@ -439,11 +470,16 @@ def button_map(data):
         if chapter["controls"]:
             hints[family + "←"] = "Window"
     bindings = {row["buttons"]: row["cmd"] for row in commands(data)}
+    paths = {r["buttons"]: r["path"] for r in commands(data)}
+    if len(set(paths.values())) != len(bindings):
+        raise ValueError("Duplicate fixture permalink")
     return dict(
         version=1,
         bindings=bindings,
         pages=page_index(bindings),
         hints=hints,
+        paths=paths,
+        url=GUIDE_URL,
     )
 
 

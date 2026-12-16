@@ -8,7 +8,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from controller_art import art, Paper, COLORS, DARK, WHITE, DIRECTION
+from guide_catalog import GUIDE_URL
+from controller_art import art, Paper, draw_cap, DARK, WHITE
 
 FONT = "Deck"
 BOLD = "DeckBold"
@@ -106,31 +107,17 @@ class Book:
 
     def sequence(self, x, y, route, size=17, gap=4):
         for key in route:
-            self.rect(
-                x,
-                y,
-                size,
-                size,
-                COLORS.get(key, "#b8e5ff"),
-                size * 0.49 if key in "AB" else size * 0.24,
-            )
-            if key in DIRECTION:
-                self.c.saveState()
-                self.c.translate(x + size / 2, H - y - size / 2)
-                Paper(self.c).arrow(key, 0, 0, size * 0.28, DARK)
-                self.c.restoreState()
-            else:
-                self.label(
-                    x + size / 2,
-                    y + size * 0.71,
-                    key,
-                    size * 0.61,
-                    BOLD,
-                    DARK,
-                    "center",
-                )
+            draw_cap(self.c, key, x, H - y, size)
             x += size + gap
         return x
+
+    def permalink(self, item, x, y, w, h):
+        self.c.linkURL(
+            GUIDE_URL + item["path"],
+            (x, H - y - h, x + w, H - y),
+            relative=0,
+            thickness=0,
+        )
 
     def link(self, dest, x, y, w, h):
         self.c.linkRect("", dest, (x, H - y - h, x + w, H - y), relative=0, thickness=0)
@@ -182,8 +169,8 @@ class Book:
             "#c0d3e6",
         )
         self.c.saveState()
-        self.c.translate(74, H - 158)
-        self.c.scale(0.746, 0.746)
+        self.c.translate((W - 330) / 2, H - 156)
+        self.c.scale(0.55, 0.55)
         art(Paper(self.c))
         self.c.restoreState()
         self.label(
@@ -273,6 +260,7 @@ class Book:
             self.sequence(44, y + 9, item["buttons"], 18)
             self.label(146, y + 22, item["cmd"], 12, MONO)
             self.label(264, y + 22, item["title"], 10, FONT, MUTED)
+            self.permalink(item, 32, y, INNER, 36)
         self.lines(
             32,
             727,
@@ -341,8 +329,10 @@ class Book:
             for section in sections:
                 self.rect(32, y, INNER, 28, TINT, 5)
                 self.sequence(42, y + 5, section["buttons"], 18, 4)
-                self.label(151, y + 19, section["name"], 11, BOLD, INK, maxw=258)
-                self.label(W - 43, y + 18, "PRESS IN ORDER", 8, BOLD, MUTED, "right")
+                self.label(151, y + 19, section["name"], 11, BOLD, INK, maxw=241)
+                self.label(
+                    W - 43, y + 18, "CLICK A ROW FOR THE GUIDE", 8, BOLD, MUTED, "right"
+                )
                 y += 30
                 for item in section["rows"]:
                     size = 16 if row_height < 40 else 18
@@ -358,6 +348,7 @@ class Book:
                         INK,
                         maxw=170,
                     )
+                    self.permalink(item, 32, y, INNER, row_height)
                     title = item["title"]
                     multi = pdfmetrics.stringWidth(title, FONT, 9.4) > 230
                     self.lines(
@@ -376,10 +367,12 @@ class Book:
                     y += row_height
                 y += 6
             self.rect(32, 745, INNER, 35, DARK, 7)
+            self.permalink(c["menu"], 39, 745, 172, 35)
             self.sequence(44, 754, c["menu"]["buttons"], 16, 3)
             self.label(108, 767, c["menu"]["cmd"], 9.5, MONO, WHITE)
             for i, ctrl in enumerate(c["controls"]):
                 x = 216 + i * 176
+                self.permalink(ctrl, x, 745, 173, 35)
                 self.sequence(x, 754, ctrl["buttons"], 16, 3)
                 self.label(x + 82, 767, ctrl["cmd"], 9.4, MONO, WHITE)
             if not c["controls"]:

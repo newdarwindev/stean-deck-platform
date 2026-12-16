@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from controller_art import COLORS, svg
+from controller_art import COLORS, svg, silhouettes
 from guide_catalog import BASE, button_map, commands, map_data
 
 ROOT = BASE.parents[1]
@@ -18,6 +18,7 @@ def website(data):
         (BASE / "selector.js")
         .read_text(encoding="utf-8")
         .replace("@COLORS@", json.dumps(COLORS))
+        .replace("@SHAPES@", json.dumps(silhouettes()))
     )
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace(
         "<", r"\u003c"
@@ -42,7 +43,10 @@ def check(book, web, data, count):
             or json.dumps(record["cmd"], ensure_ascii=False) not in web
         ):
             raise ValueError("Missing guide command " + record["cmd"])
-    if any(marker in web for marker in ("@PAD@", "@DATA@", "@SCRIPT@", "@COLORS@")):
+    if any(
+        marker in web
+        for marker in ("@PAD@", "@DATA@", "@SCRIPT@", "@COLORS@", "@SHAPES@")
+    ):
         raise ValueError("Unfilled website template")
 
 

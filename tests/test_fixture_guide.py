@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "modules/guide"), str(ROOT / "platform")]
 from build_guide import website
 from guide_catalog import button_map, map_data, commands, FIXTURES
+from guide_catalog import fixture_path
+from controller_art import COLORS, KEYS, silhouettes
 import fixture_guide
 from mock_prompts import direct_reply, contents
 
@@ -54,6 +56,25 @@ class Guide(unittest.TestCase):
                     else [""]
                 ):
                     self.assertIn(f".{family} {key}{suffix}", typed)
+
+    def test_fixture_permalinks_exclude_arguments_and_page_numbers(self):
+        paths = button_map(self.data)["paths"]
+        self.assertEqual(len(paths), len(set(paths.values())))
+        self.assertEqual(paths["←XAA"], "js/orchard")
+        self.assertEqual(fixture_path(".tts lj A private sentence"), "tts/lj")
+        self.assertEqual(fixture_path(".ss space 2"), "ss/space/2")
+        with self.assertRaises(ValueError):
+            fixture_path(".js ../demo")
+
+    def test_physical_shapes_convey_each_button_without_colour(self):
+        self.assertEqual(COLORS["X"], COLORS["Y"])
+        self.assertNotEqual(COLORS["B"], COLORS["A"])
+        self.assertLess(KEYS["B"][2], KEYS["A"][2])
+        self.assertGreater(KEYS["X"][3], KEYS["X"][2])
+        self.assertLess(KEYS["Y"][3], KEYS["Y"][2])
+        self.assertEqual(KEYS["Start"][2], KEYS["Start"][3])
+        for key in ("X", "Y"):
+            self.assertIn("<path ", silhouettes()[key])
 
     def test_website_is_self_contained_and_copy_only(self):
         site = website(self.data)
