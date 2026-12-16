@@ -56,6 +56,10 @@ def query_text(query):
         field = f"metadata_values[indexOf(metadata_names, '{name}')]"
         otel = f"metadata_values[indexOf(metadata_names, 'attributes.{name}')]"
         query = query.replace(field, f"if(empty({field}), {otel}, {field})")
+    query = query.replace(
+        "WHERE is_deleted = 0",
+        "WHERE is_deleted = 0 AND NOT (project_id = 'conversations' AND environment = 'codex-cli-direct' AND ifNull(session_id,'') IN ('session-left', 'session-right'))",
+    )
     return query.replace(
         "has(metadata_names, 'codex.host')",
         "hasAny(metadata_names, ['codex.host', 'attributes.codex.host'])",

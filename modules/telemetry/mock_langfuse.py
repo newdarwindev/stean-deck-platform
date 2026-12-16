@@ -185,6 +185,10 @@ def query(name, project, now):
     rows = page["data"]
     if len(rows) > LIMIT or any(r["projectId"] != project.project for r in rows):
         raise ValueError("Wrong observation set")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "monitoring"))
+    from observations_api import retired_sample
+
+    rows = [row for row in rows if not retired_sample(row)]
     metrics = summary(name, rows, now)
     return {"rows": len(rows), "more": int(bool(page["meta"].get("cursor"))), **metrics}
 

@@ -2,13 +2,11 @@
 
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 import socket
 import stat
 import subprocess
 import sys
-from uuid import UUID
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -259,7 +257,6 @@ def verify():
     guests = {name: network(name) for name in ROLES}
     print("Verifying the two K3s control planes and telemetry paths", flush=True)
     clusters = {}
-    traces = {}
     for name in ("left", "right"):
         clusters[name] = guest(
             name, "sudo kubectl get ns kube-system -o jsonpath='{.metadata.uid}'"
@@ -268,15 +265,11 @@ def verify():
             name,
             "sudo kubectl wait --for=condition=Ready node/$(hostname) --timeout=30s; "
             "sudo kubectl -n stean-sources rollout status deploy/source --timeout=45s; "
-            "systemctl is-active --quiet stean-source-forward stean-synthetic-turn.timer; "
-            "sudo systemctl start stean-synthetic-turn",
+            "systemctl is-active --quiet stean-source-forward; "
+            "if systemctl is-active --quiet stean-synthetic-turn.timer || "
+            "systemctl is-enabled --quiet stean-synthetic-turn.timer 2>/dev/null || "
+            "systemctl is-active --quiet stean-synthetic-turn.service; then exit 1; fi",
         )
-        traces[name] = UUID(
-            guest(
-                name,
-                "sudo -Hu operator cat /home/operator/.local/state/stean/last-source-trace",
-            )
-        ).hex
     assert len(set(clusters.values())) == 2, "Distinct cluster identities required"
     for dep in DEPLOYMENTS:
         guest(
@@ -293,6 +286,9 @@ def verify():
         "Checking Homarr content, Tokscale authentication, database migrations and stored turns",
         flush=True,
     )
+    # On a fresh image the first device totals come from this explicit CLI test.
+    print("Checking real Codex turns using the private mock LLM", flush=True)
+    mocked_turns = mock_llm(guest)
     services = json.loads(
         guest("left", "sudo python3 -", (ROOT / "tests/guest_services.py").read_bytes())
     )
@@ -330,10 +326,11 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5     https://left:84
 test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5     -X POST -H 'Content-Type: application/json' -d '{}' https://left:8445/api/submit)" = 401
 """,
     )
-    guest(
-        "left",
-        "sudo -Hu operator python3 /opt/stean/modules/monitoring/left/probe.py "
-        + " ".join(traces.values()),
+    traces = json.loads(
+        guest(
+            "left",
+            "sudo -Hu operator python3 -B /opt/stean/modules/monitoring/left/probe.py",
+        )
     )
     print("Checking routed project data and diagnostic redaction", flush=True)
     project_routing = telemetry(guest, (ROOT / "tests/guest_telemetry.py").read_bytes())
@@ -375,8 +372,6 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
             (ROOT / "tests/guest_health.sh").read_bytes(),
         )
         health_checks[role] = json.loads(result.splitlines()[-1])
-    print("Checking real Codex turns using the private mock LLM", flush=True)
-    mocked_turns = mock_llm(guest)
     frames = desktops()
     print(
         "Checking inner RDP frames, observation recovery and native dashboard panes",

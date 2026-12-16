@@ -8,7 +8,6 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
-from uuid import UUID
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -249,7 +248,6 @@ def verify():
     guests = {name: network(name) for name in ROLES}
     print("Verifying the two K3s control planes and telemetry paths", flush=True)
     clusters = {}
-    traces = {}
     for name in ("left", "right"):
         clusters[name] = guest(
             name, "sudo kubectl get ns kube-system -o jsonpath='{.metadata.uid}'"
@@ -260,15 +258,11 @@ def verify():
             "sudo -Hu operator env XDG_RUNTIME_DIR=/run/user/$(id -u operator) systemctl --user is-active --quiet stean-metrics; "
             "sudo kubectl wait --for=condition=Ready node/$(hostname) --timeout=30s; "
             "sudo kubectl -n stean-sources rollout status deploy/source --timeout=45s; "
-            "systemctl is-active --quiet stean-source-forward stean-synthetic-turn.timer; "
-            "sudo systemctl start stean-synthetic-turn",
+            "systemctl is-active --quiet stean-source-forward; "
+            "if systemctl is-active --quiet stean-synthetic-turn.timer || "
+            "systemctl is-enabled --quiet stean-synthetic-turn.timer 2>/dev/null || "
+            "systemctl is-active --quiet stean-synthetic-turn.service; then exit 1; fi",
         )
-        traces[name] = UUID(
-            guest(
-                name,
-                "sudo -Hu operator cat /home/operator/.local/state/stean/last-source-trace",
-            )
-        ).hex
     assert len(set(clusters.values())) == 2, "Distinct cluster identities required"
     for dep in DEPLOYMENTS:
         guest(
@@ -288,10 +282,11 @@ def verify():
     services = json.loads(
         guest("left", "sudo python3 -", (ROOT / "tests/guest_services.py").read_bytes())
     )
-    guest(
-        "left",
-        "sudo -Hu operator python3 /opt/stean/modules/monitoring/left/probe.py "
-        + " ".join(traces.values()),
+    traces = json.loads(
+        guest(
+            "left",
+            "sudo -Hu operator python3 -B /opt/stean/modules/monitoring/left/probe.py",
+        )
     )
     print(
         "Checking nested jobs, container workloads and graphical sessions", flush=True

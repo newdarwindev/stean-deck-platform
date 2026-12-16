@@ -55,6 +55,16 @@ def transport():
     return build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=context))
 
 
+def retired_sample(row):
+    # The old emitter owned these sessions. Match all three fields, never
+    # a prompt, tool name or model that can appear in actual usage.
+    return (
+        row.get("projectId") == "conversations"
+        and row.get("environment") == "codex-cli-direct"
+        and row.get("sessionId") in ("session-left", "session-right")
+    )
+
+
 class Project:
     def __init__(self, filename="monitor.json"):
         config = json.loads((Path.home() / ".config/stean" / filename).read_text())
@@ -118,7 +128,7 @@ class Project:
         while True:
             page = self.page("/api/public/v2/observations?" + urlencode(params))
             for row in page["data"]:
-                if row["projectId"] != self.project:
+                if row["projectId"] != self.project or retired_sample(row):
                     continue
                 entry = environments.setdefault(
                     row["environment"], {"traces": set(), "latest": ""}
@@ -155,4 +165,5 @@ class Project:
             for r in rows
             if r.get("projectId") == self.project
             and r.get("environment") == environment
+            and not retired_sample(r)
         ]

@@ -1,9 +1,6 @@
-"""Emit a synthetic turn with linked tool activity and record the local CLI fixture."""
+"""Construct immutable archive and isolated queue-test payloads. No live emitter."""
 
-import datetime as dt
 import json
-from pathlib import Path
-import socket
 import time
 import urllib.error
 import urllib.request
@@ -129,8 +126,7 @@ def trace_payload(host, trace, turn, child, label, now, environment="codex-cli-d
 def deliver(request):
     """Allow for cold-start/refused connections and a lost acknowledgement.
 
-    Reuse the bytes, trace ID and span IDs. One successful delivery writes one
-    local token event, including when systemd starts us during a rollout.
+    Reuse the bytes, trace ID and span IDs across retries.
     """
     deadline = time.monotonic() + 45
     for attempt in range(15):
@@ -154,73 +150,3 @@ def deliver(request):
             if not retryable or attempt == 14 or time.monotonic() + 2 >= deadline:
                 raise
             time.sleep(2)
-
-
-def send():
-    host = socket.gethostname().split(".")[0]
-    session = "session-" + host
-    trace = uuid.uuid4().hex
-    req = trace_payload(
-        host,
-        trace,
-        uuid.uuid4().hex[:16],
-        uuid.uuid4().hex[:16],
-        "Synthetic runner turn · " + host,
-        time.time_ns(),
-    )
-    request = urllib.request.Request(
-        "http://127.0.0.1:17445/v1/traces",
-        data=json.dumps(req).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    deliver(request)
-    day = dt.datetime.now(dt.timezone.utc)
-    directory = Path.home() / ".codex/sessions" / day.strftime("%Y/%m/%d")
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / ("rollout-fixture-" + host + ".jsonl")
-
-    def event(kind, payload):
-        return (
-            json.dumps(dict(timestamp=day.isoformat(), type=kind, payload=payload))
-            + "\n"
-        )
-
-    with path.open("a") as f:
-        if path.stat().st_size == 0:
-            f.write(
-                event(
-                    "session_meta",
-                    {
-                        "id": session,
-                        "cwd": "/lab/demo",
-                        "originator": "synthetic-lab",
-                        "cli_version": "fixture",
-                    },
-                )
-            )
-        f.write(event("turn_context", {"model": "stean-fixture-model"}))
-        f.write(
-            event(
-                "event_msg",
-                {
-                    "type": "token_count",
-                    "info": {
-                        "last_token_usage": {
-                            "input_tokens": 12,
-                            "output_tokens": 4,
-                            "total_tokens": 16,
-                        }
-                    },
-                },
-            )
-        )
-
-    receipt = Path.home() / ".local/state/stean/last-source-trace"
-    receipt.parent.mkdir(parents=True, exist_ok=True)
-    tmp = receipt.with_suffix(".new")
-    tmp.write_text(trace)
-    tmp.replace(receipt)
-
-
-if __name__ == "__main__":
-    send()

@@ -33,7 +33,7 @@ Compare both fingerprints and the receipt's `sourceSHA256`. Check that its UTC t
 | Machines | `systemctl --user status sdp-switch sdp-viewer sdp-left sdp-right sdp-kiosk` | One private switch and four live VM units. The viewer display opens over its Unix socket. |
 | Cluster and storage | `platform/guest.py left sudo kubectl get nodes,pvc -A` and repeat for right | Two independent control planes and bound application claims. |
 | Applications | `platform/guest.py left sudo kubectl -n stean get deploy,sts,pods` | Nine deployments, four stateful sets and native HTTPS content. Inspect the affected pod or controller. |
-| Traces | `platform/guest.py right sudo systemctl start stean-synthetic-turn`, then run the left `probe.py` as operator | A collector event from each target and both linked seed traces can be read from the configured project. |
+| Traces | Run the left `probe.py` as operator. Use `make simulate-codex` for an explicit end-to-end run. | Both guests have persisted CLI turns with linked token-bearing generations. The old sample timers stay off. |
 | Nested job dispatcher | `platform/guest.py right sudo journalctl -b -u stean-runner` and `platform/guest.py right sudo -Hu operator python3 /opt/stean/modules/runner/view.py` | The monitor reports the current reservation or latest completed job. The verification runs real checksum, failure and cancellation jobs. Docker, rootless Podman and K3s each have a live sample. |
 | Viewer | `platform/guest.py viewer env DISPLAY=:0 wmctrl -lGx` | Left and right RDP plus the workbench. Check the inner guest windows and actual SSH children. |
 | Release | `make verify` on Bazzite | A fresh receipt for the source being released. Preserve private visibility when publishing. |

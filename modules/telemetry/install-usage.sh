@@ -10,7 +10,7 @@ if [[ -s $credential-device ]]; then credential=$credential-device; fi
 test -s "$credential"
 cat > /etc/systemd/system/stean-usage.service <<UNIT
 [Unit]
-Description=Submit this device's synthetic local token usage to the private hub
+Description=Submit this device's local Codex token usage to the private hub
 After=network-online.target stean-tokscale-gateway.service
 [Service]
 Type=oneshot

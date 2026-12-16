@@ -185,6 +185,16 @@ fi""",
         )
 
 
+# The only changes across this migration remove canned writes and relabel usage.
+# Require both complete digests before adopting an existing collector installation.
+BEFORE_SAMPLE_RETIREMENT = (
+    "1bc20a3d66c756c851ef3eac7335714e70508b3aa22a4d06b81f39f365b2ab1f"
+)
+AFTER_SAMPLE_RETIREMENT = (
+    "217abaaf4a57cecb24cf022956cab012c9a5a8311f184e1cb967f76c346f1a61"
+)
+
+
 def reconcile_telemetry():
     files = tracked()
     paths = [
@@ -206,7 +216,10 @@ def reconcile_telemetry():
         # Adopt the previous complete digest without changing running services.
         publish(marker, version)
         return
-    if current.startswith(f"v2:{core}:"):
+    retirement = core == AFTER_SAMPLE_RETIREMENT and current.startswith(
+        f"v2:{BEFORE_SAMPLE_RETIREMENT}:"
+    )
+    if current.startswith(f"v2:{core}:") or retirement:
         print("Updating only the loopback fixture services", flush=True)
         for role in ("left", "right"):
             remote(
@@ -367,6 +380,10 @@ def main():
         acquire.audio(STATE / "cache", remote)
         audio_packages.stage(remote, STATE / "cache")
         speech.stage(STATE / "cache")
+        for role in ("left", "right"):
+            remote(
+                role, "sudo bash /opt/stean/modules/telemetry/source.sh --retire-timer"
+            )
         reconcile_telemetry()
         for role in ("left", "right", "viewer"):
             remote(

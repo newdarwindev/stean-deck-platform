@@ -117,7 +117,7 @@ def publish(dest):
             activity,
         ),
         (
-            "Tokscale · synthetic device usage",
+            "Tokscale · recorded device usage",
             ("Device", "Tokens", "Last date"),
             devices,
         ),
