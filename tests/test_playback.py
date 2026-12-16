@@ -223,7 +223,9 @@ class TestPlayback(unittest.TestCase):
     def test_mixer_package_partition_and_hashes(self):
         for role in ("viewer", "left", "right"):
             pins = audio_packages.packages(role)
-            self.assertIn("pavucontrol.deb", pins)
+            self.assertTrue(
+                {"pavucontrol.deb", "libtdb1.deb", "libltdl7.deb"}.issubset(pins)
+            )
             self.assertEqual("pulseaudio.deb" in pins, role == "viewer")
             self.assertTrue(all(len(p["sha256"]) == 64 for p in pins.values()))
         with self.assertRaises(ValueError):

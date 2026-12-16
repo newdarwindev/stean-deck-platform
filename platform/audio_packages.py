@@ -97,7 +97,12 @@ def check(root, role):
             text=True,
         )
         if "not found" in result:
-            raise ValueError(f"Unresolved dependencies for {app.name}")
+            missing = ", ".join(
+                line.split()[0] for line in result.splitlines() if "not found" in line
+            )
+            raise ValueError(
+                f"Unresolved {role} dependencies for {app.name} ({missing})"
+            )
 
 
 def main(role, action):

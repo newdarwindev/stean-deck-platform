@@ -33,7 +33,7 @@
     "version": "2.4.7-7build1",
     "filename": "pool/main/libt/libtool/libltdl7_2.4.7-7build1_amd64.deb",
     "sha256": "02d0d2d7e1bf73f838a92f8df7a9b07b698c837e82bd89aee6a581cf793cd966",
-    "use": "master"
+    "use": "mixer"
   },
   {
     "package": "libsoup-3.0-0",
@@ -68,7 +68,7 @@
     "version": "1.4.10-1build1",
     "filename": "pool/main/t/tdb/libtdb1_1.4.10-1build1_amd64.deb",
     "sha256": "5b647b74d61b8bfe32f7bc03ffd22bac146a557df0724bd8e361b09f55237860",
-    "use": "master"
+    "use": "mixer"
   },
   {
     "package": "libwebrtc-audio-processing1",
