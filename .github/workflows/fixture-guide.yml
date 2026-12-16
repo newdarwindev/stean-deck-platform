@@ -34,11 +34,12 @@ jobs:
           python3 -m pip install -r modules/guide/requirements.txt
           python3 -m unittest discover -s tests -p test_fixture_guide.py
           make handbook
-          test -s public/fixtures.json && test -s public/stean-controller.pdf
-          cp public/fixtures.json output/html/
-          cp public/stean-controller.pdf output/pdf/
+          for edition in "" "bazzite/"; do
+            cp "public/${edition}fixtures.json" "output/${edition}html/"
+            cp "public/${edition}stean-controller.pdf" "output/${edition}pdf/"
+            cp "output/${edition}html/index.html" "output/${edition}pdf/stean-fixtures.pdf" "public/$edition"
+          done
           python3 -B tests/check_presentation.py
-          cp output/html/index.html output/pdf/stean-fixtures.pdf public/
       - name: Keep a downloadable copy
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

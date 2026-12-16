@@ -1,10 +1,15 @@
 # Stean Deck Platform
 
-**[Download the fixture guide (PDF)](https://newdarwindev.github.io/stean-deck-platform/stean-fixtures.pdf)** · **[Browse the interactive button map](https://newdarwindev.github.io/stean-deck-platform/)** · **[Gamepad presentation (PDF)](https://newdarwindev.github.io/stean-deck-platform/stean-controller.pdf)** · [Gamepad JSON](https://newdarwindev.github.io/stean-deck-platform/fixtures.json)
+| Controller | Fixture handbook | Interactive guide | Button hints | Codex map |
+|---|---|---|---|---|
+| Strix · GameCube | **[Download PDF](https://newdarwindev.github.io/stean-deck-platform/stean-fixtures.pdf)** | [Button map](https://newdarwindev.github.io/stean-deck-platform/) | [Presentation PDF](https://newdarwindev.github.io/stean-deck-platform/stean-controller.pdf) | [JSON](https://newdarwindev.github.io/stean-deck-platform/fixtures.json) |
+| Bazzite · Steam Deck and Steam Controller | **[Download PDF](https://newdarwindev.github.io/stean-deck-platform/bazzite/stean-fixtures.pdf)** | [Button map](https://newdarwindev.github.io/stean-deck-platform/bazzite/) | [Presentation PDF](https://newdarwindev.github.io/stean-deck-platform/bazzite/stean-controller.pdf) | [JSON](https://newdarwindev.github.io/stean-deck-platform/bazzite/fixtures.json) |
+
+Choose a side with **L / R** on Strix or **L1 / R1** on Steam hardware. Press the D-pad and face buttons in order. Use **Z then A** or **View then A** for the directory. **Start** or **Menu** clears the sequence. The website marks focus locally. On the workstation the shoulders switch Workbench panes, and a selection runs only from an empty, idle Codex prompt.
 
 ![Fixture guide](https://github.com/newdarwindev/stean-deck-platform/actions/workflows/fixture-guide.yml/badge.svg) [Fixture guide](https://github.com/newdarwindev/stean-deck-platform/actions/workflows/fixture-guide.yml)
 
-An isolated monitoring workstation for Bazzite. One viewer presents two live RDP desktops and a shared two-pane SSH terminal. The targets run separate Kubernetes clusters. A fourth guest provides a kiosk desktop inside the left session.
+A monitoring workstation for Strix and Bazzite. One viewer presents two live RDP desktops and a shared two-pane SSH terminal. The targets run separate Kubernetes clusters. A fourth guest provides a kiosk desktop inside the left session.
 
 | Guest | Allocation | Workloads |
 |---|---:|---|

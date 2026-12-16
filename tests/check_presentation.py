@@ -10,7 +10,8 @@ from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "modules/guide"))
-from guide_catalog import button_map, map_data, GUIDE_URL
+from guide_catalog import button_map, map_data
+from editions import EDITIONS
 
 
 def entries(tree):
@@ -21,11 +22,13 @@ def entries(tree):
             yield item
 
 
-def check(folder, slides_only=False):
+def check(folder, target, slides_only=False):
+    layout = EDITIONS[target]
+    folder = folder / layout.folder
     data = json.loads((folder / "html/fixtures.json").read_bytes())
     book = folder / "pdf/stean-controller.pdf"
     assert data.pop("pdfSHA256") == hashlib.sha256(book.read_bytes()).hexdigest()
-    assert data == button_map(map_data())
+    assert data == button_map(map_data(target))
     pages = data["pages"]
     reader = PdfReader(book)
     assert len(pages) == len(reader.pages)
@@ -49,6 +52,13 @@ def check(folder, slides_only=False):
         page = reader.pages[index - 1]
         assert list(page.mediabox) == [0, 0, 1280, 720]
         visible = page.extract_text()
+        assert layout.title.upper() in visible and target.upper() in visible
+        assert layout.labels[seq[-1] if seq else "Start"] in visible
+        assert (
+            layout.left in visible
+            and layout.right in visible
+            and layout.reset in visible
+        )
         assert "Last press" in visible and "BUTTONS IN ORDER" in visible
         assert f"{index:03}  /  {len(pages):03}" in visible, (index, visible[:180])
         if seq in data["bindings"]:
@@ -60,7 +70,7 @@ def check(folder, slides_only=False):
             if "/A" in obj:
                 assert obj["/A"]["/S"] == "/URI"
                 url = obj["/A"]["/URI"]
-                assert url == GUIDE_URL + data["paths"][seq] and url in visible
+                assert url == layout.url + data["paths"][seq] and url in visible
                 assert url not in external
                 external.add(url)
                 continue
@@ -71,7 +81,7 @@ def check(folder, slides_only=False):
         links += len(dests)
     assert external == expected_urls
     print(
-        f"Verified {len(external)} permanent links, {len(pages)} slides and bookmarks, {links} internal links, {len(data['bindings'])} exact prompts."
+        f"{target} verified {len(external)} permanent links, {len(pages)} slides and bookmarks, {links} internal links, {len(data['bindings'])} exact prompts."
     )
 
 
@@ -81,5 +91,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--slides-only", action="store_true")
     parser.add_argument("--folder", type=Path, default=ROOT / "output")
+    parser.add_argument("--target", choices=(*EDITIONS, "both"), default="both")
     opts = parser.parse_args()
-    check(opts.folder, opts.slides_only)
+    for target in EDITIONS if opts.target == "both" else [opts.target]:
+        check(opts.folder, target, opts.slides_only)

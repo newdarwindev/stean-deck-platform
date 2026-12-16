@@ -22,8 +22,10 @@ jobs:
           python3 -m pip install -r modules/guide/requirements.txt
           make presentation
           python3 -B tests/check_presentation.py --slides-only
-          mkdir projection
-          cp output/pdf/stean-controller.pdf output/html/fixtures.json projection/
+          mkdir -p projection/bazzite
+          for edition in "" "bazzite/"; do
+            cp "output/${edition}pdf/stean-controller.pdf" "output/${edition}html/fixtures.json" "projection/$edition"
+          done
       - name: Export the PDF together with its exact page index
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1,0 +1,39 @@
+/* Steam hardware field guide. Keep the content order the same on compact displays. */
+:root{--bg:#0e151d;--panel:#1c2834;--line:#344857;--copy:#f3f8ff;--accent:#76d0ff;--muted:#b6c6da}
+body{background:linear-gradient(120deg,#1c3042 0,transparent 465px) no-repeat;border-top:3px solid #61baf4}
+header{margin-bottom:0;border-bottom:0}
+.mark{border:0;background:#ff9651;border-radius:1px;width:6px;height:15px;box-shadow:8px 0 #6ac2f1;margin-right:8px}
+h1{letter-spacing:-.032em;font-weight:650}
+h2{font-weight:650}
+.editions{padding:10px 14px;background:#1c2b39;border-left:3px solid #67c1f5}
+.editions strong{color:var(--accent)}
+.editions a{color:#d6ecfa}
+#desk,.ticket{border-radius:3px;background:#1a2631;border-color:#334754}
+#desk{border-top:3px solid #6bc7ff;background:linear-gradient(160deg,#263a4e,#182532 85%)}
+#desk>svg{max-height:214px}
+.key:hover,.key:focus-visible{filter:brightness(1.45) drop-shadow(0 0 5px #54ccff)}
+.key.on{filter:drop-shadow(0 0 7px #68ceff)}
+.key.on>circle:last-of-type,.key.on>rect:nth-child(3){fill:#ff9651}
+.key.on>text{fill:#0d131b}
+.key.on>polygon{fill:#ff9651}
+.ticket{border-left:3px solid #ff9651}
+.chooser,.chooser button,.action,input,.entry,.group h3{border-radius:2px}
+.chooser{background:#101a25}
+.chooser button{padding:6px 8px}
+.action{background:#243647;border:1px solid #3a5266}
+#desk .actions [data-route="Z"]{background:#74cbff;color:#0d1c2b;border-color:#74cbff}
+#desk .actions{flex-wrap:wrap}
+#desk .actions button{white-space:nowrap;padding:8px 6px}
+.entry{border-color:#324553;padding-left:9px}
+.entry small{color:#c1d0dc}
+.group h3{background:linear-gradient(90deg,#213241,transparent);border-bottom:1px solid var(--line);border-left:3px solid var(--group,#66c0f4);padding-left:10px}
+.group h3 button{font-weight:700}
+.entry:hover,.group h3 button:hover,.entry.chosen{background:#284257}
+.entry.chosen{box-shadow:inset 3px 0 #ff9651}
+.entry .counter{color:#95b8ce}
+@media(min-width:930px){
+ main{grid-template-columns:minmax(0,1fr) clamp(294px,30vw,388px);gap:clamp(18px,2.4vw,36px)}
+ #content{grid-column:1;grid-row:1}
+ .rail{grid-column:2;grid-row:1}
+}
+@media(max-width:544px){.editions{font-size:.82rem;padding:10px}.editions a#edition{margin-right:8px}}

@@ -4,9 +4,10 @@
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("catalog").textContent);
 const shapes = @SHAPES@;
-const colors = {Work:"#82e8ef",Sites:"#c5b6ff",Play:"#92e6b9",Create:"#ffca87"};
+const steam=data.controller.id==="steam";
+const colors = steam?{Work:"#6bc7ff",Sites:"#93e5e0",Play:"#ffae75",Create:"#b9c9ff"}:{Work:"#82e8ef",Sites:"#c5b6ff",Play:"#92e6b9",Create:"#ffca87"};
 const direction = {ArrowUp:"↑",ArrowDown:"↓",ArrowRight:"→",ArrowLeft:"←"};
-const names = {"↑":"Up","↓":"Down","←":"Left","→":"Right"};
+const names = data.controller.labels;
 let prefix = "", focusSide = "L", query = "", speechText = "Hello", musicText = "Warm jazz";
 const rail = $("choice");
 const sub = $("description");
@@ -40,7 +41,7 @@ document.querySelectorAll(".chooser button").forEach(b=>b.style.setProperty("--c
 function seq(keys) {
     const alt=Array.from(keys,key=>names[key]||key).join(", ");
     return '<span class="seq" aria-label="'+alt+'">'+ Array.from(keys,k=>
-        '<kbd class="cap" data-val="'+k+'">'+shapes[k]+'</kbd>').join("")+'</span>';
+        '<kbd class="cap" title="'+names[k]+'" data-val="'+k+'">'+shapes[k]+'</kbd>').join("")+'</span>';
 }
 function button(item,chapter=false) {
     return '<button type="button" class="entry'+(prefix===item.buttons?' chosen':'')+'" data-route="'+item.buttons+'">'+
@@ -125,6 +126,7 @@ async function copy() {
 function render() {
     const chapter = families.find(c=>prefix.startsWith(c.buttons));
     const item = lookup.get(prefix);
+    $("edition").href=$("edition").dataset.base+(item?"#fixture/"+item.path:"");
     const group = groups.get(prefix[0]);
     const search = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     const title = $("title");
@@ -144,7 +146,7 @@ function render() {
     if(prefix) crumbs.innerHTML=action("Index","")+(group?action(group,prefix[0]):"")+(chapter?action("."+chapter.key,chapter.buttons):"");
     if(prefix.startsWith("Z")) {
         title.textContent="Quick access";
-        sub.textContent="Use Z followed by a button for the directory or guide.";
+        sub.textContent="Use "+names.Z+" followed by a button for the directory or guide.";
         grid.innerHTML=block("Shortcuts","",data.shortcuts);
     } else if(chapter) {
         title.textContent="."+chapter.key+"  /  "+chapter.name;
@@ -157,7 +159,7 @@ function render() {
         grid.innerHTML=(short.length?block("Family controls","",short):"")+sections.join("");
     } else {
         title.textContent=group||"All families";
-        sub.textContent=group?"Choose the next face button.":"16 families. Choose a command by name or follow its GameCube buttons.";
+        sub.textContent=group?"Choose the next face button.":"16 families. Choose a command by name or follow its "+data.controller.title+" buttons.";
         grid.innerHTML=Array.from(groups,([k,name])=>prefix && prefix!==k?"":block(name,k,families.filter(c=>c.group===name),true,colors[name])).join("");
     }
 }
@@ -212,7 +214,7 @@ document.addEventListener("keydown",event=>{
     if(event.target.matches("input"))return;
     if(event.key==="/"){event.preventDefault();$("search").focus();return;}
     const control=event.target.closest("svg .key");
-    const key=control && ["Enter"," "].includes(event.key)?control.dataset.key:direction[event.key]||(event.key==="Backspace"?"Back":event.key.toUpperCase());
+    const key=control && ["Enter"," "].includes(event.key)?control.dataset.key:(steam&&event.key.toLowerCase()==="v"?"Z":steam&&event.key.toLowerCase()==="m"?"Start":null)||direction[event.key]||(event.key==="Backspace"?"Back":event.key.toUpperCase());
     if(key==="Back"||key==="Start"||/^[ABXYZLR↑←→↓]$/.test(key)){event.preventDefault();press(key);}
 });
 window.addEventListener("hashchange",follow);

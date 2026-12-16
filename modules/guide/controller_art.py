@@ -1,6 +1,8 @@
 """Original vector button shapes for the drawing, selectors and printed button rows."""
 
 from html import escape
+from editions import STRIX
+import steam_art
 
 DARK = "#101c32"
 WHITE = "#f4f9ff"
@@ -79,8 +81,10 @@ def glyph(s, key, x, y, w, h, size):
         s.label(x + w * cx, y + h * cy, key, size, DARK)
 
 
-def cap(s, key, size):
+def cap(s, key, size, layout=STRIX):
     """Readable small silhouettes. Never rely on colour alone."""
+    if layout.steam:
+        return steam_art.cap(s, key, size)
     w, h = {
         "B": (0.85, 0.85),
         "Y": (1, 0.77),
@@ -96,12 +100,12 @@ def cap(s, key, size):
     glyph(s, key, x, y, w, h, size * (0.59 if key in "ALR" + DIRECTION else 0.495))
 
 
-def draw_cap(c, key, x, y, size):
+def draw_cap(c, key, x, y, size, layout=STRIX):
     """Use one unit form per key even in the 800+ page edition."""
-    form = "key" + str((PRESS + "LR").index(key))
+    form = layout.controller + "key" + str([*PRESS, "L", "R", "Start"].index(key))
     if not c.hasForm(form):
         c.beginForm(form, -1, -101, 101, 1)
-        cap(Paper(c), key, 100)
+        cap(Paper(c), key, 100, layout)
         c.endForm()
     c.saveState()
     c.translate(x, y)
@@ -110,7 +114,10 @@ def draw_cap(c, key, x, y, size):
     c.restoreState()
 
 
-def art(s, pressed=None):
+def art(s, pressed=None, layout=STRIX):
+    if layout.steam:
+        return steam_art.art(s, pressed)
+
     def button(key):
         x, y, w, h = KEYS[key]
         s.begin(key)
@@ -211,12 +218,13 @@ def art(s, pressed=None):
 
 
 class SVG:
-    def __init__(self):
+    def __init__(self, layout=STRIX):
+        self.layout = layout
         self.out = []
 
     def begin(self, key):
         self.out.append(
-            f'<g class="key" data-key="{key}" tabindex="0" role="button" aria-label="{NAMES.get(key, key)}">'
+            f'<g class="key" data-key="{key}" tabindex="0" role="button" aria-label="{self.layout.labels[key]}">'
         )
 
     def end(self):
@@ -243,11 +251,11 @@ class SVG:
         self.out.append(f'<polygon points="{points}" fill="{color}"/>')
 
 
-def silhouettes():
+def silhouettes(layout=STRIX):
     icons = {}
     for key in PRESS:
-        surface = SVG()
-        cap(surface, key, 100)
+        surface = SVG(layout)
+        cap(surface, key, 100, layout)
         icons[key] = (
             '<svg viewBox="-1 -1 102 102" aria-hidden="true">'
             + "".join(surface.out)
@@ -256,11 +264,11 @@ def silhouettes():
     return icons
 
 
-def svg():
-    surface = SVG()
-    art(surface)
+def svg(layout=STRIX):
+    surface = SVG(layout)
+    art(surface, layout=layout)
     return (
-        '<svg viewBox="0 0 600 424" aria-label="GameCube button selector" xmlns="http://www.w3.org/2000/svg">'
+        f'<svg viewBox="0 0 600 424" aria-label="{layout.title} button selector" xmlns="http://www.w3.org/2000/svg">'
         + "".join(surface.out)
         + "</svg>"
     )

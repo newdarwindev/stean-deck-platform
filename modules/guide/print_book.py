@@ -8,7 +8,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from guide_catalog import GUIDE_URL
+from editions import edition
+from steam_art import ICE, EMBER
 from controller_art import art, Paper, draw_cap, DARK, WHITE
 
 FONT = "Deck"
@@ -25,6 +26,23 @@ ACCENTS = {
     "Sites": "#c5b6ff",
     "Play": "#92e6b9",
     "Create": "#ffca87",
+}
+
+# Steam's field guide uses sharp graphite dividers, blue and orange tabs.
+STEAM_ACCENTS = {
+    "Work": "#6bc7ff",
+    "Sites": "#93e5e0",
+    "Play": "#ffae75",
+    "Create": "#b9c9ff",
+}
+STEAM_PAPER = {
+    DARK: "#121b25",
+    TINT: "#e7edf2",
+    INK: "#14202c",
+    MUTED: "#414e58",
+    "#00627a": "#085c95",
+    "#86e3eb": ICE,
+    "#dbe6f2": "#d6dfe6",
 }
 
 
@@ -56,10 +74,13 @@ class Book:
         self.c = canvas.Canvas(
             str(file), pagesize=A4, pageCompression=1, invariant=True
         )
-        self.c.setTitle("Stean Deck  /  Fixture Guide")
+        self.layout = edition(data)
+        self.colors = STEAM_PAPER if self.layout.steam else {}
+        self.accents = STEAM_ACCENTS if self.layout.steam else ACCENTS
+        self.c.setTitle(f"Stean Deck  /  {self.layout.target.title()} fixture guide")
         self.c.setAuthor("Stean Deck Platform")
         self.c.setSubject(
-            f"{data['count']} fixtures and a GameCube-style controller map"
+            f"{data['count']} fixtures and a {self.layout.title} button map"
         )
         self.data = data
         self.n = 0
@@ -67,8 +88,10 @@ class Book:
         self.total = 3 + sum(map(len, self.pages.values()))
 
     def rect(self, x, y, w, h, color, r=0):
-        self.c.setFillColor(color)
-        self.c.roundRect(x, H - y - h, w, h, r, stroke=0, fill=1)
+        self.c.setFillColor(self.colors.get(color, color))
+        self.c.roundRect(
+            x, H - y - h, w, h, min(r, 2) if self.layout.steam else r, stroke=0, fill=1
+        )
 
     def label(self, x, y, text, size=10, font=FONT, color=INK, align="left", maxw=None):
         width = pdfmetrics.stringWidth(text, font, size)
@@ -76,7 +99,7 @@ class Book:
             raise ValueError(
                 f"Overwide label on page {self.n} ({width:.0f} > {maxw:.0f}) · {text}"
             )
-        self.c.setFillColor(color)
+        self.c.setFillColor(self.colors.get(color, color))
         self.c.setFont(font, size)
         fn = {
             "left": self.c.drawString,
@@ -107,13 +130,13 @@ class Book:
 
     def sequence(self, x, y, route, size=17, gap=4):
         for key in route:
-            draw_cap(self.c, key, x, H - y, size)
+            draw_cap(self.c, key, x, H - y, size, self.layout)
             x += size + gap
         return x
 
     def permalink(self, item, x, y, w, h):
         self.c.linkURL(
-            GUIDE_URL + item["path"],
+            self.layout.url + item["path"],
             (x, H - y - h, x + w, H - y),
             relative=0,
             thickness=0,
@@ -130,12 +153,19 @@ class Book:
 
     def end(self):
         self.rect(32, 793, INNER, 1, "#c7d7e9")
-        self.label(32, 815, "STEAN DECK    /    FAMILY INDEX", 8, BOLD, MUTED)
+        self.label(
+            32,
+            815,
+            self.layout.target.upper() + "    /    FAMILY INDEX",
+            8,
+            BOLD,
+            MUTED,
+        )
         self.link("index", 32, 797, 174, 30)
         self.label(
             W / 2,
             815,
-            "L   Left      R   Right      ·      Choose focus manually",
+            f"{self.layout.left}   Left     {self.layout.right}   Right     {self.layout.quick}   Guide     {self.layout.reset}   Reset",
             8,
             FONT,
             MUTED,
@@ -152,13 +182,48 @@ class Book:
         )
         self.c.showPage()
 
-    def cover(self):
-        self.start("cover", "Start here")
+    def steam_cover(self):
+        # Printed field guide with a labelled, full-width control plate.
+        self.rect(0, 0, W, 439, DARK)
+        self.rect(0, 0, 12, 439, ICE)
+        self.rect(32, 26, 85, 22, ICE)
+        self.label(74, 41, "BAZZITE", 10, BOLD, DARK, "center")
+        self.label(127, 41, "STEAN DECK    /    STEAM CONTROLLER", 10, BOLD, WHITE)
+        self.label(32, 98, "Fixture guide", 39, BOLD, WHITE)
+        self.label(
+            34,
+            124,
+            f"Steam Deck   /   {self.data['routes']} sequences   /   {self.data['count']} named fixtures",
+            11,
+            FONT,
+            ICE,
+        )
+        for i, (key, action) in enumerate(
+            (
+                (self.layout.quick, "Directory"),
+                (self.layout.reset, "Reset"),
+                ("L1", "Left pane"),
+                ("R1", "Right pane"),
+            )
+        ):
+            x = 34
+            y = 170 + i * 58
+            self.rect(x, y, 3, 35, ICE if i else EMBER)
+            self.sequence(x + 10, y + 3, [["Z"], ["Start"], ["L"], ["R"]][i], 25)
+            self.label(x + 44, y + 13, key, 12, BOLD, WHITE)
+            self.label(x + 44, y + 30, action, 9.7, FONT, "#ccdae5")
+        self.c.saveState()
+        self.c.translate(181, H - 140)
+        self.c.scale(0.621, 0.621)
+        art(Paper(self.c), layout=self.layout)
+        self.c.restoreState()
+        self.label(33, 417, "D-PAD    /    A  B  X  Y    /    VIEW", 10, BOLD, EMBER)
+        self.label(W - 32, 417, "Press the buttons in order.", 10, BOLD, WHITE, "right")
+
+    def cube_cover(self):
         self.rect(0, 0, W, 435, DARK)
         self.rect(34, 39, 8, 8, "#6fe7de", 2)
-        self.label(
-            50, 47, "STEAN DECK    /    WORKSTATION HANDBOOK", 9, BOLD, "#9fe6e9"
-        )
+        self.label(50, 47, "STEAN DECK    /    STRIX WORKSTATION", 9, BOLD, "#9fe6e9")
         self.label(32, 108, "Fixture guide", 44, BOLD, WHITE)
         self.label(
             34,
@@ -171,7 +236,7 @@ class Book:
         self.c.saveState()
         self.c.translate((W - 330) / 2, H - 156)
         self.c.scale(0.55, 0.55)
-        art(Paper(self.c))
+        art(Paper(self.c), layout=self.layout)
         self.c.restoreState()
         self.label(
             W / 2,
@@ -182,6 +247,13 @@ class Book:
             "#aed4ee",
             "center",
         )
+
+    def cover(self):
+        self.start("cover", "Start here")
+        if self.layout.steam:
+            self.steam_cover()
+        else:
+            self.cube_cover()
         self.label(32, 480, "Choose a side. Then choose a fixture.", 19, BOLD)
         for j, (key, title, body) in enumerate(
             (
@@ -197,7 +269,7 @@ class Book:
         self.lines(
             32,
             606,
-            "L and R mark your intended guest in the guide. They never send keystrokes. Type the command in the focused Codex prompt, then press Enter.",
+            f"In the guide, {self.layout.left} and {self.layout.right} mark a side. On the workstation they focus that pane. Complete a sequence at an empty Codex prompt to run it.",
             INNER,
             11,
             16,
@@ -235,7 +307,7 @@ class Book:
             (
                 "ABXY",
                 "2   Choose a family",
-                "Follow the index on the next page. Press Z after a family for its list.",
+                f"Follow the index on the next page. Press {self.layout.quick} after a family for its list.",
             ),
             (
                 "ABXY↑→↓←",
@@ -245,7 +317,7 @@ class Book:
             (
                 "Z",
                 "4   Use the command",
-                "Copy from the website or type it yourself. Start clears the selection.",
+                f"Use {self.layout.quick} for the directory. {self.layout.reset} clears your selection.",
             ),
         ):
             self.sequence(32, y - 14, keys, 16, 3)
@@ -264,7 +336,7 @@ class Book:
         self.lines(
             32,
             739,
-            "Use L or R to focus a pane on the workstation. Start resets the buttons. Paste .viewer commands into the local Ubuntu Viewer terminal.",
+            f"Press {self.layout.left} or {self.layout.right} to focus a pane. Press {self.layout.reset} to reset. Paste .viewer commands into the local Ubuntu Viewer terminal.",
             INNER,
             10.5,
             15,
@@ -282,7 +354,7 @@ class Book:
         for i, c in enumerate(self.data["chapters"]):
             y = 132 + i * 39 + (i // 4) * 8
             if i % 4 == 0:
-                self.rect(32, y + 1, 66, 151, ACCENTS[c["group"]], 6)
+                self.rect(32, y + 1, 66, 151, self.accents[c["group"]], 6)
                 self.label(65, y + 80, c["group"], 10, BOLD, INK, "center")
             self.sequence(111, y + 10, c["buttons"], 18)
             self.label(169, y + 23, "." + c["key"], 11, MONO)
@@ -298,7 +370,7 @@ class Book:
     def chapter(self, c):
         key = c["key"]
         pages = self.pages[key]
-        accent = ACCENTS[c["group"]]
+        accent = self.accents[c["group"]]
         for num, sections in enumerate(pages):
             ref = key if num == 0 else key + "-" + str(num + 1)
             title = (

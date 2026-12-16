@@ -8,9 +8,11 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from controller_art import art, COLORS, PRESS, draw_cap, NAMES, Paper, WHITE
-from guide_catalog import button_map, commands, GUIDE_URL
-from print_book import ACCENTS, BOLD, FONT, MONO
+from controller_art import art, COLORS, PRESS, draw_cap, Paper, WHITE
+from guide_catalog import button_map, commands
+from editions import edition
+from steam_art import ICE, EMBER
+from print_book import ACCENTS, STEAM_ACCENTS, BOLD, FONT, MONO
 from previews import LEAF, cards
 
 W, H = 1280, 720
@@ -20,6 +22,14 @@ STAGE = "#101d34"
 LINE = "#334563"
 GRAY = "#b1c2da"
 CYAN = "#6fe5f2"
+STEAM_COLORS = {
+    BASE: "#0d131b",
+    PANEL: "#1d2934",
+    STAGE: "#15212d",
+    LINE: "#354857",
+    GRAY: "#b4c5d3",
+    CYAN: ICE,
+}
 GROUPS = dict(zip("↑→←↓Z", ("Work", "Sites", "Play", "Create", "Guide")))
 TITLE = dict(
     zip(
@@ -45,7 +55,12 @@ class Slides:
         self.c = canvas.Canvas(
             str(path), pagesize=(W, H), invariant=True, pageCompression=1
         )
-        self.c.setTitle("Stean Deck   /   Gamepad presentation")
+        self.layout = edition(data)
+        self.colors = STEAM_COLORS if self.layout.steam else {}
+        self.accents = STEAM_ACCENTS if self.layout.steam else ACCENTS
+        self.c.setTitle(
+            f"Stean Deck   /   {self.layout.target.title()}   /   {self.layout.title}"
+        )
         self.c.setAuthor("Stean Deck Platform")
         self.c.setSubject("Live button previews and the fixture index")
         self.focus = data["focus"]
@@ -60,7 +75,9 @@ class Slides:
         self.forms()
 
     def box(self, x, y, w, h, fill, r=0):
-        self.c.setFillColor(fill)
+        self.c.setFillColor(self.colors.get(fill, fill))
+        if self.layout.steam and r <= 22:
+            r = min(r, 3)
         self.c.roundRect(x, H - y - h, w, h, r, stroke=0, fill=1)
 
     def txt(self, x, y, s, px=18, color=WHITE, font=FONT, width=W, align="left"):
@@ -70,7 +87,7 @@ class Slides:
             if px < 13:
                 raise ValueError(f"Page {self.n} · label too wide · {s}")
         self.c.setFont(font, px)
-        self.c.setFillColor(color)
+        self.c.setFillColor(self.colors.get(color, color))
         {
             "left": self.c.drawString,
             "center": self.c.drawCentredString,
@@ -105,17 +122,17 @@ class Slides:
         )
 
     def key(self, x, y, key, size=45):
-        draw_cap(self.c, key, x, H - y, size)
+        draw_cap(self.c, key, x, H - y, size, self.layout)
 
     def forms(self):
         # Reuse complete diagrams for each real button contour.
         for i, key in enumerate([*PRESS, "Start"]):
             self.c.beginForm("controller" + str(i), -5, -424, 604, 6)
-            art(Paper(self.c), key)
+            art(Paper(self.c), key, self.layout)
             self.c.endForm()
         for group in FORM:
             for v in range(9):
-                accent = ACCENTS.get(GROUPS[group], "#c9a4ff")
+                accent = self.accents.get(GROUPS[group], "#c9a4ff")
                 self.c.beginForm(FORM[group] + str(v), 0, 0, 480, 200)
                 self.c.translate(0, 200 - H)
                 self.box(0, 0, 480, 200, BASE, 12)
@@ -214,12 +231,23 @@ class Slides:
 
     def side(self, seq):
         self.box(909, 36, 335, 608, PANEL, 22)
-        self.txt(935, 73, "CONTROLLER", 16, CYAN, BOLD)
+        if self.layout.steam:
+            self.box(909, 36, 335, 4, ICE)
+            self.box(909, 36, 45, 4, EMBER)
+        self.txt(
+            935,
+            73,
+            self.layout.title.upper(),
+            13.4 if self.layout.steam else 16,
+            CYAN,
+            BOLD,
+            164,
+        )
         self.txt(
             1217,
             73,
             f"{self.n:03}  /  {len(self.pages):03}",
-            17,
+            15 if self.layout.steam else 17,
             GRAY,
             MONO,
             align="right",
@@ -236,20 +264,34 @@ class Slides:
             self.txt(935, 346, "Waiting for input", 21, WHITE, BOLD)
         key = seq[-1:] or "Start"
         self.txt(935, 399, "Last press", 17, GRAY)
-        self.txt(1217, 399, NAMES.get(key, key), 22, WHITE, BOLD, align="right")
+        self.txt(1217, 399, self.layout.labels[key], 22, WHITE, BOLD, align="right")
         self.box(935, 425, 282, 2, LINE)
         for i, (key, detail) in enumerate(
             [("L", "Focus left"), ("R", "Focus right"), ("Start", "Reset")]
         ):
             y = 451 + i * 58
-            if key == "Start":
+            if self.layout.steam:
+                self.box(942, y + 2, 69, 34, "#101821", 3)
+                if key == "Start":
+                    self.txt(976, y + 25, "Menu", 17, ICE, BOLD, align="center")
+                else:
+                    self.txt(
+                        976,
+                        y + 25,
+                        self.layout.labels[key],
+                        19,
+                        ICE,
+                        BOLD,
+                        align="center",
+                    )
+            elif key == "Start":
                 self.box(955, y + 4, 30, 30, COLORS[key], 15)
                 self.txt(1026, y + 25, "Start", 19, WHITE, BOLD)
             else:
                 self.box(942, y + 2, 58, 34, COLORS[key], 15)
                 self.txt(971, y + 25, key, 19, BASE, BOLD, align="center")
             self.txt(
-                1110 if key == "Start" else 1026,
+                1110 if key == "Start" and not self.layout.steam else 1026,
                 y + 25,
                 detail,
                 19,
@@ -328,20 +370,36 @@ class Slides:
             f"{self.n:03}  {self.title(seq)}", dest, len(seq), closed=len(seq) > 0
         )
         group = GROUPS.get(seq[:1], "Collections")
-        self.accent = ACCENTS.get(group, CYAN)
+        self.accent = self.accents.get(group, CYAN)
         self.box(0, 0, W, H, BASE)
-        self.box(36, 40, 9, 19, self.accent, 3)
+        if self.layout.steam:
+            self.box(0, 0, 13, H, LINE)
+            self.box(0, 0, 13, 128, EMBER)
+            self.box(36, 42, 9, 11, EMBER)
+            self.box(30, 661, 1208, 1, LINE)
+        else:
+            self.box(36, 40, 9, 19, self.accent, 3)
         chapter = self.family.get(seq[:2])
         section = "    /    ." + chapter["key"] if chapter else ""
         self.txt(
             57,
             56,
-            "STEAN DECK    /    " + group.upper() + section,
+            self.layout.target.upper() + "    /    " + group.upper() + section,
             17,
             self.accent,
             BOLD,
         )
-        self.txt(886, 56, "FIXTURE PREVIEWS", 14, GRAY, BOLD, align="right")
+        self.txt(
+            886,
+            56,
+            "STEAM DECK    /    VIEW OPENS GUIDE"
+            if self.layout.steam
+            else "STEAN DECK    /    FIXTURE PREVIEWS",
+            14,
+            GRAY,
+            BOLD,
+            align="right",
+        )
         self.txt(
             36, 115, self.title(seq), 45, WHITE, MONO if seq in self.rows else BOLD, 850
         )
@@ -356,14 +414,14 @@ class Slides:
             self.txt(146, 690, "BACK", 16, CYAN, BOLD)
             self.link(seq[:-1], 126, 659, 94, 54)
         if seq in self.rows:
-            url = GUIDE_URL + self.rows[seq]["path"]
+            url = self.layout.url + self.rows[seq]["path"]
             self.txt(1242, 690, url, 18, CYAN, MONO, 986, "right")
             self.c.linkURL(url, (254, 10, 1248, 59), relative=0, thickness=0)
         else:
             self.txt(
                 1242,
                 690,
-                "Press in order or click a card.   ·   L and R change focus only.",
+                f"Press in order or click a card.   ·   {self.layout.left} and {self.layout.right} change focus only.",
                 17,
                 GRAY,
                 align="right",

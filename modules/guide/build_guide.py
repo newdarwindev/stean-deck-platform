@@ -7,23 +7,37 @@ from pathlib import Path
 import tempfile
 
 from controller_art import svg, silhouettes
+from editions import EDITIONS, STRIX, BAZZITE, edition
 from guide_catalog import BASE, button_map, commands, map_data
 
 ROOT = BASE.parents[1]
 
 
 def website(data):
+    layout = edition(data)
+    other = STRIX if layout.steam else BAZZITE
     page = (BASE / "site.html").read_text(encoding="utf-8")
     selector = (
         (BASE / "selector.js")
         .read_text(encoding="utf-8")
-        .replace("@SHAPES@", json.dumps(silhouettes()))
+        .replace("@SHAPES@", json.dumps(silhouettes(layout)))
     )
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace(
         "<", r"\u003c"
     )
     return (
-        page.replace("@PAD@", svg())
+        page.replace("@PAD@", svg(layout))
+        .replace("@EDITION@", layout.controller)
+        .replace("@CONTROLLER@", layout.title)
+        .replace("@MACHINE@", layout.target.title())
+        .replace("@LEFT@", layout.left)
+        .replace("@RIGHT@", layout.right)
+        .replace("@QUICK@", layout.quick)
+        .replace("@RESET@", layout.reset)
+        .replace("@STYLE@", (BASE / "steam.css").read_text() if layout.steam else "")
+        .replace("@LINK@", layout.base)
+        .replace("@OTHER_LINK@", other.base)
+        .replace("@OTHER_TITLE@", other.target.title() + " · " + other.title)
         .replace("@SCRIPT@", selector)
         .replace("@DATA@", encoded)
     )
@@ -49,13 +63,15 @@ def check(book, web, data, count):
         raise ValueError("Unfilled website template")
 
 
-def build(destination, mode="all"):
+def build(destination, mode="all", target="strix"):
     from print_book import Book
     from presentation import Slides
     from pypdf import PdfReader
 
-    data = map_data()
-    root = destination.resolve()
+    data = map_data(target)
+    layout = edition(data)
+    print(f"Building {layout.target} / {layout.title}")
+    root = destination.resolve() / layout.folder
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root) as folder:
         folder = Path(folder)
@@ -104,5 +120,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--mode", choices=("all", "handbook", "presentation"), default="all"
     )
+    parser.add_argument("--target", choices=(*EDITIONS, "both"), default="both")
     opts = parser.parse_args()
-    build(opts.output, opts.mode)
+    for target in EDITIONS if opts.target == "both" else [opts.target]:
+        build(opts.output, opts.mode, target)

@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-controller="@EDITION@">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Stean Deck · Fixture guide</title>
+<title>Stean Deck · @MACHINE@ · @CONTROLLER@ fixture guide</title>
 <style>
 :root{--bg:#0b1322;--panel:#121f34;--line:#2d415d;--muted:#a7bad1;--copy:#edf4ff;--accent:#7de2e2;font-family:"Inter","Cantarell","DejaVu Sans",system-ui,sans-serif;color:var(--copy);background:var(--bg);font-size:15px}
 *{box-sizing:border-box}
@@ -84,20 +84,34 @@ footer{margin-top:26px;padding:16px 0;border-top:1px solid var(--line);gap:16px;
 @media(max-width:700px){main{display:block}.rail{position:static;display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:16px}.ticket{margin:0}.search{width:48%}.search kbd{display:none}header{gap:10px}.brand{letter-spacing:.04em;font-size:.7rem}body{padding:0 12px 16px}.entry .counter{display:none}#desk .caps{font-size:.7rem}.full .entry .seq{min-width:auto}.action{padding:7px 9px}}
 @media(max-width:544px){header{align-items:stretch;flex-direction:column;margin-bottom:10px}.search{width:100%}.rail{display:block}#desk>svg{width:68%;max-height:140px;margin:7px auto}.ticket{margin-top:9px}.ticket h3{margin:8px 0 4px}#grid{grid-template-columns:1fr 1fr;gap:16px 10px}.entry{align-items:flex-start;flex-direction:column;gap:5px;padding:9px 3px}.full .entry{flex-direction:row;gap:10px;padding:12px 3px}kbd.cap{width:1.35rem;height:1.35rem;font-size:.78rem}.rail .sub{font-size:.85rem}#desk .actions{margin-top:7px}#focusHelp{text-align:center}.entry code{font-size:.9rem}}
 @media(max-height:660px)and (min-width:700px){#desk>svg{height:113px;margin:6px 0}.rail{position:static}.entry{padding:8px 4px}.group h3{padding:6px 0}header{padding:10px 0;margin-bottom:12px}.ticket{padding:10px}.ticket h3{margin-top:6px}}
+.editions{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin:0 0 18px;color:var(--muted);font-size:.84rem}
+.editions a{color:#a8dfff;text-underline-offset:3px;text-decoration-color:#53799d}
+.editions a:hover,.editions a:focus-visible{color:white;text-decoration-color:currentColor}
+.editions a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.editions strong{color:var(--copy)}.editions a#edition{margin-left:auto}
+@media(max-width:700px){.editions{gap:8px 14px}.editions a#edition{margin-left:0}}
+@STYLE@
 </style>
 </head>
 <body>
 <header>
-<div><span class="brand"><i class="mark"></i> Stean Deck / <span id="count"></span></span><h1>Fixture guide</h1></div>
+<div><span class="brand"><i class="mark"></i> Stean Deck / @MACHINE@ / <span id="count"></span></span><h1>Fixture guide</h1></div>
 <label class="search"><input type="search" autocomplete="off" id="search" placeholder="Find a command or topic" aria-label="Search fixtures"><kbd>/</kbd></label>
 </header>
+<nav class="editions" aria-label="Publications">
+<strong>@CONTROLLER@</strong>
+<a href="@LINK@stean-fixtures.pdf">Handbook PDF</a>
+<a href="@LINK@stean-controller.pdf">Button hints PDF</a>
+<a href="@LINK@fixtures.json">JSON map</a>
+<a id="edition" href="@OTHER_LINK@" data-base="@OTHER_LINK@">@OTHER_TITLE@ ↗</a>
+</nav>
 <main>
 <aside class="rail">
 <div id="desk">
-<div class="spread"><span class="caps">Guide focus</span><div class="chooser"><button data-key="L" aria-pressed="true">L · Left</button><button data-key="R" aria-pressed="false">R · Right</button></div></div>
+<div class="spread"><span class="caps">Guide focus</span><div class="chooser"><button data-key="L" aria-pressed="true">@LEFT@ · Left</button><button data-key="R" aria-pressed="false">@RIGHT@ · Right</button></div></div>
 @PAD@
 <p class="sub" id="focusHelp"></p>
-<div class="actions"><button class="action" id="back">Back</button><button class="action" data-key="Start">Reset</button><button class="action" data-route="Z">Z · Quick</button></div>
+<div class="actions"><button class="action" id="back">Back</button><button class="action" data-key="Start" title="@RESET@ resets the sequence">Reset</button><button class="action" data-route="Z">@QUICK@ · Guide</button></div>
 </div>
 <div class="ticket" id="choice" aria-live="polite"></div>
 </aside>
@@ -108,7 +122,7 @@ footer{margin-top:26px;padding:16px 0;border-top:1px solid var(--line);gap:16px;
 <div id="grid"></div>
 </section>
 </main>
-<footer class="sub"><span>Use the arrows, A B X Y and Z. Start resets. Backspace goes back.</span><span>Only the Copy button writes to the clipboard.</span></footer>
+<footer class="sub"><span>Use the D-pad, A B X Y and @QUICK@. @RESET@ resets. Backspace goes back.</span><span>Only the Copy button writes to the clipboard.</span></footer>
 <script id="catalog" type="application/json">@DATA@</script>
 <script>
 @SCRIPT@

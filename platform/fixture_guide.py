@@ -37,16 +37,24 @@ def manifest(source, parts):
     return dict(source=source, files=details)
 
 
-def payload(source):
+def payload(source, target="strix"):
+    if target not in ("strix", "bazzite"):
+        raise ValueError("Unknown fixture guide edition")
     # Always render into a fresh directory. Never transmit other local artifacts.
     with tempfile.TemporaryDirectory() as t:
         subprocess.run(
-            ["bash", "modules/guide/build.sh", "--output", t], cwd=ROOT, check=True
+            ["bash", "modules/guide/build.sh", "--output", t, "--target", target],
+            cwd=ROOT,
+            check=True,
         )
         parts = {
-            name: (Path(t) / folder / name).read_bytes()
+            name: (
+                Path(t) / ("bazzite" if target == "bazzite" else "") / folder / name
+            ).read_bytes()
             for name, (folder, _) in FILES.items()
         }
+    if json.loads(parts["fixtures.json"])["controller"]["target"] != target:
+        raise ValueError("Wrong controller edition")
     return encode(source, parts)
 
 

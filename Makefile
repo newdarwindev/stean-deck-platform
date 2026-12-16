@@ -91,7 +91,8 @@ simulate-codex:
 	@bash platform/simulate-codex.sh
 
 .PHONY: guide presentation handbook
+GUIDE_TARGET ?= both
 presentation handbook:
-	@PYTHON="$(PYTHON)" bash modules/guide/build.sh --mode $@
+	@PYTHON="$(PYTHON)" bash modules/guide/build.sh --mode $@ --target "$(GUIDE_TARGET)"
 guide:
-	@PYTHON="$(PYTHON)" bash modules/guide/build.sh
+	@PYTHON="$(PYTHON)" bash modules/guide/build.sh --target "$(GUIDE_TARGET)"

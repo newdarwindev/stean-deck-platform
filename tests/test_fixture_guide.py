@@ -15,7 +15,9 @@ sys.path[:0] = [str(ROOT / "modules/guide"), str(ROOT / "platform")]
 from build_guide import website
 from guide_catalog import button_map, map_data, commands, FIXTURES
 from guide_catalog import fixture_path
-from controller_art import COLORS, KEYS, silhouettes
+from controller_art import COLORS, KEYS, silhouettes, svg
+from editions import BAZZITE, STRIX
+from steam_art import STEAM_KEYS
 import fixture_guide
 from mock_prompts import direct_reply, contents
 
@@ -78,6 +80,52 @@ class Guide(unittest.TestCase):
         self.assertEqual(KEYS["Start"][2], KEYS["Start"][3])
         for key in ("X", "Y"):
             self.assertIn("<path ", silhouettes()[key])
+
+    def test_steam_hardware_uses_menu_view_and_round_buttons_in_a_diamond(self):
+        from xml.etree.ElementTree import fromstring
+
+        self.assertEqual(set(STEAM_KEYS), set(KEYS))
+        for layout in (BAZZITE, STRIX):
+            hardware = fromstring(svg(layout))
+            labels = {
+                s.attrib["data-key"]: s.attrib["aria-label"]
+                for s in hardware.iter()
+                if "data-key" in s.attrib
+            }
+            self.assertEqual(labels, layout.labels)
+            self.assertEqual(len(labels), 12)
+        x, y, w, h = STEAM_KEYS["A"]
+        self.assertEqual(w, h)
+        self.assertEqual({STEAM_KEYS[k][2:] for k in "ABXY"}, {(w, h)})
+        self.assertEqual(STEAM_KEYS["Y"][0], x)
+        self.assertLess(STEAM_KEYS["Y"][1], y)
+        self.assertLess(STEAM_KEYS["X"][0], x)
+        self.assertGreater(STEAM_KEYS["B"][0], x)
+        self.assertEqual(STEAM_KEYS["B"][1], STEAM_KEYS["X"][1])
+        self.assertIn("<circle", silhouettes(BAZZITE)["X"])
+        self.assertNotIn(">Z<", silhouettes(BAZZITE)["Z"])
+
+    def test_publications_share_commands_and_preserve_target_permalinks(self):
+        self.assertNotEqual(BAZZITE.url, STRIX.url)
+        for layout, other in ((STRIX, BAZZITE), (BAZZITE, STRIX)):
+            profile = json.loads(
+                (ROOT / "profiles" / (layout.target + ".json")).read_bytes()
+            )
+            self.assertEqual(layout.controller, profile["controller"])
+            data = map_data(layout.target)
+            machine = button_map(data)
+            self.assertEqual(machine["url"], layout.url)
+            self.assertEqual(machine["controller"], layout.public())
+            self.assertEqual(machine["bindings"], button_map(self.data)["bindings"])
+            page = website(data)
+            for file in fixture_guide.FILES:
+                if file != "index.html":
+                    self.assertIn('href="' + layout.base + file + '"', page)
+            self.assertIn('data-base="' + other.base + '"', page)
+            self.assertNotRegex(page, r"@[A-Z_]+@")
+            self.assertIn(f"{layout.left} · Left", page)
+            self.assertIn(f"{layout.right} · Right", page)
+            self.assertIn(f"{layout.quick} · Guide", page)
 
     def test_website_is_self_contained_and_copy_only(self):
         site = website(self.data)
