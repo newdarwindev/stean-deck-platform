@@ -46,6 +46,15 @@ def guest(role, command, data=None, *, timeout=100):
     )
 
 
+def verification_gate(platform, managed):
+    """Select the live gate by host runtime, never by image-layer presence."""
+    if platform == "kali":
+        return "persistent"
+    if platform == "bazzite":
+        return "bazzite"
+    return "portable" if managed else "bazzite"
+
+
 def verify_host():
     release = Path("/etc/os-release").read_text().splitlines()
     if not {"ID=bazzite", "ID=kali"}.intersection(release):
@@ -387,9 +396,10 @@ sudo kubectl rollout status deploy/runner-observer-fixture --timeout=45s""",
 
 if __name__ == "__main__":
     managed = (STATE / "cache/workstation-images/manifest.json").exists()
-    if PROFILE.get("host", {}).get("os") == "kali":
+    gate = verification_gate(PROFILE.get("host", {}).get("os", "bazzite"), managed)
+    if gate == "persistent":
         report = verify()
-    elif managed:
+    elif gate == "portable":
         # Only a virgin portable image needs explicit first-turn records.
         if not (STATE / "acceptance.json").exists():
             from mock_check import mock_llm
