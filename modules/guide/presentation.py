@@ -47,6 +47,7 @@ class Slides:
         self.c.setTitle("Stean Deck   /   Gamepad presentation")
         self.c.setAuthor("Stean Deck Platform")
         self.c.setSubject("Live button previews and the fixture index")
+        self.focus = data["focus"]
         self.data = button_map(data)
         self.pages = self.data["pages"]
         self.family = {c["buttons"]: c for c in data["chapters"]}
@@ -247,7 +248,13 @@ class Slides:
                 self.box(942, y + 2, 58, 34, COLORS[key], 15)
                 self.txt(971, y + 25, key, 19, BASE, BOLD, align="center")
             self.txt(
-                1110 if key == "Start" else 1026, y + 25, detail, 19, WHITE, FONT, 190
+                1110 if key == "Start" else 1026,
+                y + 25,
+                detail,
+                19,
+                self.focus.get(key, WHITE),
+                FONT,
+                190,
             )
         self.link("", 932, 562, 289, 49)
 

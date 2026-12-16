@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from tones import CANVAS, TEXT, FOCUS
 
 
 def font_points(width, height, offset=0):
@@ -24,8 +25,8 @@ def run(
     command,
     font,
     size,
-    background="191b25",
-    foreground="dce8f6",
+    background=CANVAS[1:],
+    foreground=TEXT[1:],
     *,
     focus=False,
     padding=(5, 9),
@@ -63,7 +64,7 @@ def run(
     term.set_colors(
         color(foreground), color(background), [color(c) for c in palette.split()]
     )
-    term.set_color_cursor(color("53c6ff"))
+    term.set_color_cursor(color(FOCUS[1:]))
     term.set_color_highlight(color("235578"))
     term.set_scroll_on_keystroke(True)
     term.set_scrollback_lines(3000)

@@ -3,7 +3,6 @@
 // This page has no host or guest transport. Only Copy writes outside the page.
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("catalog").textContent);
-const faces = @COLORS@;
 const shapes = @SHAPES@;
 const colors = {Work:"#82e8ef",Sites:"#c5b6ff",Play:"#92e6b9",Create:"#ffca87"};
 const direction = {ArrowUp:"↑",ArrowDown:"↓",ArrowRight:"→",ArrowLeft:"←"};
@@ -36,7 +35,7 @@ for (const chapter of families) {
     }
 }
 $("count").textContent = data.count+" fixtures";
-document.querySelectorAll(".chooser button").forEach(b=>b.style.setProperty("--c",faces[b.dataset.key]));
+document.querySelectorAll(".chooser button").forEach(b=>b.style.setProperty("--c",data.focus[b.dataset.key]));
 
 function seq(keys) {
     const alt=Array.from(keys,key=>names[key]||key).join(", ");

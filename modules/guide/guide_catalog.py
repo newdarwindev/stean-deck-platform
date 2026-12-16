@@ -7,6 +7,9 @@ import sys
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent / "telemetry"))
 
+sys.path.insert(0, str(BASE.parent / "desktop/viewer"))
+from tones import ACCENT
+
 import mock_dash
 from mock_display import CONTROLLED
 from mock_llm import FIXTURES
@@ -426,6 +429,7 @@ def map_data():
         raise ValueError("Family map does not match the live catalog")
     return dict(
         chapters=chapters,
+        focus={"L": ACCENT["left"], "R": ACCENT["right"]},
         shortcuts=shortcut,
         count=sum(map(len, books.values())),
         routes=len(used),

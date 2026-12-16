@@ -29,7 +29,7 @@ import host_colors
 import activity
 from activity import detail, key as row_key
 from browsers import open_managed, request
-from design import label, button
+from design import label, button, SURFACE, TINT
 from observations_api import Project, scan_projects, FETCH_ERRORS
 from monitor_data import (
     complete,
@@ -76,13 +76,14 @@ CATALOG = (
     ("archive.json", "Archive"),
 )
 CSS = b"""
+#monitor { background:@LEFT@; }
 #monitor label, #monitor button {font: 8.5pt Cantarell, sans-serif;}
 #monitor .title {font-weight: bold; font-size: 10pt;}
 #monitor .status {font-weight: bold;}
 #monitor .memory-warning {font-weight: bold; padding: 1px 4px;}
 #monitor .muted {font-size:8pt;}
 #monitor .environment-name {font-weight: bold;}
-#monitor button.project {background:#192b40; padding:2px 6px; border-radius:4px;
+#monitor button.project {background:@SURFACE@; padding:2px 6px; border-radius:4px;
     border:1px solid #324861; min-width:0; min-height:0; text-shadow:none; box-shadow:none;}
 #monitor button.project:hover {background:#294561;}
 #monitor button.project:focus {outline:1px solid #53c6ff;outline-offset:-2px;}
@@ -97,7 +98,9 @@ CSS = b"""
 #monitor scrolledwindow, #monitor viewport, #monitor scrollbar {background:#111a24;}
 dialog, dialog headerbar, dialog notebook > header {background:#162539; color:#e5edf5;}
 dialog textview text {background:#101c2b; color:#dce8f6; font:9pt "JetBrainsMono Nerd Font Mono", monospace;}
-"""
+""".replace(b"@LEFT@", SURFACE["left"].encode()).replace(
+    b"@SURFACE@", TINT["left"].encode()
+)
 
 
 class Pane(monitor.Pane):

@@ -49,9 +49,10 @@ def font_points(base, width, height, offset=0):
 def main(name):
     sys.path.insert(0, str(BASE.parent / "desktop/viewer"))
     from terminal import run
+    from tones import SURFACE, TEXT
 
     role = socket.gethostname().split(".")[0]
-    family, points, bg, fg = preferences(name)
+    family, points, _, _ = preferences(name)
     area = workarea()
     popup = name == "Local Codex usage"
     if popup:
@@ -63,8 +64,8 @@ def main(name):
         ["/bin/bash", str(COMMANDS[name])],
         lambda w, h, delta: (family, font_points(points, w, h, delta)),
         size,
-        bg,
-        fg,
+        SURFACE[role][1:],
+        TEXT[1:],
         focus=popup,
         padding=(2, 6),
         fullscreen=True,

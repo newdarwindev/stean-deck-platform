@@ -228,7 +228,7 @@ def prepare():
         "-t",
         SESSION,
         "status-right",
-        "#{?#{e|>=:#{client_width},100},#[fg=#a4bbd6]C-b w tabs · z zoom    ,}#[fg=#7ce2bd]%H:%M UTC ",
+        "#{?#{e|>=:#{client_width},100},#[fg=#a4bbd6]C-b w tabs · z zoom    ,}#[fg=#86dfc9]%H:%M UTC ",
     )
     if not old:
         tmux("select-window", "-t", "observe:Overview")
@@ -239,7 +239,7 @@ def prepare():
             "-t",
             SESSION + ":" + name,
             "pane-border-format",
-            " #[fg=#67d7ff,bold]#{pane_title}#[default] ",
+            " #[fg=#8ad8ff,bold]#{pane_title}#[default] ",
         )
 
 

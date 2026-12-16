@@ -42,6 +42,13 @@ def main():
         setting("/enable-keyboard-shortcuts", "bool", "true")
         setting("/show-notifications", "bool", "true")
     setting("/mixer-command", "string", MIXER)
+    # Time-only mode. Never label local time as UTC on a non-UTC machine.
+    for clock in re.findall(r"^/plugins/plugin-(\d+)\s+clock\s*$", raw, re.M):
+        if clock in order:
+            base = f"/plugins/plugin-{clock}"
+            setting("/digital-layout", "uint", "3")
+            setting("/digital-time-format", "string", "%H:%M %Z")
+            setting("/digital-time-font", "string", "Cantarell Bold 10")
     if order != buttons:
         xf(
             "-p",

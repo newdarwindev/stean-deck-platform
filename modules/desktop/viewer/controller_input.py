@@ -8,6 +8,7 @@ import hashlib
 import json
 import time
 
+from tones import ACCENT
 from viewer_api import WINDOW, query, select
 
 CODES = "ABXYURDLZS"  # directions and Start use one ASCII byte on the wire
@@ -131,9 +132,7 @@ def run():
             w, h = self.page.get_size()
             ctx.scale(width / w, height / h)
             self.page.render(ctx)
-            ctx.set_source_rgb(
-                0.38, 0.85, 0.98
-            ) if self.role == "left" else ctx.set_source_rgb(1.0, 0.81, 0.47)
+            ctx.set_source_rgb(*(v / 255 for v in bytes.fromhex(ACCENT[self.role][1:])))
             ctx.set_line_width(3)
             ctx.rectangle(925, 445 if self.role == "left" else 503, 297, 50)
             ctx.stroke()

@@ -9,7 +9,8 @@ from pathlib import Path
 import subprocess
 import time
 
-from header import application, footer, heading, phase, window_style
+from tones import SURFACE
+from header import BASE, application, footer, heading, phase, window_style
 
 SESSION = "remote-ssh"
 WINDOW = SESSION + ":Hosts"
@@ -61,7 +62,7 @@ def setup():
     batch(
         [
             ["set", "-t", SESSION, "status", "on"],
-            ["set", "-t", SESSION, "status-style", "bg=#132238,fg=#bbcde2"],
+            ["set", "-t", SESSION, "status-style", f"bg={BASE},fg=#c4d3df"],
             ["set", "-t", SESSION, "status-interval", "1"],
             ["set", "-t", SESSION, "mouse", "on"],
             ["set", "-s", "escape-time", "20"],
@@ -87,6 +88,9 @@ def setup():
     for role, (pane, _, _, _, target, _) in zip(ROLES, rows):
         if target not in ROLES:
             tmux("set", "-p", "-t", pane, "@remote_target", role)
+            target = role
+        # Pane styles survive zooming and swapping without selecting a pane.
+        tmux("select-pane", "-t", pane, "-P", "bg=" + SURFACE[target])
 
 
 def fetch(role):

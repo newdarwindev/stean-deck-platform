@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from controller_art import COLORS, svg, silhouettes
+from controller_art import svg, silhouettes
 from guide_catalog import BASE, button_map, commands, map_data
 
 ROOT = BASE.parents[1]
@@ -17,7 +17,6 @@ def website(data):
     selector = (
         (BASE / "selector.js")
         .read_text(encoding="utf-8")
-        .replace("@COLORS@", json.dumps(COLORS))
         .replace("@SHAPES@", json.dumps(silhouettes()))
     )
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace(

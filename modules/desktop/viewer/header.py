@@ -5,14 +5,12 @@ import unicodedata
 import shlex
 from pathlib import Path
 
-CYAN = "#59ceff"
-GREEN = "#6cddb5"
+from tones import ACCENT, FOCUS as CYAN, LIVE as GREEN, TEXT, MUTED as DIM, TINT
+
 RED = "#ff8497"
 GOLD = "#f7c76b"
-TEXT = "#e0eafd"
-DIM = "#a3b6ce"
 LILAC = "#d3b6ff"
-BASE = "#132238"
+BASE = TINT["viewer"]
 PACKAGE = Path(__file__).resolve().parents[3] / "packaged/lima-workbench"
 
 
@@ -115,10 +113,10 @@ def phase(age, connected=True, failed=False, recovered=False):
     return ("back" if recovered else "live"), GREEN
 
 
-def paint(parts):
+def paint(parts, background=BASE):
     return (
         " ".join(
-            f"#[fg={color},bg={BASE},{'bold' if bold else 'nobold'}]{value}"
+            f"#[fg={color},bg={background},{'bold' if bold else 'nobold'}]{value}"
             for value, color, bold in parts
             if value
         )
@@ -175,7 +173,7 @@ def heading(
     if space < 0:
         return paint(
             [
-                (role.upper(), CYAN, True),
+                (role.upper(), ACCENT[role], True),
                 (clip(status, budget - len(role) - 1), color, False),
             ]
         )
@@ -184,7 +182,10 @@ def heading(
         identity = "operator@" + identity
     elif space >= width(app) + 6:
         identity = "o…@" + identity
-    parts = [(identity, CYAN, True), (spinner + " " + status + age_text, color, False)]
+    parts = [
+        (identity, ACCENT[role], True),
+        (spinner + " " + status + age_text, color, False),
+    ]
     room = budget - width(" ".join(v for v, _, _ in parts))
     if app and room >= 4:
         title = ("✦ " if room >= width(app) + 3 else "") + app
@@ -225,13 +226,13 @@ def heading(
             metric("🌡", ("" if compact else "TEMP ") + cold, temp, 80, 90),
         ]
         fit(parts, details, budget)
-    return paint(parts)
+    return paint(parts, TINT[role])
 
 
 def services(role, data, columns, connected):
-    items = [(role.upper(), CYAN, True)]
+    items = [(role.upper(), ACCENT[role], True)]
     if not connected or not data:
-        return paint(fit(items, [("unavailable", GOLD, False)], columns))
+        return paint(fit(items, [("unavailable", GOLD, False)], columns), TINT[role])
     ready = data.get("node")
     pods = data.get("pods")
     node = "ready" if ready else "down" if ready is False else "–"
@@ -263,7 +264,7 @@ def services(role, data, columns, connected):
             extra.append(
                 (label + " " + ("–" if number is None else str(number)), TEXT, False)
             )
-    return paint(fit(items, extra, columns))
+    return paint(fit(items, extra, columns), TINT[role])
 
 
 def footer(columns, samples, live):

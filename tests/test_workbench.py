@@ -20,6 +20,7 @@ sys.path[:0] = [
     str(ROOT / "platform"),
 ]
 import header
+from tones import SURFACE
 import metrics
 import rdp
 import terminal
@@ -299,6 +300,10 @@ class WorkbenchTests(unittest.TestCase):
                     panes = monitor.panes()
                     self.assertEqual([p[0] for p in panes], [p[0] for p in first])
                     self.assertEqual([p[4] for p in panes], ["left", "right"])
+                    for row in panes:
+                        self.assertIn(
+                            SURFACE[row[4]], tmux("select-pane", "-t", row[0], "-g")
+                        )
                     tmux("kill-pane", "-t", panes[0][0])
                     monitor.setup()
                     self.assertEqual(monitor.panes()[1][0], panes[1][0])
