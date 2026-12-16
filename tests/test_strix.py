@@ -157,7 +157,9 @@ class RetainedInstallation(unittest.TestCase):
 
         pins = ui_deps.packages("viewer")
         kiosk = ui_deps.packages("kiosk")
-        self.assertEqual((len(pins), len(kiosk)), (22, 8))
+        self.assertEqual((len(pins), len(kiosk)), (24, 8))
+        self.assertIn("python3-xlib", {item["package"] for item in pins})
+        self.assertNotIn("python3-xlib", {item["package"] for item in kiosk})
         self.assertIn("gir1.2-poppler-0.18", {item["package"] for item in pins})
         self.assertNotIn("gir1.2-poppler-0.18", {item["package"] for item in kiosk})
         self.assertNotIn("gir1.2-vte-2.91", {p["package"] for p in kiosk})

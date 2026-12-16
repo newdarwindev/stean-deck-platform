@@ -1,8 +1,18 @@
 """Small guest-local HTML pages sized for both split and single browser panes."""
 
 from html import escape
+from pathlib import Path
+import sys
 
-CSS = """
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "desktop/viewer"))
+from tones import ACCENT, BORDER
+
+
+def host_css(css):
+    return css.replace("@edge@", ACCENT["left"]).replace("@quiet@", BORDER["left"])
+
+
+CSS = host_css("""
 :root {color-scheme:dark; font:14px 'DejaVu Sans',sans-serif; color:#e2edff; background:#0c1522}
 *{box-sizing:border-box}
 body{max-width:1150px; margin:auto; padding:clamp(12px,3vw,28px)}
@@ -15,17 +25,17 @@ header small{color:#6bdfbb; font-weight:bold; letter-spacing:1.6px; text-transfo
 header h1{margin-top:6px}
 a{color:#7dd6ff;text-underline-offset:3px}
 nav,.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin:10px 0}
-nav a,article {display:block;border-radius:9px;padding:13px 15px;border:1px solid #28405b;background:#142438}
+nav a,article {display:block;border-radius:9px;padding:13px 15px;border:1px solid @quiet@;background:#142438}
 nav a{text-decoration:none;font-weight:bold}
 nav a span {font-weight:normal; font-size:13px; display:block; margin-top:5px; color:#b4c9e1}
-nav a:hover,nav a:focus-visible {border-color:#53c6ff;background:#1b3752}
+nav a:hover,nav a:focus-visible {border-color:@edge@;box-shadow:inset 0 0 0 1px @edge@;outline:none;background:#1b3752}
 table{border-collapse:collapse;font-size:13px;width:100%;background:#111e30}
 th,td{text-align:left;border-bottom:1px solid #263a53;padding:8px;overflow-wrap:anywhere}
 th{background:#1a2c43;color:#c3d8ee}
 pre{white-space:pre-wrap; overflow-wrap:anywhere; background:#111f33; border-radius:7px; margin:4px 0; padding:12px;font:13px/1.55 'DejaVu Sans Mono',monospace}
 strong {color:#71deb6} .alert {color:#ffbe76}
 iframe {width:100%;min-height:360px;height:80vh;background:#132034;border:1px solid #2e4761;border-radius:9px}
-"""
+""")
 
 
 def page(title, heading, tag, refresh=False):

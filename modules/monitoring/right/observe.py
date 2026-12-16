@@ -9,8 +9,12 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "modules/desktop/viewer"))
+from tones import ACCENT
+
 SOURCE = ROOT / "packaged/strix-observe"
 HERE = Path(__file__).resolve().parent
 VIEW = "/opt/stean/modules/monitoring/right/observer.py"
@@ -239,7 +243,7 @@ def prepare():
             "-t",
             SESSION + ":" + name,
             "pane-border-format",
-            " #[fg=#8ad8ff,bold]#{pane_title}#[default] ",
+            " #[fg=" + ACCENT["right"] + ",bold]#{pane_title}#[default] ",
         )
 
 

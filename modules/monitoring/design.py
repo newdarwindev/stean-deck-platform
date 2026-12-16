@@ -5,7 +5,7 @@ import socket
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop/viewer"))
-from tones import ACCENT, CANVAS, SURFACE, TINT
+from tones import ACCENT, BORDER, CANVAS, SURFACE, TINT
 
 import gi
 
@@ -35,14 +35,16 @@ label.mono { font-family: "JetBrainsMono Nerd Font Mono", "DejaVu Sans Mono", mo
 .rail { background:#121e29; padding:9px; }
 separator { min-height:1px; min-width:1px; background:#283c55; }
 button, button.link, combobox button.combo, notebook header {
-    background:#192b40; border:1px solid #324861; border-radius:6px;
+    background:#192b40; border:1px solid @BORDER@; border-radius:6px;
     box-shadow:none; text-shadow:none; padding:5px 9px; min-height:0; min-width:0;
 }
 .compact button, .compact button.link, .compact combobox button.combo { padding:4px 6px; }
 button:hover, button.link:hover { background:#203b57; border-color:#4388b1; }
-button:focus { outline:1px solid #59ceff; outline-offset:-2px; }
-button.selected, button:checked { background:#16425d; border-color:#53c6ff; }
-button.selected label, button:checked label, button.link label { color:#93e2ff; }
+button:focus { outline:2px solid @ACCENT@; outline-offset:-2px; }
+button.selected, button:checked { background:#16425d; border-color:@ACCENT@; box-shadow:inset 0 0 0 1px @ACCENT@; }
+button.selected label, button:checked label { color:@ACCENT@; }
+button.link label { color:#93e2ff; }
+notebook > header tab:checked { box-shadow:inset 0 -2px @ACCENT@; }
 button:disabled label { color:#7d94af; }
 treeview.view, textview, textview text { background:#121e29; color:#e5edf5; border-color:#263a53; }
 textview text { font: 9pt "JetBrainsMono Nerd Font Mono", "DejaVu Sans Mono", monospace; }
@@ -69,10 +71,13 @@ tooltip, tooltip.background { background:#172b42; color:#e3eefb; }
 
 def host_styles(name):
     data = CSS.replace(b"@LEFT@", ACCENT["left"].encode())
+    data = data.replace(b"@ACCENT@", ACCENT.get(name, ACCENT["viewer"]).encode())
+    data = data.replace(b"@BORDER@", BORDER.get(name, BORDER["viewer"]).encode())
     if name not in ("left", "right"):
         return data
     return (
         data.replace(CANVAS.encode(), SURFACE[name].encode())
+        .replace(b"#16425d", TINT[name].encode())
         .replace(b"#162539", TINT[name].encode())
         .replace(b"#192b40", TINT[name].encode())
     )

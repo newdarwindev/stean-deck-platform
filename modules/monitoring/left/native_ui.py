@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import time
 from urllib.parse import urlsplit
+from pages import host_css
 
 SOURCE = Path(__file__).resolve().parents[3] / "packaged/desktop-dashboard"
 
@@ -69,11 +70,11 @@ def write_hub(state, urls, board, overview):
 body{margin:0 auto;max-width:1260px;padding:clamp(11px,2vw,20px);font:14px/1.4 'DejaVu Sans',sans-serif;background:#0c1522}
 h1{color:#dce9f7;font-size:21px;font-weight:700}p,footer{color:#aac0da;font-size:12px;margin:6px 0}
 main{gap:9px;margin:12px 0;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
-a{min-width:0;padding:11px 13px;gap:3px;background:#142337;border-color:#28405b;border-radius:8px}
+a{min-width:0;padding:11px 13px;gap:3px;background:#142337;border-color:@quiet@;border-radius:8px}
 strong{font-size:16px;font-weight:700}small{font-size:12px;color:#bdcfe3}span{font-size:12px;color:#75e7ba}
-a:hover,a:focus{border-color:#59ceff;outline:1px solid #59ceff;background:#1a334a}
+a:hover,a:focus{border-color:@edge@;outline:1px solid @edge@;background:#1a334a}
 </style>"""
-    html = html.replace("</style>", "</style>" + css, 1)
+    html = html.replace("</style>", "</style>" + host_css(css), 1)
     # These are links, not probes. Only the report displays verified service status.
     html = html.replace("Local connection check:", "Local links updated")
     html = html.replace('<meta http-equiv="refresh" content="30">', "")

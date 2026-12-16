@@ -23,6 +23,8 @@ from keyring_state import DIRECTORY
 from edge_panels import PanelGuard
 from viewer_tiles import TileGuard, fit_custom
 from viewer_api import Layout
+from focus_frames import Frames, HOSTS
+from tones import ACCENT
 
 LIMA = Path("/opt/stean/packaged/lima-remote-desktop")
 MESSAGES = runpy.run_path(str(LIMA / "dashboard-status.py"))["MESSAGES"]
@@ -48,6 +50,7 @@ def control(action, *units):
 class Dashboard:
     def __init__(self):
         self.panels = PanelGuard()
+        self.frames = Frames(GLib)
         self.tiles = TileGuard()
         self.layout = Layout()
         self.missing = {}
@@ -80,8 +83,9 @@ class Dashboard:
                 info = "Waiting for the private desktop"
             if info in MESSAGES:
                 info = "\n".join(MESSAGES[info])
+        accent = ACCENT[HOSTS.get(title, "viewer")]
         text.set_markup(
-            f'<span color="#53c6ff" weight="bold" size="large">{title}</span>'
+            f'<span color="{accent}" weight="bold" size="large">{title}</span>'
             f'\n\n<span color="#b5c5d7">{GLib.markup_escape_text(info)}</span>'
         )
         x, y, w, h = rect
@@ -136,6 +140,7 @@ class Dashboard:
             )
 
         self.tiles.check(rows, wanted, now, tile)
+        self.frames.sync(rows)
         if not self.focused and set(rows) == CLIENTS.keys():
             subprocess.run(["wmctrl", "-ia", rows["SSH Workbench"][0]], timeout=4)
             self.focused = True

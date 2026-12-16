@@ -29,7 +29,7 @@ import host_colors
 import activity
 from activity import detail, key as row_key
 from browsers import open_managed, request
-from design import label, button, SURFACE, TINT
+from design import label, button, SURFACE, TINT, ACCENT, BORDER
 from observations_api import Project, scan_projects, FETCH_ERRORS
 from monitor_data import (
     complete,
@@ -75,7 +75,8 @@ CATALOG = (
     ("diagnostics.json", "Diagnostics"),
     ("archive.json", "Archive"),
 )
-CSS = b"""
+CSS = (
+    b"""
 #monitor { background:@LEFT@; }
 #monitor label, #monitor button {font: 8.5pt Cantarell, sans-serif;}
 #monitor .title {font-weight: bold; font-size: 10pt;}
@@ -84,11 +85,11 @@ CSS = b"""
 #monitor .muted {font-size:8pt;}
 #monitor .environment-name {font-weight: bold;}
 #monitor button.project {background:@SURFACE@; padding:2px 6px; border-radius:4px;
-    border:1px solid #324861; min-width:0; min-height:0; text-shadow:none; box-shadow:none;}
+    border:1px solid @BORDER@; min-width:0; min-height:0; text-shadow:none; box-shadow:none;}
 #monitor button.project:hover {background:#294561;}
-#monitor button.project:focus {outline:1px solid #53c6ff;outline-offset:-2px;}
-#monitor button.project.selected {background:#16425d; border-color:#53c6ff;}
-#monitor button.project.selected label {font-weight:bold; color:#d9f6ff;}
+#monitor button.project:focus {outline:2px solid @ACCENT@;outline-offset:-2px;}
+#monitor button.project.selected {background:@SURFACE@; border-color:@ACCENT@; box-shadow:inset 0 0 0 1px @ACCENT@;}
+#monitor button.project.selected label {font-weight:bold; color:@ACCENT@;}
 #monitor button.project:disabled label {color:#8997ac;}
 #monitor.rdp-compact treeview header button {padding:0 2px; border:0; min-height:0;}
 #monitor treeview header button label {font: bold 7.5pt Cantarell;}
@@ -98,8 +99,10 @@ CSS = b"""
 #monitor scrolledwindow, #monitor viewport, #monitor scrollbar {background:#111a24;}
 dialog, dialog headerbar, dialog notebook > header {background:#162539; color:#e5edf5;}
 dialog textview text {background:#101c2b; color:#dce8f6; font:9pt "JetBrainsMono Nerd Font Mono", monospace;}
-""".replace(b"@LEFT@", SURFACE["left"].encode()).replace(
-    b"@SURFACE@", TINT["left"].encode()
+""".replace(b"@LEFT@", SURFACE["left"].encode())
+    .replace(b"@SURFACE@", TINT["left"].encode())
+    .replace(b"@ACCENT@", ACCENT["left"].encode())
+    .replace(b"@BORDER@", BORDER["left"].encode())
 )
 
 

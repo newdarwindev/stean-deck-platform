@@ -50,8 +50,16 @@ if [[ -e /opt/stean/.persistent-workstation ]]; then
     if [[ $(hostname -s) != kiosk ]]; then
         # Adwaita-dark as a name alone silently falls back to light GTK controls
         # on both distributions. Use GTK's bundled dark resource explicitly.
+        previous=$(xfconf-query -c xfwm4 -p /general/theme || :)
         if theme=$(python3 -B /opt/stean/modules/desktop/viewer/tones.py panel); then
             set_pref xsettings /Net/ThemeName string "$theme"
+            if [[ -f "$HOME/.themes/$theme/xfwm4/.stean" ]]; then
+                if [[ $previous = "$theme Quiet" && -f "$HOME/.themes/$theme Quiet/xfwm4/.stean" ]]; then
+                    set_pref xfwm4 /general/theme string "$theme Quiet"
+                else
+                    set_pref xfwm4 /general/theme string "$theme"
+                fi
+            fi
         fi
         for id in $(xfconf-query -c xfce4-panel -p /panels | awk '/^[[:digit:]]+$/'); do
             set_pref xfce4-panel "/panels/panel-$id/background-style" uint 0

@@ -5,7 +5,7 @@ import unicodedata
 import shlex
 from pathlib import Path
 
-from tones import ACCENT, FOCUS as CYAN, LIVE as GREEN, TEXT, MUTED as DIM, TINT
+from tones import ACCENT, BORDER, FOCUS as CYAN, LIVE as GREEN, TEXT, MUTED as DIM, TINT
 
 RED = "#ff8497"
 GOLD = "#f7c76b"
@@ -29,6 +29,23 @@ def window_style(package=PACKAGE):
                 args = shlex.split(line)
                 if len(args) == 6 and args[4] in options:
                     options[args[4]] = args[5]
+
+    # Lima provides the layout. Follow the same host identity as the header
+    # even after swapping panes. The keyboard focus is separate from selection.
+    def by_host(palette):
+        return (
+            "#{?#{==:#{@remote_target},left},"
+            + palette["left"]
+            + ","
+            + palette["right"]
+            + "}"
+        )
+
+    muted = by_host(BORDER)
+    options["pane-border-style"] = "fg=" + muted + ",bg=default"
+    options["pane-active-border-style"] = (
+        "fg=#{?#{@stean_focused}," + by_host(ACCENT) + "," + muted + "},bg=default"
+    )
     return options
 
 

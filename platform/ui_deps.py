@@ -86,7 +86,7 @@ def install(role, remote, cache):
         probe += "; gi.require_version('Vte', '2.91'); from gi.repository import Vte"
     kali = role in ("left", "right")
     if role == "viewer":
-        probe += "; gi.require_foreign('cairo'); gi.require_version('Poppler', '0.18'); from gi.repository import Poppler"
+        probe += "; gi.require_foreign('cairo'); gi.require_version('Poppler', '0.18'); from gi.repository import Poppler; from Xlib.ext import shape"
     if kali:
         probe += "; gi.require_foreign('cairo')"
     check = f'python3 -c "{probe}"'

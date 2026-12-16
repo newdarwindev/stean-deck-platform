@@ -40,5 +40,17 @@
     "version": "1.6.4-1build1",
     "filename": "pool/main/x/xinput/xinput_1.6.4-1build1_amd64.deb",
     "sha256": "9bdea92f6f257982a7c0c06fa0b2b40e15ab53350445bb830e7991f65a2a2512"
+  },
+  {
+    "package": "python3-six",
+    "version": "1.16.0-4",
+    "filename": "pool/main/s/six/python3-six_1.16.0-4_all.deb",
+    "sha256": "54e6bb624a89feccbcf6bc16f0641b9aa24231dd1988d4e0b50f430b44a7a1ae"
+  },
+  {
+    "package": "python3-xlib",
+    "version": "0.33-2",
+    "filename": "pool/universe/p/python-xlib/python3-xlib_0.33-2_all.deb",
+    "sha256": "affdff5765d5ea3f1824a46bf83cb07666e8f0b94a90deea240c02a6083657c9"
   }
 ]

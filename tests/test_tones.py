@@ -8,7 +8,17 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/desktop/viewer"))
-from tones import ACCENT, FOCUS, SURFACE, TEXT, THEME, TINT, install, panel_theme
+from tones import (
+    ACCENT,
+    BORDER,
+    FOCUS,
+    SURFACE,
+    TEXT,
+    THEME,
+    TINT,
+    install,
+    panel_theme,
+)
 from header import heading
 
 
@@ -56,6 +66,48 @@ class Tones(unittest.TestCase):
         self.assertLess(
             abs(luminance(SURFACE["left"]) - luminance(SURFACE["right"])), 0.01
         )
+
+    def test_all_frame_edges_use_the_title_hue_and_keep_lima_geometry(self):
+        for role in ("left", "right"):
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as d:
+                home = Path(d)
+                base = home / ".themes/Lima Dark/xfwm4"
+                base.mkdir(parents=True)
+                for state, tone in (("active", "#53c6ff"), ("inactive", "#20242b")):
+                    for i in range(12):
+                        (base / f"{i}-{state}.xpm").write_text(
+                            f'"2 1 1 1",\n". c {tone}",\n".."'
+                        )
+                (base / "themerc").write_text(
+                    "frame_border_top=0\nactive_text_color=#53c6ff\ninactive_text_color=#20242b\n"
+                )
+                install(home, role)
+                dest = home / ".themes" / THEME / "xfwm4"
+                for path in base.glob("*.xpm"):
+                    tone = BORDER[role] if "-inactive" in path.name else ACCENT[role]
+                    self.assertEqual(
+                        (dest / path.name).read_text(),
+                        f'"2 1 1 1",\n". c {tone}",\n".."',
+                    )
+                data = (dest / "themerc").read_text()
+                self.assertIn(f"active_text_color={ACCENT[role]}\n", data)
+                self.assertIn(f"inactive_text_color={BORDER[role]}\n", data)
+                self.assertIn("#53c6ff", (base / "themerc").read_text())
+                quiet = home / ".themes" / (THEME + " Quiet") / "xfwm4"
+                for piece in base.glob("*.xpm"):
+                    self.assertIn(BORDER[role], (quiet / piece.name).read_text())
+                self.assertNotEqual(BORDER[role], SURFACE[role])
+                self.assertLess(
+                    abs(luminance(BORDER[role]) - luminance(SURFACE[role])), 0.007
+                )
+                self.assertLess(
+                    (luminance(BORDER[role]) + 0.05)
+                    / (luminance(SURFACE[role]) + 0.05),
+                    1.5,
+                )
+                (dest / ".stean").unlink()
+                with self.assertRaises(ValueError):
+                    install(home, role)
 
     def test_install_is_repeatable_and_preserves_user_owned_files(self):
         with tempfile.TemporaryDirectory() as d:

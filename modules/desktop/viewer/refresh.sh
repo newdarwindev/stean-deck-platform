@@ -131,8 +131,8 @@ refresh_unit() {
     fi
     printf '%s\n' "$digest" > "$stamp"
 }
-refresh_unit stean-workbench workbench_monitor.py header.py tones.py /opt/stean/packaged/lima-workbench/*.sh
-refresh_unit stean-terminal terminal.py tones.py ../../monitoring/session_capabilities.py
-refresh_unit stean-desktop ../media/panel.py ../media/mixer dashboard.py ../../monitoring/session_capabilities.py viewer_api.py ../../telemetry/fixtures/viewer/index.json viewer_tiles.py edge_panels.py desktop-preferences tones.py panel.css capture.py "$lima"/{rdp-dashboard-tile.sh,dark-theme.py,desktop-preferences.sh,dashboard-status.py}
+refresh_unit stean-workbench focus_frames.py workbench_monitor.py header.py tones.py /opt/stean/packaged/lima-workbench/*.sh
+refresh_unit stean-terminal terminal.py focus_frames.py tones.py ../../monitoring/session_capabilities.py
+refresh_unit stean-desktop ../media/panel.py ../media/mixer dashboard.py focus_frames.py ../../monitoring/session_capabilities.py viewer_api.py ../../telemetry/fixtures/viewer/index.json viewer_tiles.py edge_panels.py desktop-preferences tones.py panel.css capture.py "$lima"/{rdp-dashboard-tile.sh,dark-theme.py,desktop-preferences.sh,dashboard-status.py}
 refresh_unit stean-rdp@left rdp.py keyring_state.py "$lima"/{bounded-log,secret-service}.py
 refresh_unit stean-rdp@right rdp.py keyring_state.py "$lima"/{bounded-log,secret-service}.py

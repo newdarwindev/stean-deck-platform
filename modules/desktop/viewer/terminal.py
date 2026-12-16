@@ -2,7 +2,8 @@
 
 import os
 from pathlib import Path
-from tones import CANVAS, TEXT, FOCUS
+import socket
+from tones import ACCENT, CANVAS, TEXT, FOCUS
 
 
 def font_points(width, height, offset=0):
@@ -64,7 +65,8 @@ def run(
     term.set_colors(
         color(foreground), color(background), [color(c) for c in palette.split()]
     )
-    term.set_color_cursor(color(FOCUS[1:]))
+    accent = ACCENT.get(socket.gethostname().split(".")[0], FOCUS)
+    term.set_color_cursor(color(accent[1:]))
     term.set_color_highlight(color("235578"))
     term.set_scroll_on_keystroke(True)
     term.set_scrollback_lines(3000)
@@ -136,6 +138,39 @@ def run(
         None,
     )
     window.show_all()
+    if (
+        title == "SSH Workbench"
+        and Path("/opt/stean/.persistent-workstation").is_file()
+    ):
+        from Xlib import Xatom, display
+        from focus_frames import CELL
+
+        connection = display.Display()
+        client = connection.create_resource_object(
+            "window", window.get_window().get_xid()
+        )
+        atom = connection.intern_atom(CELL)
+        published = None
+
+        def publish(*_):
+            nonlocal published
+            inset = term.get_style_context().get_padding(Gtk.StateFlags.NORMAL)
+            # Include both the actual VTE insets and Xfwm's two pixel edge.
+            status = (
+                term.get_allocated_height()
+                - inset.top
+                - (term.get_row_count() - 1) * term.get_char_height()
+            )
+            sizes = (term.get_char_width(), 2 + inset.left, max(1, status))
+            if sizes != published:
+                client.change_property(atom, Xatom.CARDINAL, 32, sizes)
+                connection.flush()
+                published = sizes
+            return False
+
+        term.connect_after("size-allocate", publish)
+        term.connect_after("char-size-changed", lambda *_: GLib.idle_add(publish))
+        GLib.idle_add(publish)
     term.grab_focus()
     Gtk.main()
 

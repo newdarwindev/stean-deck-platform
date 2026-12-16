@@ -10,6 +10,7 @@ import subprocess
 import time
 
 from tones import SURFACE
+from focus_frames import CHANGE
 from header import BASE, application, footer, heading, phase, window_style
 
 SESSION = "remote-ssh"
@@ -74,6 +75,18 @@ def setup():
                 for key, value in window_style().items()
             ],
             ["set", "-w", "-t", WINDOW, "pane-border-format", " #{@remote_header} "],
+            # One event per layout change. No idle process per pane.
+            *[
+                [
+                    "set-hook",
+                    "-w",
+                    "-t",
+                    WINDOW,
+                    hook + "[782]",
+                    f"run-shell -b 'DISPLAY=:0 /usr/bin/xprop -root -f {CHANGE} 8s -set {CHANGE} changed'",
+                ]
+                for hook in ("window-pane-changed", "window-layout-changed")
+            ],
             ["bind", "-n", "M-Left", "select-pane", "-L"],
             ["bind", "-n", "M-Right", "select-pane", "-R"],
         ]

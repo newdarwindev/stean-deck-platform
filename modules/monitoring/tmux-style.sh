@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 session=$1
-read -r accent tint < <(python3 -B /opt/stean/modules/desktop/viewer/tones.py tmux)
+read -r accent tint border < <(python3 -B /opt/stean/modules/desktop/viewer/tones.py tmux)
 tmux set -t "$session" mouse on \; \
     set -t "$session" status on \; \
     set -t "$session" status-style "bg=$tint,fg=#c4d3df" \; \
@@ -18,7 +18,7 @@ for win in $(tmux list-windows -t "$session" -F '#{window_id}'); do
         set -w -t "$win" automatic-rename off \; \
         set -w -t "$win" window-status-separator '' \; \
         set -w -t "$win" window-status-format ' #I #W ' \; \
-        set -w -t "$win" window-status-current-format '#[bg=#1e5071,fg=#ffffff,bold] #I #W #[default]' \; \
-        set -w -t "$win" pane-active-border-style 'fg=#53c6ff' \; \
-        set -w -t "$win" pane-border-style 'fg=#314660'
+        set -w -t "$win" window-status-current-format "#[bg=$border,fg=$accent,bold] #I #W #[default]" \; \
+        set -w -t "$win" pane-active-border-style "fg=$accent" \; \
+        set -w -t "$win" pane-border-style "fg=$border"
 done
