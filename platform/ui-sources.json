@@ -176,5 +176,25 @@
       "tests/test_pricing.py": "e98eb525cb9dfe8f809d57c96b73536980409073210cb4f413f4399ff4b79cf9",
       "tests/test_states.py": "5f6c0bb29e22027f7e284d4d58d2812b0ead2d8123dc3b18d1461754c9e8f64d"
     }
+  },
+  "codex-fixture-pad": {
+    "repository": "newdarwindev/codex-fixture-pad",
+    "commit": "7717b37c10ba70182bd6b00b5b6e5885ba17b8e4",
+    "root": "codex-fixture-pad/",
+    "release": {
+      "tag": "v0.1.0",
+      "file": "codex-fixture-pad-plugin.tar.gz",
+      "sha256": "8f262dbb9f43372ab245faa07624e339c7d1830ee10061b6076777f63d019b1c"
+    },
+    "roles": [
+      "left",
+      "right"
+    ],
+    "files": {
+      ".agents/plugins/marketplace.json": "ea3cca80ea38ace1139b67fb7bb11ac52b687a21b41b1a6a1656ca0ef254a2a1",
+      ".codex-plugin/plugin.json": "51c60c2fadc5ba035860942e2d7c5e2e7ad97b386b8c6454518bf358e25b2807",
+      "skills/fixture-pad/SKILL.md": "4331d3abbf2b94d044ad74355aa20dc6e853613e64daed292ff097eabfe6459c",
+      "skills/fixture-pad/scripts/pad.py": "5c9cdc1f99c7d0dd09af0317b89ed1c18d51a7b8f9c143b464f802e63e294f85"
+    }
   }
 }

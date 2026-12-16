@@ -148,6 +148,10 @@ def desktops():
             role,
             "sudo -Hu operator /usr/bin/python3 /opt/stean/modules/monitoring/statusline.py --check",
         )
+        guest(
+            role,
+            "sudo -Hu operator /usr/bin/python3 -B /opt/stean/modules/monitoring/fixture_pad.py --check",
+        )
         # A live pane alone can mask a continuously failing supervisor.
         guest(
             role,

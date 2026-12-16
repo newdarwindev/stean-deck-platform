@@ -44,6 +44,7 @@ class Packages(unittest.TestCase):
             self.assertEqual(
                 "custom-estimated-thread-cost" in packages, role in {"left", "right"}
             )
+            self.assertEqual("codex-fixture-pad" in packages, role in {"left", "right"})
             self.assertIn("lima-remote-desktop", packages)
             self.assertEqual("lima-remote-desktop-fonts" in packages, role == "viewer")
             self.assertEqual(
