@@ -85,6 +85,39 @@ def compare(base, expected, found, archive=None, owner=0):
     return len(unknown)
 
 
+def legacy_directory(path, base, meta):
+    # The original tar-based factory preserved the build account and 0775 on
+    # source directories. Only adopt ancestors of verified source members.
+    return (
+        base == APP
+        and path != base
+        and path.relative_to(base).parts[0] in ("modules", "platform", "profiles")
+        and stat.S_ISDIR(meta.st_mode)
+        and (meta.st_uid, meta.st_gid, stat.S_IMODE(meta.st_mode))
+        == (1000, 1000, 0o775)
+        and (base / ".persistent-workstation").is_file()
+    )
+
+
+def check_parent(path, base, owner, migrate=False):
+    if not path.exists() and not path.is_symlink():
+        return
+    meta = path.lstat()
+    if migrate and legacy_directory(path, base, meta):
+        # Change the exact inode without following a link or walking user files.
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if os.fstat(fd).st_ino != meta.st_ino:
+                raise ValueError("Image directory changed during migration")
+            os.fchown(fd, 0, 0)
+            os.fchmod(fd, 0o755)
+            meta = os.fstat(fd)
+        finally:
+            os.close(fd)
+    if not stat.S_ISDIR(meta.st_mode) or meta.st_uid != owner or meta.st_mode & 0o022:
+        raise ValueError(f"Unmanaged image directory at {path}")
+
+
 def install(stream, digest, base, owner=0):
     """Stage a checksum-pinned archive and publish only changed regular files."""
     if base.is_symlink():
@@ -98,6 +131,7 @@ def install(stream, digest, base, owner=0):
         if stamp(bundle)[0] != digest:
             raise ValueError("Incomplete guest image transfer")
         changes = {}
+        parents = set()
         with tarfile.open(bundle, "r:gz") as archive:
             for entry in archive:
                 item = Path(entry.name)
@@ -113,15 +147,15 @@ def install(stream, digest, base, owner=0):
                     raise ValueError("Unexpected member in guest image")
                 source = folder / item
                 target = base / item
-                for path in [
-                    base,
-                    *(base / part for part in item.parents if part.parts),
-                    target,
-                ]:
-                    if path.is_symlink() or (
-                        path.exists() and path.stat().st_uid != owner
-                    ):
-                        raise ValueError(f"Unmanaged image destination at {path}")
+                for part in reversed(item.parents):
+                    directory = base / part
+                    if directory not in parents:
+                        check_parent(directory, base, owner, migrate=True)
+                        parents.add(directory)
+                if target.is_symlink() or (
+                    target.exists() and target.stat().st_uid != owner
+                ):
+                    raise ValueError(f"Unmanaged image destination at {target}")
                 source.parent.mkdir(parents=True, exist_ok=True)
                 with archive.extractfile(entry) as content, source.open("xb") as out:
                     shutil.copyfileobj(content, out)
@@ -150,6 +184,8 @@ def main(role, action, digest=None):
         raise ValueError("Guest is not enrolled")
     data = json.load(sys.stdin)
     found = set(managed_files(APP))
+    for folder in {parent for name in found for parent in Path(name).parents}:
+        check_parent(APP / folder, APP, 0)
     retired = compare(
         APP, data["app"], found, BACKUP if action == "--install" else None
     )

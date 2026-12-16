@@ -164,6 +164,31 @@ class ImageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "edition"):
                 images.Images(self.root, profile, build=True)
 
+    def test_only_known_enrolled_factory_source_directories_can_migrate(self):
+        from types import SimpleNamespace
+        import stat
+
+        meta = SimpleNamespace(st_uid=1000, st_gid=1000, st_mode=stat.S_IFDIR | 0o775)
+        path = self.root / "modules/desktop"
+        with patch.object(guest, "APP", self.root):
+            self.assertFalse(guest.legacy_directory(path, self.root, meta))
+            (self.root / ".persistent-workstation").touch()
+            self.assertTrue(guest.legacy_directory(path, self.root, meta))
+            for name in ("guide", "modules-other", "packaged", "state"):
+                self.assertFalse(
+                    guest.legacy_directory(self.root / name, self.root, meta)
+                )
+            meta.st_uid = 1001
+            self.assertFalse(guest.legacy_directory(path, self.root, meta))
+            meta.st_uid = 1000
+            meta.st_mode = stat.S_IFLNK | 0o775
+            self.assertFalse(guest.legacy_directory(path, self.root, meta))
+        self.destination.mkdir()
+        self.destination.chmod(0o775)
+        with self.assertRaises(ValueError):
+            guest.check_parent(self.destination, self.root, self.owner, migrate=True)
+        self.assertEqual(self.destination.stat().st_mode & 0o777, 0o775)
+
     def test_profile_chain_and_actual_qemu_arguments_must_match(self):
         state = self.root
         profile = json.loads((ROOT / "profiles/strix.json").read_text())
