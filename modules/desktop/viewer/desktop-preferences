@@ -46,6 +46,7 @@ if [[ -e /opt/stean/.persistent-workstation ]]; then
         python3 -B /opt/stean/modules/desktop/media/panel.py
     fi
     bash /opt/stean/packaged/lima-remote-desktop/desktop-preferences.sh
+    python3 -B /opt/stean/modules/desktop/viewer/capture.py bind
     if [[ $(hostname -s) != kiosk ]]; then
         # Adwaita-dark as a name alone silently falls back to light GTK controls
         # on both distributions. Use GTK's bundled dark resource explicitly.

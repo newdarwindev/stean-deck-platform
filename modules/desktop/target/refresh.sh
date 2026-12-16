@@ -158,7 +158,7 @@ stamp=/var/lib/stean/managed-desktop.sha256
 cd "$base"
 fingerprint=$(
     { find monitoring desktop/target -type f ! -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum
-      sha256sum desktop/{kiosk-client.sh,viewer/desktop-preferences,viewer/tones.py,viewer/panel.css,viewer/edge_panels.py,viewer/terminal.py}
+      sha256sum desktop/{kiosk-client.sh,viewer/desktop-preferences,viewer/tones.py,viewer/panel.css,viewer/capture.py,viewer/edge_panels.py,viewer/terminal.py}
       sha256sum desktop/media/{panel.py,mixer}
       find ../packaged -type f ! -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum
     } | sha256sum | cut -d' ' -f1

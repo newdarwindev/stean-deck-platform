@@ -22,7 +22,7 @@ window.compact, window.compact label, window.compact button { font-size: 8pt; }
 label { color: #e5edf5; }
 label.title, .compact label.title { font-weight: bold; font-size: 13pt; color:#f5f9fd; }
 label.eyebrow, .compact label.eyebrow { font-size: 8pt; font-weight: bold; letter-spacing: 1px; color:#65ceff; }
-label.host-left { color: #e681cb; }
+label.host-left, .compact label.host-left { color: @LEFT@; }
 label.metric { font: bold 14pt "DejaVu Sans"; color: #f4f9ff; }
 label.muted { color:#a6b8ca; }
 label.live { color:#86dfc9; }
@@ -68,7 +68,7 @@ tooltip, tooltip.background { background:#172b42; color:#e3eefb; }
 
 
 def host_styles(name):
-    data = CSS.replace(b"#e681cb", ACCENT["left"].encode())
+    data = CSS.replace(b"@LEFT@", ACCENT["left"].encode())
     if name not in ("left", "right"):
         return data
     return (
