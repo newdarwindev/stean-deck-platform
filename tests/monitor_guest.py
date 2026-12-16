@@ -15,7 +15,16 @@ def until(check):
         if check():
             return
         time.sleep(0.05)
-    raise ValueError(p.badge.get_text())
+    raise ValueError(
+        dict(
+            badge=p.badge.get_text(),
+            catalog=p.catalog_status,
+            discovered=len(p.records),
+            pending=len(p.discovering),
+            unavailable=len(p.unavailable),
+            cached=len(p.cache),
+        )
+    )
 
 
 key = ("archive", "fixture-history")

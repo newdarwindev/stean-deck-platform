@@ -1,6 +1,8 @@
 """Read the isolated project through Langfuse's v4 observations API."""
 
 import base64
+from http.client import HTTPException
+from threading import Thread
 from functools import lru_cache
 import ssl
 import time
@@ -15,6 +17,25 @@ from urllib.request import (
     Request,
     build_opener,
 )
+
+
+FETCH_ERRORS = (OSError, HTTPException, ValueError, TypeError, KeyError)
+
+
+def scan_projects(projects, pending, schedule, publish):
+    """Confine state changes to the UI thread. A slow history only delays itself."""
+
+    def collect(pid, client):
+        try:
+            rows = client.inventory()
+        except FETCH_ERRORS:
+            rows = None
+        schedule(publish, pid, rows)
+
+    for pid, client in projects.items():
+        if pid not in pending:
+            pending.add(pid)
+            Thread(target=collect, args=(pid, client), daemon=True).start()
 
 
 class NoRedirect(HTTPRedirectHandler):

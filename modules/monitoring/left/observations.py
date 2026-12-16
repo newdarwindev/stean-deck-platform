@@ -30,7 +30,7 @@ import activity
 from activity import detail, key as row_key
 from browsers import open_managed, request
 from design import label, button
-from observations_api import Project
+from observations_api import Project, scan_projects, FETCH_ERRORS
 from monitor_data import (
     complete,
     strip_height,
@@ -130,7 +130,8 @@ class Pane(monitor.Pane):
         self.records = {}
         self.discovered = {}
         self.inflight = set()
-        self.discovering = False
+        self.discovering = set()
+        self.unavailable = set()
         self.cache = {}
         self.offsets = {}
         self.chosen = {}
@@ -467,44 +468,33 @@ class Pane(monitor.Pane):
         return True
 
     def discover(self):
-        if self.discovering:
-            return True
-        self.discovering = True
-
-        def collect():
-            found = {}
-            for pid, client in self.projects.items():
-                try:
-                    found[pid] = client.inventory()
-                except (OSError, ValueError, TypeError, KeyError):
-                    continue
-            GLib.idle_add(self.discovered_projects, found)
-
-        Thread(target=collect, daemon=True).start()
+        if self.stop.is_set():
+            return False
+        scan_projects(
+            self.projects, self.discovering, GLib.idle_add, self.discovered_project
+        )
         return True
 
-    def discovered_projects(self, found):
-        self.discovering = False
+    def discovered_project(self, pid, envs):
+        self.discovering.discard(pid)
+        if self.stop.is_set():
+            return False
         GLib.idle_add(release_buffers)
-        for pid, envs in found.items():
+        widget = self.project_buttons[pid]
+        if envs is not None:
+            self.unavailable.discard(pid)
             self.records[pid] = envs
             self.discovered[pid] = datetime.now(timezone.utc)
-        for pid, widget in self.project_buttons.items():
-            widget.set_sensitive(
-                bool(self.records.get(pid)) or pid == self.selection[0]
-            )
-            if pid not in found:
-                widget.set_tooltip_text("Environment inventory unavailable")
-            else:
-                widget.set_tooltip_text(
-                    f"{self.names[pid]} · {len(found[pid])} environments"
-                )
-        self.open_project(
-            self.selection[0], self.selection[1], self.selection[0] in found
-        )
+            widget.set_tooltip_text(f"{self.names[pid]} · {len(envs)} environments")
+        else:
+            self.unavailable.add(pid)
+            widget.set_tooltip_text("Environment inventory unavailable")
+        widget.set_sensitive(bool(self.records.get(pid)) or pid == self.selection[0])
+        if self.selection[0] == pid:
+            self.open_project(pid, self.selection[1])
         return False
 
-    def open_project(self, pid, env=None, available=True):
+    def open_project(self, pid, env=None):
         previous = self.selection[0]
         if previous and previous != pid:
             self.per_project[previous] = self.read_traces
@@ -514,9 +504,9 @@ class Pane(monitor.Pane):
         self.catalog_checked = self.discovered.get(pid)
         self.catalog_status = (
             "OK"
-            if available and self.catalog_checked
+            if pid not in self.unavailable and self.catalog_checked
             else "Inventory pending"
-            if self.discovering
+            if pid in self.discovering
             else "Inventory unavailable"
         )
         self.inventory_status = self.catalog_status
@@ -619,7 +609,7 @@ class Pane(monitor.Pane):
         def collect():
             try:
                 rows = recent(self.projects[key[0]], key[1], latest, previous)
-            except (OSError, ValueError, TypeError, KeyError):
+            except FETCH_ERRORS:
                 rows = None
             GLib.idle_add(self.apply_rows, key, token, rows)
 
