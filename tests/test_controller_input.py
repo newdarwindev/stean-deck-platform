@@ -1,6 +1,7 @@
 """Hardware-independent tests of the exact gamepad path and focus limits."""
 
 from pathlib import Path
+import os
 import sys
 import time
 import unittest
@@ -86,6 +87,25 @@ class Controller(unittest.TestCase):
                 viewer.press(invalid, Mock())
             run.assert_not_called()
 
+    def test_steam_button_calls_internal_screenshot_without_terminal_input(self):
+        preview = Mock()
+        with patch.object(viewer, "internal_screenshot") as screenshot:
+            viewer.press("P", preview)
+        preview.clear.assert_called_once()
+        screenshot.assert_called_once_with()
+
+    def test_internal_screenshot_uses_private_viewer_capture(self):
+        with patch.object(viewer.subprocess, "Popen") as run:
+            viewer.internal_screenshot()
+        args, kwargs = run.call_args
+        self.assertTrue(args[0][-2].endswith("/capture.py"))
+        self.assertEqual(args[0][-1], "screen")
+        self.assertEqual(kwargs["env"]["DISPLAY"], ":0")
+        self.assertEqual(
+            kwargs["env"]["XDG_RUNTIME_DIR"], f"/run/user/{os.getuid()}"
+        )
+        self.assertTrue(kwargs["start_new_session"])
+
     def test_map_and_pdf_remain_synchronized(self):
         data = button_map(map_data())
         preview = viewer.Index(data)
@@ -129,18 +149,19 @@ class Controller(unittest.TestCase):
             0x133,
             0x134,
             0x13B,
+            0x13C,
             0x220,
             0x223,
             0x221,
             0x222,
         ]
         self.assertEqual(
-            host.edges(b"".join(map(key, events)), {}, host.STEAM), b"[]ZABXYSURDL"
+            host.edges(b"".join(map(key, events)), {}, host.STEAM), b"[]ZABXYSPURDL"
         )
         self.assertEqual(
             host.edges(
                 b"".join(
-                    key(k) for k in (0x135, 0x138, 0x139, 0x13C, 0x13D, 0x13E, 0x126)
+                    key(k) for k in (0x135, 0x138, 0x139, 0x13D, 0x13E, 0x126)
                 ),
                 {},
                 host.STEAM,

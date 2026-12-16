@@ -16,6 +16,29 @@ CODES = "ABXYURDLZS"  # directions and Start use one ASCII byte on the wire
 SHOULDERS = {"[": "left", "]": "right"}
 
 
+def internal_screenshot():
+    """Use the private Viewer capture flow; keep the host Steam button unmapped."""
+    env = os.environ.copy()
+    env.update(
+        DISPLAY=":0",
+        XAUTHORITY=str(Path.home() / ".Xauthority"),
+        XDG_RUNTIME_DIR=f"/run/user/{os.getuid()}",
+    )
+    subprocess.Popen(
+        [
+            "/usr/bin/python3",
+            "-B",
+            "/opt/stean/modules/desktop/viewer/capture.py",
+            "screen",
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=env,
+        start_new_session=True,
+    )
+
+
 def active():
     title = query("xdotool", "getactivewindow", "getwindowname").strip()
     if title != "SSH Workbench":
@@ -40,6 +63,10 @@ def active():
 
 
 def press(button, preview):
+    if button == "P":
+        preview.clear()
+        internal_screenshot()
+        return
     if button in SHOULDERS:
         wid = query(
             "xdotool", "search", "--onlyvisible", "--name", "^SSH Workbench$"

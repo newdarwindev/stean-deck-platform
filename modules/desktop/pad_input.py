@@ -24,10 +24,10 @@ BUTTONS = {
     0x222: "L",
     0x223: "R",
 }
-# hid-steam exposes View as BTN_SELECT (0x13a) and Menu as BTN_START.
-# Neither trigger, the Steam button, Quick Access nor a grip is a guide key.
-# This also applies to Steam Input's virtual gamepad on Bazzite.
+# hid-steam exposes View as BTN_SELECT (0x13a), Menu as BTN_START and Steam as
+# BTN_MODE (0x13c). Steam requests the Viewer-owned screenshot action.
 STEAM = {k: v for k, v in BUTTONS.items() if k not in (0x135, 0x139)}
+STEAM[0x13C] = "P"
 VALVE = {"1102", "1142", "1205", "1302", "1303", "1304", "1305", "11ff"}
 HAT = {16: ("L", "R"), 17: ("U", "D")}
 
