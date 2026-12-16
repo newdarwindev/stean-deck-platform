@@ -51,6 +51,19 @@ def main():
         fullscreen_on_secondary_monitor(window)
     else:
         window.set_default_size(1200, 750)
+    if role == "viewer" and PROFILE.get("host", {}).get("runtime") == "persistent":
+        from pad_input import Controller
+        from guest import ssh_command
+
+        Controller(
+            window,
+            GLib,
+            ssh_command(
+                PROFILE["roles"]["viewer"]["ssh"],
+                "exec /usr/bin/python3 -B /opt/stean/modules/desktop/viewer/controller_input.py",
+                keepalive=True,
+            ),
+        )
     window.show_all()
     window.set_focus(display)
     display.open_fd(client.detach())

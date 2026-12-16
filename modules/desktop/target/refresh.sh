@@ -186,6 +186,9 @@ if [[ "$role" == left ]] && as_operator systemctl --user is-active --quiet stean
 fi
 if [[ "$role" != kiosk ]]; then
     as_operator systemctl --user enable --now stean-monitor-tmux stean-shell
+    if as_operator tmux -N -L stean-shell has-session -t =terminal 2>/dev/null; then
+        as_operator tmux -N -L stean-shell source-file "$base/desktop/target/pad.conf"
+    fi
 fi
 test -d /var/lib/stean || install -d -m 0700 /var/lib/stean
 printf '%s\n' "$fingerprint" > "$stamp"
