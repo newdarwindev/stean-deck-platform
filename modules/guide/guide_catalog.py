@@ -401,6 +401,27 @@ def map_data():
     )
 
 
+def page_index(bindings):
+    """One-based PDF destinations in depth-first button order, including Home."""
+    tree = {"": set()}
+    for seq in bindings:
+        for i, key in enumerate(seq):
+            tree.setdefault(seq[:i], set()).add(key)
+            tree.setdefault(seq[: i + 1], set())
+    pages = {}
+
+    def visit(seq):
+        pages[seq] = len(pages) + 1
+        for key in SLOTS + "Z" if seq else DIRECTIONS + "Z":
+            if key in tree[seq]:
+                visit(seq + key)
+
+    visit("")
+    if set(tree) != set(pages):
+        raise ValueError("No presentation page for a button")
+    return pages
+
+
 def button_map(data):
     hints = {"Z": "Guide"}
     for chapter in data["chapters"]:
@@ -417,9 +438,11 @@ def button_map(data):
                     hints[row["buttons"][:-1]] = row["cmd"].split()[1]
         if chapter["controls"]:
             hints[family + "←"] = "Window"
+    bindings = {row["buttons"]: row["cmd"] for row in commands(data)}
     return dict(
         version=1,
-        bindings={row["buttons"]: row["cmd"] for row in commands(data)},
+        bindings=bindings,
+        pages=page_index(bindings),
         hints=hints,
     )
 

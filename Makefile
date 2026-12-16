@@ -90,6 +90,8 @@ launch:
 simulate-codex:
 	@bash platform/simulate-codex.sh
 
-.PHONY: guide
+.PHONY: guide presentation handbook
+presentation handbook:
+	@PYTHON="$(PYTHON)" bash modules/guide/build.sh --mode $@
 guide:
 	@PYTHON="$(PYTHON)" bash modules/guide/build.sh

@@ -18,8 +18,10 @@ def packages(role):
     if role not in {"viewer", "kiosk"}:
         raise ValueError("Unknown desktop role")
     if role == "viewer":
-        return json.loads(PINS.read_text()) + json.loads(
-            PINS.with_name("ubuntu-input.json").read_text()
+        return (
+            json.loads(PINS.read_text())
+            + json.loads(PINS.with_name("ubuntu-input.json").read_text())
+            + json.loads(PINS.with_name("ubuntu-presentation.json").read_text())
         )
     return [
         row
@@ -83,6 +85,8 @@ def install(role, remote, cache):
     if role != "kiosk":
         probe += "; gi.require_version('Vte', '2.91'); from gi.repository import Vte"
     kali = role in ("left", "right")
+    if role == "viewer":
+        probe += "; gi.require_foreign('cairo'); gi.require_version('Poppler', '0.18'); from gi.repository import Poppler"
     if kali:
         probe += "; gi.require_foreign('cairo')"
     check = f'python3 -c "{probe}"'

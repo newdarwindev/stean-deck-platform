@@ -1,0 +1,39 @@
+[
+  {
+    "package": "libopenjp2-7",
+    "version": "2.5.0-2ubuntu0.5",
+    "filename": "pool/main/o/openjpeg2/libopenjp2-7_2.5.0-2ubuntu0.5_amd64.deb",
+    "sha256": "24b92ce9c4b306f5370e768024d35ec565792001678b510f0d40b6395b43524f",
+    "url": "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/o/openjpeg2/libopenjp2-7_2.5.0-2ubuntu0.5_amd64.deb"
+  },
+  {
+    "package": "libpoppler134",
+    "version": "24.02.0-1ubuntu9.11",
+    "filename": "pool/main/p/poppler/libpoppler134_24.02.0-1ubuntu9.11_amd64.deb",
+    "sha256": "fb25ad9d2bf31bf67840b8516bedc1a9bfc8f70d319c3eb9d341f722668e0151"
+  },
+  {
+    "package": "libpoppler-glib8t64",
+    "version": "24.02.0-1ubuntu9.11",
+    "filename": "pool/main/p/poppler/libpoppler-glib8t64_24.02.0-1ubuntu9.11_amd64.deb",
+    "sha256": "c3aa1e3953d998b2b24b5a1fa1f4747f32da7b5bde8deffac08352db32ebfc44"
+  },
+  {
+    "package": "gir1.2-poppler-0.18",
+    "version": "24.02.0-1ubuntu9.11",
+    "filename": "pool/main/p/poppler/gir1.2-poppler-0.18_24.02.0-1ubuntu9.11_amd64.deb",
+    "sha256": "8231c377b2c736c2c80699b935350441e6b18839610037e816cf8cf9281dc229"
+  },
+  {
+    "package": "python3-cairo",
+    "version": "1.25.1-2build2",
+    "filename": "pool/main/p/pycairo/python3-cairo_1.25.1-2build2_amd64.deb",
+    "sha256": "92b04c7151ba7a5443163785dd958ff96c1eb693035271659505965213000b13"
+  },
+  {
+    "package": "python3-gi-cairo",
+    "version": "3.48.2-1",
+    "filename": "pool/main/p/pygobject/python3-gi-cairo_3.48.2-1_amd64.deb",
+    "sha256": "93bb48e191d667f0d45cdb7f6e8c9da2635a4223665d2d3eba583fd839c91c04"
+  }
+]

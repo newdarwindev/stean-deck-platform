@@ -159,6 +159,8 @@ fi""",
         payload = {**files, **ui}
         if role in ("left", "right"):
             payload.update(docs)
+        elif role == "viewer":
+            payload.update({name: docs[name] for name in fixture_guide.VIEWER})
         push_files(role, payload, "/opt/stean")
         verify_package(role, payload)
         remote(role, "sudo touch /opt/stean/.persistent-workstation")

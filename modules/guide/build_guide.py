@@ -1,4 +1,4 @@
-"""Build two standalone fixture guides from one validated directory."""
+"""Build the handbook, indexed slides, website and gamepad map from one validated directory."""
 
 import argparse
 from hashlib import sha256
@@ -46,36 +46,60 @@ def check(book, web, data, count):
         raise ValueError("Unfilled website template")
 
 
-def build(destination):
+def build(destination, mode="all"):
     from print_book import Book
+    from presentation import Slides
+    from pypdf import PdfReader
 
     data = map_data()
-    page = website(data)
     root = destination.resolve()
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root) as folder:
-        book = Path(folder) / "stean-fixtures.pdf"
-        web = Path(folder) / "index.html"
-        mapping = Path(folder) / "fixtures.json"
-        mapping.write_text(
-            json.dumps(button_map(data), ensure_ascii=False, separators=(",", ":"))
-            + "\n",
-            encoding="utf-8",
-        )
-        web.write_text(page, encoding="utf-8")
-        count = Book(book, data).build()
-        check(book, page, data, count)
-        for name, file in (("html", web), ("pdf", book), ("html", mapping)):
+        folder = Path(folder)
+        files = []
+        if mode != "presentation":
+            page = website(data)
+            book = folder / "stean-fixtures.pdf"
+            web = folder / "index.html"
+            web.write_text(page, encoding="utf-8")
+            count = Book(book, data).build()
+            check(book, page, data, count)
+            files.extend([("html", web), ("pdf", book)])
+            print(f"Handbook · {count} pages")
+        if mode != "handbook":
+            slides = folder / "stean-controller.pdf"
+            mapping = folder / "fixtures.json"
+            info = button_map(data)
+            total = Slides(slides, data).build()
+            reader = PdfReader(slides)
+            if len(reader.pages) != total or len(info["pages"]) != total:
+                raise ValueError("Incomplete controller projection")
+            if len(reader.outline) != 2:
+                raise ValueError("Incomplete controller bookmarks")
+            info["pdfSHA256"] = sha256(slides.read_bytes()).hexdigest()
+            mapping.write_text(
+                json.dumps(info, ensure_ascii=False, separators=(",", ":")) + "\n",
+                encoding="utf-8",
+            )
+            if json.loads(mapping.read_bytes()) != info:
+                raise ValueError("Unusable button index")
+            files.extend([("pdf", slides), ("html", mapping)])
+            print(f"Presentation · {total} pages")
+        for name, file in files:
             target = root / name / file.name
             target.parent.mkdir(parents=True, exist_ok=True)
             file.replace(target)
             print(f"{target.name}  sha256 {sha256(target.read_bytes()).hexdigest()}")
     print(
-        f"{len(data['chapters'])} families · {data['count']} fixtures · {data['routes']} button sequences · {count} pages"
+        f"{len(data['chapters'])} families · {data['count']} fixtures · {data['routes']} button sequences"
     )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "output")
-    build(parser.parse_args().output)
+    parser.add_argument(
+        "--mode", choices=("all", "handbook", "presentation"), default="all"
+    )
+    opts = parser.parse_args()
+    build(opts.output, opts.mode)

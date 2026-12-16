@@ -14,9 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = {
     "index.html": ("html", b"<!doctype html>"),
     "fixtures.json": ("html", b'{"version":1,"bindings":{'),
+    "stean-controller.pdf": ("pdf", b"%PDF-"),
     "stean-fixtures.pdf": ("pdf", b"%PDF-"),
 }
-LIMIT = 4 * 1024 * 1024
+LIMIT = 8 * 1024 * 1024
+VIEWER = {"guide/fixtures.json", "guide/stean-controller.pdf"}
 
 
 def manifest(source, parts):
@@ -29,6 +31,9 @@ def manifest(source, parts):
         details[name] = dict(
             size=len(content), sha256=hashlib.sha256(content).hexdigest()
         )
+    index = json.loads(parts["fixtures.json"])
+    if index.get("pdfSHA256") != details["stean-controller.pdf"]["sha256"]:
+        raise ValueError("The page index and controller PDF were created separately")
     return dict(source=source, files=details)
 
 
@@ -88,8 +93,12 @@ def verify_guests(folder, source, guest):
     checks = {
         name: hashlib.sha256(p.read_bytes()).hexdigest() for name, p in paths.items()
     }
-    for role in ("left", "right"):
-        rows = "".join(f"{digest}  {name}\n" for name, digest in checks.items())
+    for role in ("left", "right", "viewer"):
+        rows = "".join(
+            f"{digest}  {name}\n"
+            for name, digest in checks.items()
+            if role != "viewer" or name in VIEWER
+        )
         guest(role, "cd /opt/stean && sha256sum --check --quiet", rows.encode())
     return checks
 

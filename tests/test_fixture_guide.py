@@ -2,6 +2,7 @@
 
 from io import BytesIO
 import json
+import hashlib
 from pathlib import Path
 import re
 import sys
@@ -85,9 +86,19 @@ class Guide(unittest.TestCase):
     def test_publish_only_the_bound_files_and_verify_both_guests(self):
         parts = {
             "index.html": b"<!doctype html><p>offline</p>",
-            "fixtures.json": b'{"version":1,"bindings":{"ZA":".."}}',
+            "fixtures.json": json.dumps(
+                dict(
+                    version=1,
+                    bindings={"ZA": ".."},
+                    pdfSHA256=hashlib.sha256(b"%PDF-2").hexdigest(),
+                ),
+                separators=(",", ":"),
+            ).encode(),
+            "stean-controller.pdf": b"%PDF-2",
             "stean-fixtures.pdf": b"%PDF-1",
         }
+        with self.assertRaises(ValueError):
+            fixture_guide.encode("new", {**parts, "stean-controller.pdf": b"%PDF-3"})
         payload = fixture_guide.encode("new", parts)
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "guide"
@@ -95,11 +106,12 @@ class Guide(unittest.TestCase):
             guest = Mock()
             hashes = fixture_guide.verify_guests(folder, "new", guest)
             self.assertEqual(
-                [call.args[0] for call in guest.call_args_list], ["left", "right"]
+                [call.args[0] for call in guest.call_args_list],
+                ["left", "right", "viewer"],
             )
             self.assertEqual(
                 set(hashes),
-                {"guide/index.html", "guide/stean-fixtures.pdf", "guide/fixtures.json"},
+                {"guide/" + f for f in parts},
             )
             for data, source in [
                 (payload[:-1], "new"),

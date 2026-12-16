@@ -12,7 +12,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  presentation:
+    uses: ./.github/workflows/fixture-presentation.yml
   book:
+    needs: presentation
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -22,13 +25,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fixture-presentation
+          path: public
       - name: Build and check both formats
         run: |
           python3 -m pip install -r modules/guide/requirements.txt
           python3 -m unittest discover -s tests -p test_fixture_guide.py
-          make guide
-          mkdir public
-          cp output/html/index.html output/html/fixtures.json output/pdf/stean-fixtures.pdf public/
+          make handbook
+          test -s public/fixtures.json && test -s public/stean-controller.pdf
+          cp output/html/index.html output/pdf/stean-fixtures.pdf public/
       - name: Keep a downloadable copy
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
