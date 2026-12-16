@@ -1,0 +1,11 @@
+{
+  "release": "fixture-previews-20261216.1",
+  "files": {
+    "js/odd": "42cda6cd74df22e1236efdb4f7c8ec5e967b463aa266016f4837f2d2dc3ce5b8",
+    "js/soundings": "7b02fededb7fd5c1872fa6f9cda9152dec04fdd1d328e51ae97d2e6693b5987e",
+    "elisp/stones": "7efd161b4cee3ef056059015bf9bc03a0582261f02290ae90422d054144a809e",
+    "elisp/sum": "6c75e96e856855fb5a6c05d117523c52b4b0c55353a8066f4be78d3d0e3e8911",
+    "img/pilot": "bb631bf878ac69709a26cb8e49654cf46dbc38d2c72938981fb6114c4beefd27",
+    "ss/space/1": "a2158a1b56635b12fd2f451097acf9f58ca3dac727fc5f29ff82f8da374be4e5"
+  }
+}

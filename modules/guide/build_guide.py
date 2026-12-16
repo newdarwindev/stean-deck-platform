@@ -1,6 +1,8 @@
 """Build the handbook, indexed slides, website and gamepad map from one validated directory."""
 
 import argparse
+import base64
+import gallery
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -13,7 +15,7 @@ from guide_catalog import BASE, button_map, commands, map_data
 ROOT = BASE.parents[1]
 
 
-def website(data):
+def website(data, photos=None):
     layout = edition(data)
     other = STRIX if layout.steam else BAZZITE
     page = (BASE / "site.html").read_text(encoding="utf-8")
@@ -21,6 +23,16 @@ def website(data):
         (BASE / "selector.js")
         .read_text(encoding="utf-8")
         .replace("@SHAPES@", json.dumps(silhouettes(layout)))
+        .replace(
+            "@PHOTOS@",
+            json.dumps(
+                {
+                    key: base64.b64encode(blob).decode("ascii")
+                    for key, blob in (photos or {}).items()
+                },
+                separators=(",", ":"),
+            ),
+        )
     )
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace(
         "<", r"\u003c"
@@ -70,6 +82,7 @@ def build(destination, mode="all", target="strix"):
 
     data = map_data(target)
     layout = edition(data)
+    photos = gallery.load(data)
     print(f"Building {layout.target} / {layout.title}")
     root = destination.resolve() / layout.folder
     root.mkdir(parents=True, exist_ok=True)
@@ -77,7 +90,7 @@ def build(destination, mode="all", target="strix"):
         folder = Path(folder)
         files = []
         if mode != "presentation":
-            page = website(data)
+            page = website(data, photos)
             book = folder / "stean-fixtures.pdf"
             web = folder / "index.html"
             web.write_text(page, encoding="utf-8")
@@ -89,7 +102,7 @@ def build(destination, mode="all", target="strix"):
             slides = folder / "stean-controller.pdf"
             mapping = folder / "fixtures.json"
             info = button_map(data)
-            total = Slides(slides, data).build()
+            total = Slides(slides, data, photos).build()
             reader = PdfReader(slides)
             if len(reader.pages) != total or len(info["pages"]) != total:
                 raise ValueError("Incomplete controller projection")

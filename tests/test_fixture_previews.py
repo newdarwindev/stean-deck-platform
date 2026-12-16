@@ -92,7 +92,8 @@ class Previews(unittest.TestCase):
         for prefix, idx in self.data["pages"].items():
             self.assertTrue(boxes[idx])
             if prefix in self.data["bindings"]:
-                self.assertEqual(boxes[idx], [(prefix, p.LEAF)])
+                box = p.WINDOW if prefix in p.catalog(self.data) else p.LEAF
+                self.assertEqual(boxes[idx], [(prefix, box)])
                 continue
             old = []
             for child, (x, y, w, h) in boxes[idx]:

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Stean Deck · @MACHINE@ · @CONTROLLER@ fixture guide</title>
 <style>
 :root{--bg:#0b1322;--panel:#121f34;--line:#2d415d;--muted:#a7bad1;--copy:#edf4ff;--accent:#7de2e2;font-family:"Inter","Cantarell","DejaVu Sans",system-ui,sans-serif;color:var(--copy);background:var(--bg);font-size:15px}
@@ -90,6 +90,13 @@ footer{margin-top:26px;padding:16px 0;border-top:1px solid var(--line);gap:16px;
 .editions a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .editions strong{color:var(--copy)}.editions a#edition{margin-left:auto}
 @media(max-width:700px){.editions{gap:8px 14px}.editions a#edition{margin-left:0}}
+.sample{display:block;border:1px solid var(--line);margin:14px 0 2px;width:100%;background:#0b1325;border-radius:8px;padding:0;overflow:hidden}
+.sample img{display:block;width:100%;max-height:220px;object-fit:contain}
+.sample span{display:block;color:var(--muted);font-size:.8rem;text-align:center;padding:6px 8px}
+dialog{padding:0;border:1px solid #648aaa;max-width:92vw;max-height:94vh;overflow:auto;color:var(--copy);background:var(--bg);border-radius:9px}
+dialog::backdrop{background:#060c18e6}
+dialog .spread{padding:10px 14px}
+dialog img{display:block;max-width:90vw;max-height:78vh;object-fit:contain}
 @STYLE@
 </style>
 </head>
@@ -122,6 +129,7 @@ footer{margin-top:26px;padding:16px 0;border-top:1px solid var(--line);gap:16px;
 <div id="grid"></div>
 </section>
 </main>
+<dialog id="zoom" aria-labelledby="zoomName"><div class="spread"><strong id="zoomName"></strong><button class="action" id="closePhoto">Close</button></div></dialog>
 <footer class="sub"><span>Use the D-pad, A B X Y and @QUICK@. @RESET@ resets. Backspace goes back.</span><span>Only the Copy button writes to the clipboard.</span></footer>
 <script id="catalog" type="application/json">@DATA@</script>
 <script>

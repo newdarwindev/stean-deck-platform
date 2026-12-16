@@ -1,6 +1,8 @@
 """Build an indexed, clickable projection for each partial and completed gamepad input."""
 
 from pathlib import Path
+from io import BytesIO
+from reportlab.lib.utils import ImageReader
 import math
 
 import reportlab
@@ -13,7 +15,7 @@ from guide_catalog import button_map, commands
 from editions import edition
 from steam_art import ICE, EMBER
 from print_book import ACCENTS, STEAM_ACCENTS, BOLD, FONT, MONO
-from previews import LEAF, cards
+from previews import LEAF, WINDOW, cards, supported, latest
 
 W, H = 1280, 720
 BASE = "#0b1325"
@@ -47,7 +49,7 @@ FORM = dict(zip("↑→←↓Z", ("work", "sites", "play", "create", "guide")))
 
 
 class Slides:
-    def __init__(self, path, data):
+    def __init__(self, path, data, gallery=None):
         register = pdfmetrics.registerFont
         fonts = Path(reportlab.__file__).parent / "fonts"
         register(TTFont(FONT, str(fonts / "Vera.ttf")))
@@ -65,9 +67,18 @@ class Slides:
         self.c.setSubject("Live button previews and the fixture index")
         self.focus = data["focus"]
         self.data = button_map(data)
+        self.photos = {
+            name: ImageReader(BytesIO(blob)) for name, blob in (gallery or {}).items()
+        }
+        # A reviewed branch thumbnail uses the latest approved example in
+        # manifest order. The live Viewer may overlay a newer captured window.
+        self.best = latest(
+            self.data["paths"], {name: i for i, name in enumerate(self.photos)}
+        )
         self.pages = self.data["pages"]
         self.family = {c["buttons"]: c for c in data["chapters"]}
         self.rows = {r["buttons"]: r for r in commands(data)}
+        self.routes = {item["cmd"]: seq for seq, item in self.rows.items()}
         self.tree = {seq: [] for seq in self.pages}
         for seq in self.pages:
             if seq:
@@ -209,8 +220,18 @@ class Slides:
                 self.c.endForm()
 
     def preview(self, seq, x, y, w, h):
-        """Optional future image source belongs here, outside the fixture packages."""
         self.box(x, y, w, h, BASE, 10)
+        if seq in self.best:
+            self.c.drawImage(
+                self.photos[self.best[seq]],
+                x,
+                H - y - h,
+                width=w,
+                height=h,
+                preserveAspectRatio=True,
+                anchor="c",
+            )
+            return
         k = min(w / 480, h / 200)
         self.c.saveState()
         self.c.translate(x + (w - 480 * k) / 2, H - y - (h + 200 * k) / 2)
@@ -325,16 +346,22 @@ class Slides:
             else:
                 k = y + h - 70 if rows > 1 else y + 268
                 self.key(x + 17, k, child[-1], 45)
-                self.wrap(
-                    x + 77,
-                    k + 19,
-                    name,
-                    22 if len(name) > 14 else 25,
-                    w - 95,
-                    2,
-                    WHITE,
-                    MONO if child in self.rows else BOLD,
-                )
+                if (
+                    child in self.rows
+                    and pdfmetrics.stringWidth(name, MONO, 17) <= w - 95
+                ):
+                    self.txt(x + 77, k + 30, name, 24, WHITE, MONO, w - 95)
+                else:
+                    self.wrap(
+                        x + 77,
+                        k + 19,
+                        name,
+                        22 if len(name) > 14 else 25,
+                        w - 95,
+                        2,
+                        WHITE,
+                        MONO if child in self.rows else BOLD,
+                    )
                 if rows == 1:
                     if child in self.rows:
                         detail = self.rows[child]["title"]
@@ -348,6 +375,41 @@ class Slides:
     def selected(self, seq):
         row = self.rows[seq]
         self.box(36, 146, 850, 498, PANEL, 19)
+        if supported(row["path"]):
+            self.preview(seq, *WINDOW)
+            self.txt(611, 196, "FIXTURE SELECTED", 16, self.accent, BOLD)
+            self.wrap(611, 243, row["title"], 25, 252, 5, WHITE, BOLD)
+            self.box(611, 398, 250, 1, LINE)
+            family = row["path"].split("/")[0]
+            actions = []
+            if family == "guide":
+                actions = [("Close", ".." + row["path"].split("/")[1] + " exit")]
+            elif family != "dash":
+                actions = [
+                    ("Return to window", f".{family} focus"),
+                    ("Close window", f".{family} exit"),
+                ]
+            if row["role"]:
+                self.txt(611, 389, row["role"].upper() + " ONLY", 16, "#ffca87", BOLD)
+            if not actions:
+                self.wrap(
+                    611,
+                    451,
+                    "Switch workspaces with Alt and a number from 1 to 4.",
+                    19,
+                    248,
+                    5,
+                    GRAY,
+                )
+            for i, (label, command) in enumerate(actions):
+                buttons = self.routes[command]
+                top = 412 + i * 108
+                self.txt(611, top + 14, label, 16, GRAY, BOLD)
+                self.txt(611, top + 42, command, 21, WHITE, MONO, 250)
+                for j, key in enumerate(buttons):
+                    self.key(611 + j * 42, top + 55, key, 34)
+                self.link(buttons, 605, top - 4, 258, 99)
+            return
         self.preview(seq, *LEAF)
         self.txt(65, 482, "FIXTURE SELECTED", 17, self.accent, BOLD)
         if row["role"]:

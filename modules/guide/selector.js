@@ -4,6 +4,10 @@
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("catalog").textContent);
 const shapes = @SHAPES@;
+const previews = @PHOTOS@;
+const zoom = $("zoom");
+$("closePhoto").addEventListener("click",()=>zoom.close());
+zoom.addEventListener("close",()=>zoom.querySelector("img")?.remove());
 const steam=data.controller.id==="steam";
 const colors = steam?{Work:"#6bc7ff",Sites:"#93e5e0",Play:"#ffae75",Create:"#b9c9ff"}:{Work:"#82e8ef",Sites:"#c5b6ff",Play:"#92e6b9",Create:"#ffca87"};
 const direction = {ArrowUp:"↑",ArrowDown:"↓",ArrowRight:"→",ArrowLeft:"←"};
@@ -90,6 +94,23 @@ function ticket(item,chapter) {
     }
     rail.innerHTML='<div class="bar"><span class="caps">'+(item?"Command":"Selector")+'</span>'+seq(prefix)+'</div><h3>'+esc(title)+'</h3><p class="sub">'+body+'</p>'+extra;
     if(item) {
+        if(Object.hasOwn(previews,item.path)){
+            const preview=document.createElement("button");
+            preview.className="sample";
+            const photo=new Image();
+            photo.alt=item.title+" · guest window";
+            photo.src="data:image/jpeg;base64,"+previews[item.path];
+            const caption=document.createElement("span");
+            caption.textContent="Enlarge fixture preview";
+            preview.append(photo,caption);
+            preview.addEventListener("click",()=>{
+                if(typeof zoom.showModal!=="function") return;
+                $("zoomName").textContent=item.cmd;
+                zoom.append(photo.cloneNode());
+                zoom.showModal();
+            });
+            rail.append(preview);
+        }
         const update=()=>{
             const say=$("say");
             let command=item.cmd;
@@ -210,11 +231,16 @@ document.addEventListener("click",event=>{
 });
 document.addEventListener("keydown",event=>{
     if(event.repeat||event.metaKey||event.ctrlKey||event.altKey)return;
+    if(zoom.open)return;
     if(event.key==="Escape"){event.preventDefault();event.target.blur();choose("");return;}
     if(event.target.matches("input"))return;
     if(event.key==="/"){event.preventDefault();$("search").focus();return;}
     const control=event.target.closest("svg .key");
-    const key=control && ["Enter"," "].includes(event.key)?control.dataset.key:(steam&&event.key.toLowerCase()==="v"?"Z":steam&&event.key.toLowerCase()==="m"?"Start":null)||direction[event.key]||(event.key==="Backspace"?"Back":event.key.toUpperCase());
+    const aliases=steam?{v:"Z",m:"Start"}:{};
+    const key = control && ["Enter"," "].includes(event.key)
+        ? control.dataset.key
+        : aliases[event.key.toLowerCase()] || direction[event.key] ||
+            (event.key==="Backspace" ? "Back" : event.key.toUpperCase());
     if(key==="Back"||key==="Start"||/^[ABXYZLR↑←→↓]$/.test(key)){event.preventDefault();press(key);}
 });
 window.addEventListener("hashchange",follow);

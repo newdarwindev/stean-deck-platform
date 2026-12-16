@@ -29,6 +29,8 @@ def check(folder, target, slides_only=False):
     book = folder / "pdf/stean-controller.pdf"
     assert data.pop("pdfSHA256") == hashlib.sha256(book.read_bytes()).hexdigest()
     assert data == button_map(map_data(target))
+    commands = {cmd: seq for seq, cmd in data["bindings"].items()}
+    photos = json.loads((ROOT / "modules/guide/gallery.json").read_bytes())["files"]
     pages = data["pages"]
     reader = PdfReader(book)
     assert len(pages) == len(reader.pages)
@@ -77,6 +79,34 @@ def check(folder, target, slides_only=False):
             dests.append(ids[obj["/Dest"][0].idnum])
         expected = [1, 1] + ([pages[seq[:-1]]] if seq else [])
         expected.extend(n for k, n in pages.items() if k and k[:-1] == seq)
+        if seq in data["paths"]:
+            path = data["paths"][seq]
+            head = path.split("/")[0]
+            if path in photos:
+                images = [
+                    ref.get_object()
+                    for ref in page["/Resources"]["/XObject"].values()
+                    if ref.get_object().get("/Subtype") == "/Image"
+                ]
+                assert len(images) == 1 and images[0]["/Width"] > 100, (
+                    seq,
+                    "missing reviewed image",
+                )
+            if head in {
+                "img",
+                "js",
+                "ss",
+                "elisp",
+                "spindle",
+                "mlabs",
+                "game",
+            } and path.split("/")[1] not in {"list", "focus", "exit"}:
+                for action in ("focus", "exit"):
+                    cmd = f".{head} {action}"
+                    assert cmd in visible
+                    expected.append(pages[commands[cmd]])
+            elif path in {"guide/html", "guide/pdf"}:
+                expected.append(pages[commands[data["bindings"][seq] + " exit"]])
         assert Counter(dests) == Counter(expected), (seq, dests, expected)
         links += len(dests)
     assert external == expected_urls

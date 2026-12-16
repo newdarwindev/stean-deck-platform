@@ -73,6 +73,11 @@ def latest(paths, stamps):
 
 
 LEAF = (52, 162, 818, 279)
+WINDOW = (52, 162, 536, 466)
+
+
+def panel(path):
+    return WINDOW if supported(path) else LEAF
 
 
 def cards(choices):
@@ -97,7 +102,7 @@ def slide_boxes(data):
         if seq:
             tree[seq[:-1]].append(seq)
     return {
-        data["pages"][seq]: [(seq, LEAF)]
+        data["pages"][seq]: [(seq, panel(data["paths"][seq]))]
         if seq in data["bindings"]
         else [(child, box) for child, _, _, box in cards(children)]
         for seq, children in tree.items()

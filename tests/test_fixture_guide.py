@@ -127,6 +127,46 @@ class Guide(unittest.TestCase):
             self.assertIn(f"{layout.right} · Right", page)
             self.assertIn(f"{layout.quick} · Guide", page)
 
+    def test_reviewed_publication_assets_are_bound_to_one_release(self):
+        import gallery
+        from unittest.mock import patch
+
+        spec = json.loads((ROOT / "modules/guide/gallery.json").read_bytes())
+        rows = list(gallery.approved(self.data, spec))
+        self.assertGreaterEqual(len(rows), 6)
+        for key, digest, url in rows:
+            self.assertTrue(url.startswith(gallery.URL + spec["release"] + "/"))
+            self.assertTrue(url.endswith("/" + key.replace("/", "-") + ".jpg"))
+            self.assertRegex(digest, "^[a-f0-9]{64}$")
+        for bad in (
+            {"files": {"../path": "e" * 64}},
+            {"files": {"langfuse/tokens": "a" * 64}},
+            {"files": {"js/odd": "invalid"}},
+            {"release": "other"},
+        ):
+            with self.assertRaises(ValueError):
+                list(gallery.approved(self.data, {**spec, **bad}))
+        blob = b"\xff\xd8\xff" + b"0" * 200 + b"\xff\xd9"
+        digest = hashlib.sha256(blob).hexdigest()
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(gallery.subprocess, "run") as fetch,
+        ):
+            folder = Path(d)
+            entry = folder / (digest + ".jpg")
+            entry.write_bytes(blob)
+            row = ("js/odd", digest, rows[0][2])
+            self.assertEqual(gallery.obtain(row, folder), ("js/odd", blob))
+            fetch.assert_not_called()
+            entry.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                gallery.obtain(row, folder)
+            self.assertEqual(entry.read_bytes(), b"changed")
+        html = website(self.data, {"js/odd": blob})
+        self.assertIn("img-src data:", html)
+        self.assertIn("data:image/jpeg;base64,", html)
+        self.assertNotIn(gallery.URL, html)
+
     def test_website_is_self_contained_and_copy_only(self):
         site = website(self.data)
         obj = re.search(

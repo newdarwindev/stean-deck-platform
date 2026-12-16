@@ -78,6 +78,14 @@ async function main(edition) {
     await page.waitForFunction(()=>document.querySelector("#prompt")?.textContent===".js orchard");
     await page.evaluate(()=>{location.hash="fixture/removed"});
     await page.waitForFunction(()=>!document.querySelector("#prompt"));
+    await page.evaluate(()=>choose(routes.get("#fixture/js/odd")));
+    await page.locator(".sample img").evaluate(image=>image.decode());
+    assert.equal(await page.locator(".sample img").evaluate(image=>image.naturalWidth),944);
+    await page.locator(".sample").click();
+    assert.equal(await page.locator("#zoom[open]").count(),1);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(()=>!document.querySelector("#zoom").open);
+    assert.equal(await page.locator("#prompt").textContent(),".js odd");
     const count=await page.evaluate(()=>{
       // Do not flood the browser's URL bar while traversing the entire tree.
       remember=()=>{};
