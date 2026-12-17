@@ -367,3 +367,58 @@ assert(drawn["System overview"] and not drawn["GPU & PROCESSES"])
                         input=runtime_read + script, text=True, capture_output=True, env=env,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
+
+
+    @unittest.skipUnless(shutil.which("lua"), "Lua is needed for the shared reader clock check")
+    def test_shared_sampler_throttles_redraws_and_never_extends_freshness(self):
+        m = load("install")
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            config = self.managed_fixture(home, m)
+            active = config / m.validate((config/"conky.conf").read_text())
+            script = """
+local now, stamp, launches, runtime = 100, 100, 0, "/private/first"
+local safe = true
+os.time = function() return now end
+os.getenv = function(name) assert(name == "XDG_RUNTIME_DIR"); return runtime end
+io.popen = function(command, mode)
+    assert(command:match("^/usr/bin/python3 %-I ") and mode == "r")
+    launches = launches + 1
+    local lines = safe and {"meta\t" .. stamp .. "\t1", "load\tGPU\t47"} or {}
+    local i = 0
+    return {
+        read = function(_, what) assert(what=="*l"); i=i+1; return lines[i] end,
+        close = function() return true end,
+    }
+end
+local a = dofile(arg[1])
+local system = dofile(arg[2])
+system.install(a.read)
+local function good(system_expected)
+    assert(a.read().load.GPU[3] == "47")
+    assert(conky_stean_system_gpu_graph() == system_expected)
+end
+for _=1,20 do good(47) end
+assert(launches == 1)
+now = 107; good(47); assert(launches == 1)
+now = 108; good(47); assert(launches == 2)
+-- Detect expiry even while cached within the polling interval.
+now=130; good(47); assert(launches == 3)
+now=133; assert(a.read().expired and a.read().load.GPU==nil)
+assert(conky_stean_system_gpu_graph()==0 and launches==3)
+stamp=133; runtime="/private/second"
+assert(a.read().load.GPU[3]=="47" and launches==4)
+safe=false; runtime="/private/unsafe"
+assert(a.read().load.GPU==nil and launches==5)
+runtime=nil; assert(a.read().load.GPU==nil and launches==5)
+runtime="relative"; assert(a.read().load.GPU==nil and launches==5)
+runtime="/private/second"; safe=true
+assert(a.read().load.GPU[3]=="47" and launches==6)
+safe=false; now=141
+assert(a.read().load.GPU==nil and launches==7)
+"""
+            result = subprocess.run(
+                ["lua", "-", str(active/"performance.lua"), str(active/"system.lua")],
+                input=script, text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)

@@ -73,10 +73,12 @@ local source = debug.getinfo(1, 'S').source
 local asset_dir = assert(source:match('^@(.+)/performance%.lua$'), 'Expected a file-backed telemetry renderer')
 local helper = "'" .. (asset_dir .. "/metrics.py"):gsub("'", "'\\''") .. "'"
 
-local function read()
-    local state = {load={}, temp={}, history={}, process={VRAM={},CPU={},RSS={}}}
-    local runtime = os.getenv("XDG_RUNTIME_DIR")
-    if not runtime or runtime:sub(1,1) ~= "/" then return state end
+local function empty()
+    return {load={}, temp={}, history={}, process={VRAM={},CPU={},RSS={}}}
+end
+
+local function load_checked()
+    local state = empty()
     local f = io.popen("/usr/bin/python3 -I " .. helper .. " --read-panel", "r")
     if not f then return state end
     for i=1,40 do
@@ -99,8 +101,34 @@ local function read()
             if #list < 3 and tonumber(a[4]) and tonumber(a[5]) then list[#list+1]=a end
         end
     end
-    f:close()
-    return state
+    local ok = f:close()
+    return ok and state or empty()
+end
+
+-- Both tabs share the last checked snapshot, like the ten-second sampler.
+-- No new bytes are consumed between checks. Drop failed/changed sources and
+-- expired data rather than keeping the previous good snapshot on failure.
+local MAX_AGE, READ_INTERVAL = 32, 8
+local cached, checked_at, runtime_key
+local function read()
+    local runtime = os.getenv("XDG_RUNTIME_DIR")
+    if not runtime or runtime:sub(1,1) ~= "/" then
+        cached, checked_at, runtime_key = nil, nil, nil
+        return empty()
+    end
+    local now = os.time()
+    if not checked_at or runtime ~= runtime_key or now < checked_at
+            or now - checked_at >= READ_INTERVAL then
+        cached = load_checked()
+        checked_at, runtime_key = now, runtime
+    end
+    local stamp = cached.meta and tonumber(cached.meta[2])
+    if not stamp or stamp > now + 3 or now - stamp > MAX_AGE then
+        local unavailable = empty()
+        unavailable.expired = stamp ~= nil
+        return unavailable
+    end
+    return cached
 end
 
 local function bytes(v)
@@ -116,7 +144,7 @@ local function draw(c, width, state)
     local age=ts and math.max(0,os.time()-ts)
     local fresh=age and age <= 32
     local subtitle= fresh and string.format("%ss ago  /  %s processes",age,state.meta[3] or "?")
-                   or (ts and "STALE SAMPLE" or "WAITING FOR FIRST SAMPLE")
+                   or ((ts or state.expired) and "STALE SAMPLE" or "WAITING FOR FIRST SAMPLE")
     words(c,"GPU & PROCESSES",left,202,14,P.ink,true)
     words(c,subtitle,left+available,202,11,fresh and P.dim or P.amber,false,true)
     line(c,left,218,left+available,218,P.rule)
