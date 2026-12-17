@@ -102,11 +102,11 @@ BUSY${alignr}CPU    RAM
 ${top name 1}${alignr}${top cpu 1}% ${top mem 1}%
 ${top name 2}${alignr}${top cpu 2}% ${top mem 2}%
 ${else}
-${voffset 514} 
+${voffset 514}<SP>
 ${endif}
-${voffset 22} 
+${voffset 22}<SP>
 ]=]
-"""
+""".replace("<SP>", " ")
         upgraded = m.augment_system(text)
         self.assertIn(m.SYSTEM_MARKER, upgraded)
         for value in ("memgraph", "gpu_graph", "vram_graph", "cpu cpu8", "freq_g",
