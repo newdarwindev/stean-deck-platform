@@ -4,6 +4,8 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -81,6 +83,48 @@ class BazziteNativeBundle(unittest.TestCase):
                 with patch.object(bundle, "read_file", side_effect=modify):
                     with self.assertRaisesRegex(ValueError, message):
                         bundle.bundle()
+
+    def test_rollback_needs_the_matching_helper_even_when_renderer_is_restored(self):
+        def helper_matches(renderer, helper):
+            pin = re.findall(rb"(?m)^const HELPER_SHA = '([0-9a-f]{64})';$", renderer)
+            return pin == [bundle.sha256(helper).encode("ascii")]
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            staged = root / "bundle"
+            bundle.build(staged)
+            payload = bundle.verify(staged)
+            with ZipFile(io.BytesIO(payload[bundle.ARCHIVE])) as archive:
+                renderer = archive.read("extension.js")
+            helper = payload["native/panel.py"]
+            observer = payload["controller/deck-screen-toggle.py"]
+            old_helper = helper + b"\n# synthetic previous revision\n"
+            new_pin = b"const HELPER_SHA = '" + bundle.sha256(helper).encode("ascii") + b"';"
+            old_pin = b"const HELPER_SHA = '" + bundle.sha256(old_helper).encode("ascii") + b"';"
+            old_renderer = renderer.replace(new_pin, old_pin, 1)
+
+            files = {
+                root / "extension.js": (old_renderer, renderer, 0o644),
+                root / "panel.py": (old_helper, helper, 0o700),
+                root / "deck-screen-toggle.py": (observer + b"\n# old observer\n", observer, 0o755),
+            }
+            for path, (old, new, mode) in files.items():
+                path.write_bytes(old)
+                path.chmod(mode)
+            snapshot = {path: (path.read_bytes(), stat.S_IMODE(path.stat().st_mode)) for path in files}
+            for path, (_, new, _) in files.items():
+                path.write_bytes(new)
+            self.assertTrue(helper_matches((root / "extension.js").read_bytes(), (root / "panel.py").read_bytes()))
+
+            for path in [root / "extension.js", root / "deck-screen-toggle.py"]:
+                path.write_bytes(snapshot[path][0])
+            self.assertFalse(helper_matches((root / "extension.js").read_bytes(), (root / "panel.py").read_bytes()))
+
+            path = root / "panel.py"
+            path.write_bytes(snapshot[path][0])
+            path.chmod(snapshot[path][1])
+            self.assertTrue(helper_matches((root / "extension.js").read_bytes(), path.read_bytes()))
+            self.assertEqual({p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode)) for p in files}, snapshot)
 
     def test_cli_build_verify_does_not_install_and_rejects_changed_mode(self):
         with tempfile.TemporaryDirectory() as directory:
