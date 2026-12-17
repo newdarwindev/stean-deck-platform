@@ -1,1 +1,9 @@
-{"uuid":"stean-controls@newdarwindev","name":"Stean Deck Controls","description":"One native GNOME Quick Settings surface for the physical Deck","shell-version":["51"],"version":1}
+{
+  "uuid": "stean-controls@newdarwindev",
+  "name": "Stean Deck Controls",
+  "description": "Stean Deck desktop-layer controls",
+  "shell-version": [
+    "51"
+  ],
+  "version": 10
+}
