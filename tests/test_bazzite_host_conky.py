@@ -80,6 +80,44 @@ class BazziteHostConky(unittest.TestCase):
             self.assertEqual(m.augment(updated), updated)
             self.assertTrue((config / "stean-bazzite-host/controls.py").is_file())
 
+    def test_system_layout_preserves_legacy_measures_and_performance(self):
+        m = load("install")
+        text = r"""conky.config = {
+  -- STEAN_BAZZITE_INTEGRATED_V4
+}
+conky.text = [=[
+${if_match ${lua stean_host_view} == 0}${font panel}  CPU${font}${alignr}${cpu}% ${freq_g}
+${color1}${cpubar 5}${color}
+1 ${cpu cpu1}% 8 ${cpu cpu8}%
+${color2}${cpugraph 10,440 244A60 72DCEB -t}${color}
+${font panel}  RAM${font}${alignr}${mem} / ${memmax} ${memperc}%
+${color3}${membar 5}${color}
+${color2}Swap ${swap} / ${swapmax}${alignr}Load ${loadavg 1}
+${texeci 10 /usr/bin/python3 /var/home/standart/.config/conky/metrics.py hardware}
+legacy storage
+legacy runtimes
+legacy battery
+legacy networking
+BUSY${alignr}CPU    RAM
+${top name 1}${alignr}${top cpu 1}% ${top mem 1}%
+${top name 2}${alignr}${top cpu 2}% ${top mem 2}%
+${else}
+${voffset 514} 
+${endif}
+${voffset 22} 
+]=]
+"""
+        upgraded = m.augment_system(text)
+        self.assertIn(m.SYSTEM_MARKER, upgraded)
+        for value in ("memgraph", "gpu_graph", "vram_graph", "cpu cpu8", "freq_g",
+                      "stean_system_process 2", "top cpu 2", "top mem 2",
+                      "legacy storage", "legacy runtimes", "legacy battery", "legacy networking"):
+            self.assertIn(value, upgraded)
+        self.assertTrue(upgraded.endswith("${else}\n"+m.PERFORMANCE+m.TAIL))
+        self.assertEqual(m.augment_system(upgraded), upgraded)
+        self.assertEqual(m.augment_system(text.replace("legacy storage", "${top name 1}")),
+                         text.replace("legacy storage", "${top name 1}"))
+
     def test_existing_receipt_must_match_source(self):
         m = load("controls")
         with tempfile.TemporaryDirectory() as d:

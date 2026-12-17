@@ -21,6 +21,8 @@ local pressed_at, pressed = 0, nil
 local view = 0
 local tab_layout, action_layout
 local performance = dofile(os.getenv('HOME') .. '/.config/conky/stean-bazzite-host/performance.lua')
+local system = dofile(os.getenv('HOME') .. '/.config/conky/stean-bazzite-host/system.lua')
+system.install(performance.read)
 
 function conky_stean_host_view()
     return view

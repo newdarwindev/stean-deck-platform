@@ -40,3 +40,11 @@ summarizes workload effects. It invokes only the existing Bazzite `make verify`
 gate, never an image refresh, with the original launch receipt controls still
 in force. A run writes a protected log and status under the Deck state
 directory; the dashboard shows the run directory's name.
+
+The System view keeps the original storage, workload, battery, network,
+and sensor detail. Its CPU and RAM meters share a row; four small load
+histories, current thermal limit labels and a PID for each busy process fit
+above the unchanged footer. For an existing integrated installation, use
+`install.py --system-only --check`, then `install.py --system-only` and
+restart only `conky-monitor.service`. This path does not replace the
+Performance renderer or touch the left panel or guests.

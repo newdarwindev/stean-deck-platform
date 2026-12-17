@@ -7,7 +7,7 @@ import shutil
 import tempfile
 import time
 
-FILES = ("metrics.py", "controls.py", "controls.lua", "performance.lua")
+FILES = ("metrics.py", "controls.py", "controls.lua", "performance.lua", "system.lua")
 MARKER = "STEAN_BAZZITE_INTEGRATED_V4"
 PRIOR_MARKER = "STEAN_BAZZITE_INTEGRATED_V2"
 V3_MARKER = "STEAN_BAZZITE_INTEGRATED_V3"
@@ -60,6 +60,61 @@ def augment(original):
     return (settings + start + HEADER + body + '${else}\n' + PERFORMANCE + TAIL).replace("Noto Sans", "DejaVu Sans").replace("Adwaita Mono", "DejaVu Sans Mono")
 
 
+SYSTEM_MARKER = "-- STEAN_BAZZITE_SYSTEM_V1"
+SYSTEM_GRAPH = (
+    '${color2}${font DejaVu Sans:bold:pixelsize=9}CPU HISTORY'
+    '${goto 113}RAM HISTORY${goto 226}GPU HISTORY${goto 339}VRAM HISTORY${font}${color}\n'
+    '${color1}${cpugraph 9,103 244A60 72DCEB -t}'
+    '${goto 113}${color3}${memgraph 9,103 274D43 9AE6B4 -t}'
+    '${goto 226}${color4}${if_match ${lua stean_system_has GPU} == 1}'
+    '${lua_graph stean_system_gpu_graph 9,103 392652 C6A0F6 100 -t}${else}n/a${endif}'
+    '${goto 339}${color5}${if_match ${lua stean_system_has VRAM} == 1}'
+    '${lua_graph stean_system_vram_graph 9,103 493C27 F5C784 100 -t}${else}n/a${endif}${color}'
+)
+
+
+def augment_system(config):
+    """Upgrade specifically the recognized physical System text, leaving Performance byte-for-byte."""
+    if SYSTEM_MARKER in config:
+        return config
+    markers = {
+        '${color2}${cpugraph 10,440 244A60 72DCEB -t}${color}\n': '',
+        '${color2}Swap ${swap} / ${swapmax}${alignr}Load ${loadavg 1}':
+            '${color2}Swap ${swap} / ${swapmax}${alignr}Load ${loadavg 1}\n'+SYSTEM_GRAPH,
+        '${texeci 10 /usr/bin/python3 /var/home/standart/.config/conky/metrics.py hardware}':
+            '${texeci 10 /usr/bin/python3 /var/home/standart/.config/conky/metrics.py hardware}\n'
+            '${color2}${lua stean_system_thermals}${color}',
+        'BUSY${alignr}CPU    RAM': '${color1}${font DejaVu Sans:bold:pixelsize=10}BUSIEST${font}'
+            '${alignr}CPU %     RAM %${color}',
+        '${top name 1}': '${lua stean_system_process 1}',
+        '${top name 2}': '${lua stean_system_process 2}',
+    }
+    cpu = re.search(r"(?m)^([^\n]*}  CPU\$\{font\}[^\n]*)\n([^\n]*\$\{cpubar 5\}[^\n]*)\n"
+                    r"([^\n]*cpu cpu8[^\n]*)\n"
+                    r"([^\n]*\$\{cpugraph 10,440 244A60 72DCEB -t\}[^\n]*)\n"
+                    r"([^\n]*}  RAM\$\{font\}[^\n]*)\n([^\n]*\$\{membar 5\}[^\n]*)\n", config)
+    if cpu is None or any(config.count(old)!=1 for old in markers):
+        return config
+    cpu_title, cpu_bar, cores, _, ram_title, ram_bar = cpu.groups()
+    cpu_title=cpu_title.replace("${alignr}", "  ")
+    ram_title=ram_title.replace("${alignr}", "  ")
+    pair=(cpu_title+"${goto 226}"+ram_title+"\n"+
+          cpu_bar.replace("${cpubar 5}","${cpubar 5,209}")+"${goto 226}"+
+          ram_bar.replace("${membar 5}","${membar 5,209}")+"\n"+cores+"\n")
+    config=config[:cpu.start()]+pair+config[cpu.end():]
+    markers.pop('${color2}${cpugraph 10,440 244A60 72DCEB -t}${color}\n')
+    for old,new in markers.items():
+        config=config.replace(old,new,1)
+    # Elevate only named System section labels; native readings stay unchanged.
+    for label in ("GPU & THERMALS", "STORAGE", "CONTAINERS & VMs", "BATTERY", "NETWORK"):
+        config=config.replace("DejaVu Sans:style=SemiBold:pixelsize=10}"+label+"${font}",
+                              "DejaVu Sans:bold:pixelsize=11}"+label+"${font}",1)
+    config=config.replace("DejaVu Sans:bold:pixelsize=14}  BAZZITE",
+                          "DejaVu Sans:bold:pixelsize=16}  BAZZITE",1)
+    return config.replace('  -- '+MARKER, '  -- '+MARKER+'\n  '+SYSTEM_MARKER,1)
+
+
+
 
 def replace(path, payload):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
@@ -74,7 +129,7 @@ def install(config, check=False, source=Path(__file__).parent):
     target = config / "stean-bazzite-host"
     if any(p.is_symlink() for p in (config, original, target)):
         raise ValueError("Refusing an unexpected symlink")
-    updated = augment(original.read_text())
+    updated = augment_system(augment(original.read_text()))
     if check:
         return None
     backup = config / f"stean-bazzite-backup-{time.time_ns()}"
@@ -89,12 +144,36 @@ def install(config, check=False, source=Path(__file__).parent):
     return backup
 
 
+def install_system(config, check=False, source=Path(__file__).parent):
+    original = config / "conky.conf"
+    target = config / "stean-bazzite-host"
+    if not target.is_dir() or any(p.is_symlink() for p in (config, original, target)):
+        raise ValueError("Missing or unsafe integrated Bazzite dashboard")
+    before = original.read_text()
+    after = augment_system(before)
+    if MARKER not in after or SYSTEM_MARKER not in after:
+        raise ValueError("Unrecognized System view: no files changed")
+    if check:
+        return None
+    backup = config / f"stean-bazzite-system-backup-{time.time_ns()}"
+    backup.mkdir(mode=0o700)
+    shutil.copy2(original, backup / original.name)
+    for name in ("controls.lua","system.lua"):
+        if (target / name).exists():
+            shutil.copy2(target / name, backup / name)
+        replace(target / name, (source / name).read_bytes())
+    replace(original, after.encode())
+    return backup
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config-dir", type=Path, default=Path.home() / ".config/conky")
     p.add_argument("--check", action="store_true")
+    p.add_argument("--system-only", action="store_true")
     args = p.parse_args()
-    backup = install(args.config_dir, args.check)
+    run = install_system if args.system_only else install
+    backup = run(args.config_dir, args.check)
     print(f"Backup: {backup}" if backup else "Original host settings and integration anchors verified")
 
 
