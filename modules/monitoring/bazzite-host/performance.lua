@@ -25,7 +25,7 @@ local function line(c, x, y, x2, y2, hue, alpha)
 end
 
 local function words(c, description, x, y, px, hue, bold, right)
-    cairo_select_font_face(c, "Noto Sans", CAIRO_FONT_SLANT_NORMAL,
+    cairo_select_font_face(c, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL,
         bold and CAIRO_FONT_WEIGHT_BOLD or CAIRO_FONT_WEIGHT_NORMAL)
     cairo_set_font_size(c, px)
     if right then
@@ -96,8 +96,8 @@ local function bytes(v)
     return string.format("%.0f MiB",v/1048576)
 end
 
-return function(c, width)
-    local state=read()
+local function draw(c, width, state)
+    state=state or read()
     local left, available = 12, math.max(370,width-24)
     local ts=state.meta and tonumber(state.meta[2])
     local age=ts and math.max(0,os.time()-ts)
@@ -179,3 +179,5 @@ return function(c, width)
     end
     words(c,"Shared VRAM and RSS can be counted in more than one process.",left,710,9,P.dim)
 end
+
+return {draw=draw, read=read}

@@ -79,7 +79,7 @@ class BazziteHostConky(unittest.TestCase):
 
     def test_performance_upgrade_keeps_system_bytes(self):
         m = load("install")
-        old = ("-- STEAN_BAZZITE_INTEGRATED_V2\nsystem-body ${cpu} ${mem}\n"
+        old = ("-- STEAN_BAZZITE_INTEGRATED_V2\n${voffset 100}\nsystem-body ${cpu} ${mem}\n"
                "${else}\n${color1}GPU / THERMALS / TOP PROCESSES${color}\n"
                "old view\n${endif}\n]=]\n")
         new = m.augment(old)

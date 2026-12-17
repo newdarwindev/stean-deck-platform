@@ -8,25 +8,31 @@ import tempfile
 import time
 
 FILES = ("metrics.py", "controls.py", "controls.lua", "performance.lua")
-MARKER = "STEAN_BAZZITE_INTEGRATED_V3"
+MARKER = "STEAN_BAZZITE_INTEGRATED_V4"
 PRIOR_MARKER = "STEAN_BAZZITE_INTEGRATED_V2"
-PERFORMANCE = (
-    '${texeci 10 /usr/bin/python3 "$HOME/.config/conky/stean-bazzite-host/metrics.py" --panel}\n'
-    '${voffset 514} \n'
-)
+V3_MARKER = "STEAN_BAZZITE_INTEGRATED_V3"
+SAMPLER = '${texeci 10 /usr/bin/python3 "$HOME/.config/conky/stean-bazzite-host/metrics.py" --panel}'
+PERFORMANCE = '${voffset 514} \n'
+TAIL = '${endif}\n${voffset 22} \n]=]\n'
+HEADER = ('${voffset 70}' + SAMPLER + '\n'
+          '${color1}${lua stean_host_status}${color}\n'
+          '${if_match ${lua stean_host_view} == 0}')
 
 
 def augment(original):
     if MARKER in original:
         return original
-    if PRIOR_MARKER in original:
-        a = '${else}\n${color1}GPU / THERMALS / TOP PROCESSES${color}\n'
+    if PRIOR_MARKER in original or V3_MARKER in original:
+        a = ('${else}\n${color1}GPU / THERMALS / TOP PROCESSES${color}\n'
+             if PRIOR_MARKER in original else '${else}\n' + SAMPLER + '\n')
         b = '${endif}\n]=]'
-        if original.count(a) != 1 or original.count(b) != 1:
+        if original.count(a) != 1 or original.count(b) != 1 or original.count('${voffset 100}\n') != 1:
             raise ValueError("The existing integrated performance view has unrecognized anchors")
         head, _, rest = original.partition(a)
         _, _, tail = rest.partition(b)
-        return head.replace(PRIOR_MARKER, MARKER, 1) + '${else}\n' + PERFORMANCE + b + tail
+        head = head.replace(PRIOR_MARKER, MARKER, 1).replace(V3_MARKER, MARKER, 1)
+        head = head.replace('${voffset 100}\n', '${voffset 70}' + SAMPLER + '\n', 1)
+        return (head + '${else}\n' + PERFORMANCE + TAIL + tail.lstrip('\n')).replace("Noto Sans", "DejaVu Sans").replace("Adwaita Mono", "DejaVu Sans Mono")
     if "lua_mouse_hook" in original or "lua_draw_hook_post" in original:
         raise ValueError("Existing Conky hooks require manual reconciliation")
     hooks = (
@@ -51,12 +57,8 @@ def augment(original):
         "12": "10", "13": "10", "14": "11", "18": "14", "19": "15"
     }[m[1]], body)
     body = re.sub(r"((?:cpu|downspeed|upspeed)graph[^\n}]*?)\b15,", r"\g<1>10,", body)
-    header = (
-        '${voffset 100}\n'
-        '${color1}${lua stean_host_status}${color}\n'
-        '${if_match ${lua stean_host_view} == 0}'
-    )
-    return settings + start + header + body + '${else}\n' + PERFORMANCE + '${endif}\n]=]\n'
+    return (settings + start + HEADER + body + '${else}\n' + PERFORMANCE + TAIL).replace("Noto Sans", "DejaVu Sans").replace("Adwaita Mono", "DejaVu Sans Mono")
+
 
 
 def replace(path, payload):
