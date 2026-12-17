@@ -15,7 +15,7 @@ OBJECT = "/org/gnome/Mutter/DisplayConfig"
 RDP = "org.gnome.desktop.remote-desktop.rdp"
 SINK = "@DEFAULT_AUDIO_SINK@"
 ACTIONS = {"ssh-on", "ssh-off", "rdp-on", "rdp-off", "screen", "min", "normal",
-           "brightness", "volume", "mute", "vol-down", "vol-up", "sample"}
+           "brightness", "volume", "mute", "vol-down", "vol-up", "sample", "status"}
 
 
 def cmd(*args, strict=True, timeout=6):
@@ -77,6 +77,10 @@ def quick(fn):
 
 
 def screen_binding():
+    if state("deck-screen-toggle.service") == "active" and cmd(
+            "/usr/bin/systemctl", "show", "-p", "Description", "--value",
+            "deck-screen-toggle.service", strict=False) == "Steam Deck Quick Access + R1 display toggle":
+        return "Quick Access (…) + R1"
     paths = cmd("/usr/bin/gsettings", "get", "org.gnome.settings-daemon.plugins.media-keys",
                 "custom-keybindings")
     prefix = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
@@ -128,13 +132,29 @@ def write(path, message):
 
 def confirm(title, message):
     return subprocess.run(["/usr/bin/zenity", "--question", f"--title={title}",
-                           f"--text={message}"], check=False).returncode == 0
+                           f"--text={message}"], check=False, timeout=120).returncode == 0
+
+
+def apply_backlight(serial, monitor, target):
+    minimum, maximum = monitor["min"], monitor["max"]
+    step = max(1, round(maximum / 500))
+    if abs(monitor["value"] - target) <= step:
+        return monitor["value"], True
+
+    cmd("/usr/bin/busctl", "--user", "call", MUTTER, OBJECT, MUTTER, "SetBacklight",
+        "usi", str(serial), monitor["connector"], str(target))
+    # Observe the actual settled value without compensating for display policy.
+    time.sleep(.25)
+    current_serial, current = backlight()
+    if (current_serial != serial or current["connector"] != monitor["connector"]
+            or current["min"] != minimum or current["max"] != maximum):
+        raise ValueError("Display changed; actual backlight could not be confirmed")
+    applied = current["value"]
+    return applied, abs(target - applied) <= step
 
 
 def set_brightness(mode, value, state_path):
     serial, m = backlight()
-    if m["value"] > m["min"]:
-        write(state_path, str(m["value"]))
     if mode == "min":
         target = m["min"]
     elif mode == "normal":
@@ -143,9 +163,13 @@ def set_brightness(mode, value, state_path):
     else:
         target = round(m["max"] * value / 100)
     target = max(m["min"], min(m["max"], target))
-    cmd("/usr/bin/busctl", "--user", "call", MUTTER, OBJECT, MUTTER, "SetBacklight",
-        "usi", str(serial), m["connector"], str(target))
-    return f"Backlight {round(backlight()[1]['value'] * 100 / m['max'])}%."
+    if target == m["min"] and m["value"] > m["min"]:
+        write(state_path, str(m["value"]))
+    applied, matched = apply_backlight(serial, m, target)
+    percent = round(applied * 100 / m["max"])
+    if matched:
+        return f"Backlight {percent}% (verified)."
+    return f"Backlight read back at {percent}%; display policy or hardware limited the request."
 
 
 def service_action(action):
@@ -208,6 +232,9 @@ def main():
     a = p.parse_args()
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
     status = runtime / "stean-control-action"
+    if a.action == "status":
+        print(json.dumps(snapshot()))
+        return
     if a.action == "sample":
         data = snapshot()
         payload = [f"timestamp\t{int(time.time())}"]
@@ -222,7 +249,7 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            write(status, "Another control is still running.\n")
+            print("Another control is still running.")
             return
         try:
             write(status, "Checking local control…\n")
@@ -232,6 +259,7 @@ def main():
         except (OSError, KeyError, subprocess.SubprocessError):
             result = "Blocked: existing local control did not answer."
         write(status, result + "\n")
+        print(result)
 
 
 if __name__ == "__main__":

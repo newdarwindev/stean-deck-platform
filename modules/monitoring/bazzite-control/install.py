@@ -1,4 +1,4 @@
-"""Install only the user-local left physical Conky service and its renderer."""
+"""Install only the user-local left physical GTK Control Center and its service."""
 import argparse
 import os
 from pathlib import Path
@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import time
 
-FILES = ("panel.lua", "panel.conf", "panel.py")
+FILES = ("panel.lua", "panel.conf", "panel.py", "control_ui.py")
 UNIT = "stean-bazzite-control.service"
 
 

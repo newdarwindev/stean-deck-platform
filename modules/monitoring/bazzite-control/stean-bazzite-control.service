@@ -1,11 +1,12 @@
 [Unit]
-Description=Physical Bazzite Conky Control Center
+Description=Physical Bazzite GTK Control Center
 PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/conky -c %h/.config/conky/stean-bazzite-control/panel.conf
+Environment=GDK_BACKEND=x11
+ExecStart=/usr/bin/python3 %h/.config/conky/stean-bazzite-control/control_ui.py
 Restart=on-failure
 RestartSec=5
 

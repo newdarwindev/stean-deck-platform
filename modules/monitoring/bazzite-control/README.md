@@ -1,21 +1,27 @@
-# Physical Bazzite Control Center
+# Bazzite physical Control Center
 
-Separate left-hand Conky owned by the logged-in physical Bazzite user. The
-right dashboard and Deck guests are independent. Install with `python3
-install.py --check`, then `python3 install.py`, then
-`systemctl --user daemon-reload` and
-`systemctl --user enable --now stean-bazzite-control.service`.
+The left panel is a GTK4 desktop application for the physical Steam Deck.
+The existing right Conky, guest displays and guest services are independent.
+GTK handles touch, mouse and keyboard interactions. On Bazzite GNOME the
+service uses GTK's XWayland backend so it can stay beside the original Conky;
+the app also runs under pure Wayland without automatic placement.
 
-The SSH toggle uses the preconfigured system SSH service and native
-administrator permission. The RDP toggle uses GNOME Remote Desktop in the
-existing user session. Both prompt locally after checking for active clients
-and recheck before turning anything off. No port, account, credential,
-firewall, system service defaults, or route changes are installed. Display
-and nonzero backlight use Mutter's display controls; audio uses the existing
-PipeWire output. Click a point on a level track to set it. Screen-off asks
-for local confirmation. A screen toggle shortcut is shown only for a
-matching existing GNOME binding, never created or remapped.
+The app uses the existing Mutter, PipeWire and service controls and reads
+back changes. Display sleep and SSH/RDP changes ask for local confirmation.
+Turning off a remote service is unavailable while it has an active client.
+No firewall, account, network or gesture configuration is modified. The screen
+shortcut is reported as **Quick Access (…) + R1** when the checked-in Deck
+screen service is active; otherwise the app checks GNOME's existing bindings.
 
-To revert, disable and stop only the new user service:
-`systemctl --user disable --now stean-bazzite-control.service`. Retain the
-installer's backup and installed files unless separately replacing them.
+Install in the current graphical user's session, not as root:
+
+```sh
+python3 modules/monitoring/bazzite-control/install.py --check
+python3 modules/monitoring/bazzite-control/install.py
+systemctl --user daemon-reload
+systemctl --user restart stean-bazzite-control.service
+```
+
+The installer backs up the previous panel directory and unit. To roll back,
+restore those files from the reported backup, daemon-reload and restart
+only the left service. To hide it without restoring, stop that service.
