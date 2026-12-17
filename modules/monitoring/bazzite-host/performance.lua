@@ -1,7 +1,7 @@
 -- Vendor-neutral measured performance presentation for the physical Deck.
 local P = {
-    ink={.92,.95,1}, dim={.67,.75,.85}, rule={.18,.26,.38},
-    card={.073,.109,.164}, raised={.096,.148,.224},
+    ink={.94,.97,1}, dim={.67,.76,.87}, rule={.21,.33,.45},
+    card={.09,.15,.23}, raised={.12,.19,.29},
     cyan={.30,.86,.92}, violet={.70,.60,.99}, green={.34,.85,.67},
     amber={1,.74,.41}, red={1,.42,.50},
 }
@@ -13,7 +13,13 @@ end
 local function panel(c, x, y, w, h, fill)
     color(c, fill or P.card)
     cairo_rectangle(c, x, y, w, h)
-    cairo_fill(c)
+    if fill then cairo_fill(c)
+    else
+        cairo_fill_preserve(c)
+        color(c,P.rule)
+        cairo_set_line_width(c,1)
+        cairo_stroke(c)
+    end
 end
 
 local function line(c, x, y, x2, y2, hue, alpha)
@@ -105,7 +111,7 @@ local function draw(c, width, state)
     local fresh=age and age <= 32
     local subtitle= fresh and string.format("%ss ago  /  %s processes",age,state.meta[3] or "?")
                    or (ts and "STALE SAMPLE" or "WAITING FOR FIRST SAMPLE")
-    words(c,"Deck performance",left,204,24,P.ink,true)
+    words(c,"GPU & PROCESSES",left,202,14,P.ink,true)
     words(c,subtitle,left+available,202,11,fresh and P.dim or P.amber,false,true)
     line(c,left,218,left+available,218,P.rule)
 

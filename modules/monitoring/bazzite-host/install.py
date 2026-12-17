@@ -116,6 +116,24 @@ def augment_system(config):
 
 
 
+PRESENTATION_MARKER = "-- STEAN_BAZZITE_KEYCAP_PRESENTATION_V1"
+
+def presentation(config):
+    """Apply the right-hand keycap palette and local System-label typography."""
+    if PRESENTATION_MARKER in config or MARKER not in config:
+        return config
+    literals = {
+        "  own_window_colour = '111722',": "  own_window_colour = '101721',",
+        "  color2 = 'AAB8CB',": "  color2 = 'B7C7D9',",
+        "DejaVu Sans:bold:pixelsize=16}  BAZZITE": "DejaVu Sans:bold:pixelsize=13}  BAZZITE SYSTEM",
+        "DejaVu Sans:bold:pixelsize=10}BUSIEST": "DejaVu Sans:bold:pixelsize=10}HOST PROCESSES",
+    }
+    for old, new in literals.items():
+        if config.count(old) == 1:
+            config = config.replace(old,new,1)
+    return config.replace('  -- ' + MARKER, '  -- ' + MARKER + '\n  ' + PRESENTATION_MARKER, 1)
+
+
 def replace(path, payload):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
         f.write(payload)
@@ -129,7 +147,7 @@ def install(config, check=False, source=Path(__file__).parent):
     target = config / "stean-bazzite-host"
     if any(p.is_symlink() for p in (config, original, target)):
         raise ValueError("Refusing an unexpected symlink")
-    updated = augment_system(augment(original.read_text()))
+    updated = presentation(augment_system(augment(original.read_text())))
     if check:
         return None
     backup = config / f"stean-bazzite-backup-{time.time_ns()}"
@@ -150,7 +168,7 @@ def install_system(config, check=False, source=Path(__file__).parent):
     if not target.is_dir() or any(p.is_symlink() for p in (config, original, target)):
         raise ValueError("Missing or unsafe integrated Bazzite dashboard")
     before = original.read_text()
-    after = augment_system(before)
+    after = presentation(augment_system(before))
     if MARKER not in after or SYSTEM_MARKER not in after:
         raise ValueError("Unrecognized System view: no files changed")
     if check:

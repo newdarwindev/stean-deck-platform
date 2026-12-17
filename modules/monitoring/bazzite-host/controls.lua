@@ -38,9 +38,9 @@ end
 
 local function icon(ctx, b)
     -- Draw emoji-style pictograms directly, independent of emoji font support.
-    local x, y = b.x + 29, top + 31
+    local x, y = b.x + 27, top + 30
     cairo_set_source_rgb(ctx, table.unpack(b.rgb))
-    cairo_arc(ctx, x, y, 19, 0, 2*math.pi)
+    cairo_arc(ctx, x, y, 16, 0, 2*math.pi)
     cairo_fill(ctx)
     cairo_set_source_rgb(ctx, .98, .99, 1)
     if b.action == 'accept' then
@@ -67,8 +67,10 @@ local function icon(ctx, b)
     end
 end
 
-local function shortcuts(ctx, width, bottom, tabs_y)
-    local y = tabs_y + 33
+local function shortcuts(ctx, width, bottom)
+    -- On both tabs, the host shortcuts belong to the same action strip as
+    -- Launch rather than below the fixed-height content and tabs.
+    local y = top + height + 5
     if bottom-y < 23 or width < 394 then return end
     local span = math.floor((width - 32)/2)
     local function key(cap, x, w)
@@ -119,15 +121,21 @@ function conky_stean_host_buttons()
     action_layout=boxes(conky_window.width)
     for _, b in ipairs(action_layout) do
         local active = b.action == pressed and os.time() - pressed_at < 3
-        if active then cairo_set_source_rgb(ctx, .27, .41, .55)
-        else cairo_set_source_rgb(ctx, .14, .22, .31) end
-        cairo_rectangle(ctx, b.x, top, b.w, height)
+        if active then cairo_set_source_rgb(ctx, .18, .30, .43)
+        else cairo_set_source_rgb(ctx, .09, .15, .23) end
+        cairo_rectangle(ctx, b.x+.5, top+.5, b.w-1, height-1)
+        cairo_fill_preserve(ctx)
+        cairo_set_source_rgb(ctx,.21,.33,.45)
+        cairo_set_line_width(ctx,1)
+        cairo_stroke(ctx)
+        cairo_set_source_rgb(ctx,table.unpack(b.rgb))
+        cairo_rectangle(ctx,b.x+1,top+1,2,height-2)
         cairo_fill(ctx)
         icon(ctx, b)
         cairo_set_source_rgb(ctx, .94, .96, .99)
-        label(ctx, b.action == 'accept' and b.w < 160 and 'Run checks' or b.text, b.x + 51, top + 29, b.action == 'accept' and 13 or 18, true)
+        label(ctx, b.action == 'accept' and b.w < 160 and 'Run checks' or b.text, b.x + 49, top + 27, b.action == 'accept' and 12 or 14, true)
         cairo_set_source_rgb(ctx, .73, .83, .93)
-        label(ctx, b.hint, b.x + 51, top + 48, b.action == 'accept' and 9 or 10, false)
+        label(ctx, b.hint, b.x + 49, top + 44, 10, false)
     end
     local state=performance.read()
     -- Anchor inside Deck's usable height: XWayland can report the untrimmed
@@ -152,10 +160,13 @@ function conky_stean_host_buttons()
     }
     for i,tab in ipairs(tabs) do
         local x=12+(i-1)*(span+8)
-        if view == i-1 then cairo_set_source_rgb(ctx,.18,.34,.48)
-        else cairo_set_source_rgb(ctx,.11,.19,.28) end
-        cairo_rectangle(ctx,x,y,span,32)
-        cairo_fill(ctx)
+        if view == i-1 then cairo_set_source_rgb(ctx,.12,.25,.38)
+        else cairo_set_source_rgb(ctx,.09,.15,.23) end
+        cairo_rectangle(ctx,x+.5,y+.5,span-1,31)
+        cairo_fill_preserve(ctx)
+        cairo_set_source_rgb(ctx,.21,.33,.45)
+        cairo_set_line_width(ctx,1)
+        cairo_stroke(ctx)
         if view == i-1 then
             cairo_set_source_rgb(ctx,.36,.87,.93)
             cairo_rectangle(ctx,x,y,span,2)
@@ -172,7 +183,7 @@ function conky_stean_host_buttons()
         performance.draw(ctx, conky_window.width, state)
         cairo_restore(ctx)
     end
-    shortcuts(ctx, conky_window.width, conky_window.height, y)
+    shortcuts(ctx, conky_window.width, conky_window.height)
     cairo_destroy(ctx)
     if owns_surface then cairo_surface_destroy(surface) end
 end
