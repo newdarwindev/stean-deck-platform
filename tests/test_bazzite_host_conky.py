@@ -1,4 +1,6 @@
+import hashlib
 import importlib.util
+import json
 import subprocess
 import tempfile
 import unittest
@@ -23,23 +25,42 @@ class BazziteHostConky(unittest.TestCase):
         self.assertEqual(m.label("qemu-system-x86", ["qemu", "-name", "guest=sdp-left,debug-threads=on"]), "QEMU sdp-left")
         self.assertEqual(m.spark([None, 0, 100]), "·▁█")
 
-    def test_separate_panel_preserves_existing_configuration(self):
+    def test_integrated_panel_preserves_both_views(self):
         m = load("install")
         with tempfile.TemporaryDirectory() as d:
-            config = Path(d) / "conky"
-            units = Path(d) / "units"
-            config.mkdir()
+            config = Path(d)
             original = config / "conky.conf"
-            original.write_text("already installed")
-            self.assertIsNone(m.install(config, units, check=True))
-            self.assertFalse(units.exists())
-            m.install(config, units)
-            self.assertEqual(original.read_text(), "already installed")
-            self.assertTrue((units / m.UNIT).is_file())
-            self.assertTrue((config / "stean-bazzite-host/companion.conf").is_file())
-            backup = m.install(config, units)
-            self.assertTrue((backup / m.UNIT).is_file())
-            self.assertTrue((backup / "stean-bazzite-host/companion.conf").is_file())
+            base = "conky.config = {\n  lua_load = '/local/storage.lua',\n}\nconky.text = [=[\nlegacy metrics ${cpu} ${mem}\n]=]\n"
+            original.write_text(base)
+            self.assertIsNone(m.install(config, check=True))
+            self.assertEqual(original.read_text(), base)
+            backup = m.install(config)
+            self.assertEqual((backup / "conky.conf").read_text(), base)
+            updated = original.read_text()
+            self.assertIn("legacy metrics ${cpu} ${mem}", updated)
+            self.assertIn("stean_host_view", updated)
+            self.assertIn("stean-bazzite-host/metrics.py", updated)
+            self.assertEqual(m.augment(updated), updated)
+            self.assertTrue((config / "stean-bazzite-host/controls.py").is_file())
+
+    def test_existing_receipt_must_match_source(self):
+        m = load("controls")
+        with tempfile.TemporaryDirectory() as d:
+            root, state = Path(d) / "root", Path(d) / "state"
+            (root / "platform").mkdir(parents=True)
+            (root / "profiles").mkdir()
+            (root / "platform/launch_viewer.py").touch()
+            (root / m.PROFILE).touch()
+            (state / "receipts").mkdir(parents=True)
+            data = json.dumps({"sourceSHA256": "accepted", "clusterUIDs": {"left": "a", "right": "b"}}).encode()
+            (state / "acceptance.json").write_bytes(data)
+            (state / "receipts" / (hashlib.sha256(data).hexdigest() + ".json")).write_bytes(data)
+            (state / "installed-profile").write_text(m.PROFILE)
+            run = Mock(return_value=subprocess.CompletedProcess([], 0, "different"))
+            self.assertEqual(m.readiness(root, state, run),
+                             "Accepted receipt is for different Stean Deck source.")
+            run.return_value = subprocess.CompletedProcess([], 0, "accepted")
+            self.assertIsNone(m.readiness(root, state, run))
 
     def test_relaunch_confirmation_and_protected_entrypoint(self):
         m = load("controls")
