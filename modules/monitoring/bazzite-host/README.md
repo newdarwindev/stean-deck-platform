@@ -48,3 +48,9 @@ above the unchanged footer. For an existing integrated installation, use
 `install.py --system-only --check`, then `install.py --system-only` and
 restart only `conky-monitor.service`. This path does not replace the
 Performance renderer or touch the left panel or guests.
+
+The shared host action strip shows boxed keys. Only an active, reviewed
+observer paired with a native Shell endpoint that offers the toggle may label
+Quick Access + Steam as show/hide. The published dashboard does not install
+that optional binding. Otherwise it is visibly unavailable. Quick Access + R1
+continues to document the existing display shortcut; the legend sends no input.

@@ -83,6 +83,7 @@ local function read()
         elseif a[1] == "load" then state.load[a[2]]=a
         elseif a[1] == "temp" then state.temp[a[2]]=a
         elseif a[1] == "gpu-status" then state.gpu_status=a[2]
+        elseif a[1] == "deck-toggle" then state.deck_toggle=a[2]
         elseif a[1] == "cpu-status" then state.cpu_status=a[2]
         elseif a[1] == "history" then
             local values={}

@@ -129,6 +129,38 @@ ${voffset 22}<SP>
             (log / "verify.log").write_text("AssertionError: secret raw exception\n")
             self.assertEqual(m.acceptance_failure(log, 2), f"Acceptance failed (2) · {log.name}")
 
+    def test_keycap_palette_preserves_data_expressions_and_is_idempotent(self):
+        m = load("install")
+        before = ("  -- " + m.MARKER + "\n"
+                  "  own_window_colour = '111722',\n"
+                  "  color2 = 'AAB8CB',\n"
+                  "DejaVu Sans:bold:pixelsize=16}  BAZZITE ${cpu} ${mem} ${top cpu 1}\n")
+        after = m.presentation(before)
+        self.assertIn(m.PRESENTATION_MARKER, after)
+        self.assertIn("BAZZITE SYSTEM ${cpu} ${mem} ${top cpu 1}", after)
+        self.assertEqual(m.presentation(after), after)
+
+    def test_only_verified_optional_toggle_is_advertised(self):
+        m = load("metrics")
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            observer = home / ".local/bin/deck-screen-toggle.py"
+            observer.parent.mkdir(parents=True)
+            observer.write_bytes(b"known observer")
+            check = Mock(side_effect=[
+                subprocess.CompletedProcess([], 0, ""),
+                subprocess.CompletedProcess([], 0, "  ToggleWorkstation(out b arg_0,"),
+            ])
+            self.assertFalse(m.workstation_toggle_available(home, check))
+            check.assert_not_called()
+            with patch.object(m,"TOGGLE_OBSERVER_SHA256",hashlib.sha256(b"known observer").hexdigest()):
+                self.assertTrue(m.workstation_toggle_available(home,check))
+                check.side_effect = [subprocess.CompletedProcess([],0,""),
+                                     subprocess.CompletedProcess([],0,"  FocusWorkstation(out b arg_0,")]
+                self.assertFalse(m.workstation_toggle_available(home,check))
+                check.side_effect = subprocess.TimeoutExpired([],1)
+                self.assertFalse(m.workstation_toggle_available(home,check))
+
     def test_existing_receipt_must_match_source(self):
         m = load("controls")
         with tempfile.TemporaryDirectory() as d:

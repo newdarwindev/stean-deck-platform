@@ -1,14 +1,42 @@
 """Read-only host metrics for the physical Bazzite dashboard."""
+import hashlib
 import json
 import sys
 import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import time
 
 MIB = 1024**2
 SPARK = "▁▂▃▄▅▆▇█"
+
+
+TOGGLE_OBSERVER_SHA256 = "3a7cb254e4bc1b393136293ff5ca6a820021765ef75b5e6801b6cc7d5297febc"
+
+def workstation_toggle_available(home=Path.home(), check=subprocess.run):
+    """Advertise an optional binding only when both reviewed endpoints exist."""
+    observer = home / ".local/bin/deck-screen-toggle.py"
+    endpoint = "dev.newdarwin.SteanDeckControls"
+    try:
+        if observer.is_symlink() or not observer.is_file():
+            return False
+        with observer.open("rb") as stream:
+            data = stream.read(32769)
+        if len(data) > 32768 or hashlib.sha256(data).hexdigest() != TOGGLE_OBSERVER_SHA256:
+            return False
+        unit = check(["/usr/bin/systemctl","is-active","--quiet","deck-screen-toggle.service"],
+                     capture_output=True,timeout=1,check=False)
+        if unit.returncode:
+            return False
+        shell = check(["/usr/bin/gdbus","introspect","--session",
+                       "--dest", endpoint, "--object-path","/dev/newdarwin/SteanDeckControls"],
+                      capture_output=True,text=True,timeout=1.5,check=False)
+        return shell.returncode == 0 and any(
+            line.lstrip().startswith("ToggleWorkstation(") for line in shell.stdout.splitlines())
+    except (OSError,subprocess.SubprocessError):
+        return False
 
 
 def text(path):
@@ -241,6 +269,7 @@ if __name__ == "__main__":
     os.replace(f.name, cache)
     if "--panel" in sys.argv[1:]:
         with tempfile.NamedTemporaryFile(dir=directory, mode="w", delete=False) as f:
+            print("deck-toggle", "available" if workstation_toggle_available() else "not-configured", sep="\t", file=f)
             for row in state["display"]:
                 print(*row, sep="\t", file=f)
         os.replace(f.name, directory / "stean-bazzite-performance.tsv")

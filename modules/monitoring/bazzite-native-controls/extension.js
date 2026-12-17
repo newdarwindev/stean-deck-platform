@@ -63,6 +63,7 @@ export default class SteanControls extends Extension {
 
     enable() {
         this._signals = [];
+        Main.panel.add_style_class_name('stean-compact-topbar');
         this._hw = this.hardware();
         this._panel = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, reactive: true, style_class: 'stean-controls-card'});
         this._panel.add_child(text('STEAM DECK', 'stean-controls-kicker'));
@@ -205,6 +206,7 @@ export default class SteanControls extends Extension {
     }
 
     disable() {
+        Main.panel.remove_style_class_name('stean-compact-topbar');
         this._cancel?.cancel();
         if (this._lightNotify)
             this._lightScale.disconnect(this._lightNotify);

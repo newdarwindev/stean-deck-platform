@@ -26,3 +26,8 @@ reported the exact bundled extension ACTIVE, and the operator confirmed the
 card stayed visible and remained responsive. The switch and four guest
 service PIDs were unchanged across the graphical relogin. The previously
 used GTK panel is not part of this extension.
+
+The extension owns a narrowly scoped compact top-bar stylesheet (24 px,
+8 pt clock and labels). Enabling this extension applies the style; disabling it
+removes only its own top-bar class. These CSS rules do not install or change any
+controller binding, user setting, or service.

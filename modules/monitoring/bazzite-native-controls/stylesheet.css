@@ -23,3 +23,9 @@
   font-size: 9pt;
 }
 .stean-controls-button:hover, .stean-controls-button:focus { background-color: #375367; }
+
+/* Apply only while the native Deck control card is enabled. */
+#panel.stean-compact-topbar { height: 24px; font-size: 8pt; }
+#panel.stean-compact-topbar .panel-button { font-size: 8pt; -natural-hpadding: 6px; -minimum-hpadding: 3px; }
+#panel.stean-compact-topbar .panel-status-indicators-box { spacing: 2px; }
+#panel.stean-compact-topbar .system-status-icon { icon-size: 12px; }

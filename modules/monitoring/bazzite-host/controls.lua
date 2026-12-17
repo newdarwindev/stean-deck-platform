@@ -67,7 +67,7 @@ local function icon(ctx, b)
     end
 end
 
-local function shortcuts(ctx, width, bottom)
+local function shortcuts(ctx, width, bottom, toggle_available)
     -- On both tabs, the host shortcuts belong to the same action strip as
     -- Launch rather than below the fixed-height content and tabs.
     local y = top + height + 5
@@ -84,7 +84,7 @@ local function shortcuts(ctx, width, bottom)
         label(ctx,cap,x+(cap == 'STEAM' and 5 or 6),y+16,10,true)
     end
     local routes = {
-        {key='STEAM', width=48, action='Show / hide Workstation', attribution='HOST'},
+        {key='STEAM', width=48, action=toggle_available and 'Show / hide Workstation' or 'Workstation toggle unavailable', attribution='HOST'},
         {key='R1', width=25, action='Display on / off', attribution='HOST'},
     }
     for i, route in ipairs(routes) do
@@ -98,9 +98,13 @@ local function shortcuts(ctx, width, bottom)
         key(route.key,x+48,route.width)
         local action_x=x+57+route.width
         cairo_set_source_rgb(ctx,.88,.94,.99)
-        label(ctx,route.action,action_x,y+16,10,true)
+        local action = route.action
+        if i==1 and not toggle_available and span < 270 then
+            action = span >= 215 and 'Toggle unavailable' or 'Unavailable'
+        end
+        label(ctx,action,action_x,y+16,10,true)
         -- Static attribution is descriptive, never part of the hit map.
-        if span >= 255 then
+        if span >= 255 and (i==2 or toggle_available) then
             cairo_set_source_rgb(ctx,.59,.76,.88)
             label(ctx,route.attribution,x+span-34,y+16,8,true)
         end
@@ -183,7 +187,9 @@ function conky_stean_host_buttons()
         performance.draw(ctx, conky_window.width, state)
         cairo_restore(ctx)
     end
-    shortcuts(ctx, conky_window.width, conky_window.height)
+    shortcuts(ctx, conky_window.width, conky_window.height,
+        state.meta and tonumber(state.meta[2]) and os.time()-tonumber(state.meta[2]) <= 32
+        and state.deck_toggle == 'available')
     cairo_destroy(ctx)
     if owns_surface then cairo_surface_destroy(surface) end
 end
