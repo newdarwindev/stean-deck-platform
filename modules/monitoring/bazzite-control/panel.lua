@@ -78,7 +78,7 @@ function conky_stean_control_draw()
     local split=math.floor((w-8)/2)
     local x=16
     text(ctx,'BAZZITE  /  CONTROLS',x,26,12,colors.blue,true)
-    text(ctx,'Control Center',x,53,24,colors.ink,true)
+    text(ctx,'Control Center',x,53,21,colors.ink,true)
     button(ctx,x+w-96,34,96,28,'Refresh','sample',colors.blue)
     rect(ctx,x,68,w,1,colors.soft)
 
