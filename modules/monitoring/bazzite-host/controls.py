@@ -4,6 +4,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -63,6 +64,83 @@ def launch(action, root=ROOT, run=subprocess.run):
     return "Stean Deck workstation connected."
 
 
+def acceptance_candidate(root=ROOT, state=STATE, run=subprocess.run):
+    """Fail closed on an unexpected host, checkout, headroom, or active fixture."""
+    if "ID=bazzite" not in Path("/etc/os-release").read_text().splitlines():
+        raise ValueError("Not the physical Bazzite host.")
+    env = dict(os.environ, SDP_PROFILE=PROFILE, PYTHONDONTWRITEBYTECODE="1")
+    def probe(command):
+        result = run(command, cwd=root, env=env, capture_output=True,
+                     text=True, check=True, timeout=20)
+        return result.stdout.strip()
+
+    if probe(["/usr/bin/git", "status", "--porcelain"]):
+        raise ValueError("The installed Stean Deck checkout has local changes.")
+    head = probe(["/usr/bin/git", "rev-parse", "HEAD"])
+    source = probe([PYTHON, "-B", "platform/fingerprint.py"])
+    if not re.fullmatch("[a-f0-9]{40}", head) or not re.fullmatch("[a-f0-9]{64}", source):
+        raise ValueError("The checkout revision could not be verified.")
+    if (state / "installed-profile").read_text().strip() != PROFILE:
+        raise ValueError("The installed profile is not Bazzite.")
+    available = re.search(r"(?m)^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())
+    if not available or int(available[1]) < 1024**2:
+        raise ValueError("Host needs at least 1 GiB available for the live checks.")
+    from shutil import disk_usage
+    if disk_usage(state).free < 2 * 1024**3:
+        raise ValueError("Deck state volume needs at least 2 GiB free for live checks.")
+    fixture = """
+import json, subprocess, sys
+sys.path.insert(0, "modules/hypervisor")
+from guest import PROFILE, ssh_command
+cmd = "awk /MemAvailable/{print} /proc/meminfo; sudo -n -u operator python3 /opt/stean/modules/runner/view.py --json"
+r = subprocess.check_output(ssh_command(PROFILE["roles"]["right"]["ssh"], cmd), text=True, timeout=12)
+free, report = r.splitlines()
+assert free.startswith("MemAvailable:")
+print(json.dumps({"mib":int(free.split()[1])//1024,"slots":[s.get("state") for s in json.loads(report)]}))
+"""
+    right = json.loads(probe([PYTHON, "-B", "-c", fixture]))
+    if right["mib"] < 512:
+        raise ValueError("Right guest needs at least 512 MiB available for the nested fixture.")
+    if not right["slots"] or set(right["slots"]) - {"idle", "completed"}:
+        raise ValueError("The existing right-guest runner fixture is not idle.")
+    return head, source
+
+
+def run_acceptance(runtime, root=ROOT, state=STATE, run=subprocess.run):
+    try:
+        with (state / "deploy.lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return "Acceptance blocked: an existing deployment is active."
+            status(runtime, "Acceptance: checking source, disk, memory and fixture slots…")
+            head, source = acceptance_candidate(root, state, run)
+            answer = run([ZENITY, "--question", "--title=Run Stean Deck acceptance",
+                          f"--text=Verify checkout {head[:10]} live? This exercises desktop and telemetry checks, starts disposable nested test VMs and restarts their dedicated runner. It does not reboot or rebuild the Deck guests."],
+                         check=False)
+            if answer.returncode:
+                return "Acceptance cancelled. No checks were started."
+            if acceptance_candidate(root, state, run) != (head, source):
+                return "Acceptance blocked: checkout changed after confirmation."
+            log = Path(tempfile.mkdtemp(prefix="acceptance-run-", dir=state))
+            status(runtime, f"Acceptance running • {log.name}")
+            with (log / "verify.log").open("wb") as output:
+                check = run(["/usr/bin/make", "verify"], cwd=root,
+                            env=dict(os.environ, SDP_PROFILE=PROFILE, PYTHONDONTWRITEBYTECODE="1"),
+                            stdout=output, stderr=subprocess.STDOUT, check=False)
+            (log / "exit-status").write_text(f"{check.returncode}\n")
+            if check.returncode:
+                return f"Acceptance failed ({check.returncode}) • {log.name}"
+            blocker = readiness(root, state, run)
+            if blocker:
+                return f"Acceptance not confirmed: {blocker}"
+            return f"Acceptance passed for {head[:10]} • receipt verified."
+    except ValueError as error:
+        return f"Acceptance blocked: {error}"
+    except (OSError, subprocess.SubprocessError):
+        return "Acceptance blocked: local tools or fixture preflight unavailable."
+
+
 def status(directory, message):
     with tempfile.NamedTemporaryFile(dir=directory, mode="w", delete=False) as f:
         print(message, file=f)
@@ -71,7 +149,7 @@ def status(directory, message):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=("launch", "relaunch", "check"))
+    p.add_argument("action", choices=("launch", "relaunch", "accept", "check"))
     args = p.parse_args()
     if args.action == "check":
         blocker = readiness()
@@ -86,8 +164,8 @@ def main():
         detail = reason
         if stale:
             detail += "\n\nRun the approved Bazzite qualification on the exact installed source to produce a new receipt. No guest was started or restarted."
-        subprocess.run([ZENITY, "--error", f"--title={verb} Stean Deck",
-                        f"--text={detail}"], check=False)
+        subprocess.Popen([ZENITY, "--error", f"--title={verb} Stean Deck",
+                          f"--text={detail}"], stdin=subprocess.DEVNULL, close_fds=True)
 
     try:
         with (runtime / "stean-bazzite-host-controls.lock").open("a") as lock:
@@ -95,6 +173,9 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 status(runtime, "A Stean Deck launch action is already in progress.")
+                return
+            if args.action == "accept":
+                status(runtime, run_acceptance(runtime))
                 return
             status(runtime, f"{verb}: checking the Bazzite release…")
             reason = readiness()

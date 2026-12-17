@@ -7,13 +7,26 @@ import shutil
 import tempfile
 import time
 
-FILES = ("metrics.py", "controls.py", "controls.lua")
-MARKER = "STEAN_BAZZITE_INTEGRATED_V2"
+FILES = ("metrics.py", "controls.py", "controls.lua", "performance.lua")
+MARKER = "STEAN_BAZZITE_INTEGRATED_V3"
+PRIOR_MARKER = "STEAN_BAZZITE_INTEGRATED_V2"
+PERFORMANCE = (
+    '${texeci 10 /usr/bin/python3 "$HOME/.config/conky/stean-bazzite-host/metrics.py" --panel}\n'
+    '${voffset 514} \n'
+)
 
 
 def augment(original):
     if MARKER in original:
         return original
+    if PRIOR_MARKER in original:
+        a = '${else}\n${color1}GPU / THERMALS / TOP PROCESSES${color}\n'
+        b = '${endif}\n]=]'
+        if original.count(a) != 1 or original.count(b) != 1:
+            raise ValueError("The existing integrated performance view has unrecognized anchors")
+        head, _, rest = original.partition(a)
+        _, _, tail = rest.partition(b)
+        return head.replace(PRIOR_MARKER, MARKER, 1) + '${else}\n' + PERFORMANCE + b + tail
     if "lua_mouse_hook" in original or "lua_draw_hook_post" in original:
         raise ValueError("Existing Conky hooks require manual reconciliation")
     hooks = (
@@ -43,12 +56,7 @@ def augment(original):
         '${color1}${lua stean_host_status}${color}\n'
         '${if_match ${lua stean_host_view} == 0}'
     )
-    performance = (
-        '${color1}GPU / THERMALS / TOP PROCESSES${color}\n'
-        '${texeci 10 /usr/bin/python3 "$HOME/.config/conky/stean-bazzite-host/metrics.py"}\n'
-        '${color2}5m history · ? sensor limit unavailable${color}\n'
-    )
-    return settings + start + header + body + '${else}\n' + performance + '${endif}\n]=]\n'
+    return settings + start + header + body + '${else}\n' + PERFORMANCE + '${endif}\n]=]\n'
 
 
 def replace(path, payload):

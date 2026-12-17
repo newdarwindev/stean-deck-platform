@@ -28,3 +28,15 @@ Rollback: restore `conky.conf` (and the prior `stean-bazzite-host/` if
 needed) from the installer’s printed backup, then restart only
 `conky-monitor.service`. The earlier companion is not needed for rollback
 to the original pre-experiment dashboard.
+
+The Performance view draws vector charts from the real sample stream rather
+than relying on a terminal font's block glyphs. Stale samples stop driving
+the cards. Top three processes appear separately by resident GPU memory,
+CPU share of the complete host, and RSS.
+
+Run Acceptance checks the exact current checkout, free host/guest memory,
+disk, existing fixture ownership, and deployment lock. The local confirmation
+summarizes workload effects. It invokes only the existing Bazzite `make verify`
+gate, never an image refresh, with the original launch receipt controls still
+in force. A run writes a protected log and status under the Deck state
+directory; the dashboard shows the run directory's name.

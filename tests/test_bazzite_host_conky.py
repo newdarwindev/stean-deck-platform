@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1] / "modules/monitoring/bazzite-host"
 
@@ -61,6 +61,31 @@ class BazziteHostConky(unittest.TestCase):
                              "Accepted receipt is for different Stean Deck source.")
             run.return_value = subprocess.CompletedProcess([], 0, "accepted")
             self.assertIsNone(m.readiness(root, state, run))
+
+    def test_acceptance_confirmation_and_fixed_command(self):
+        m = load("controls")
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            with patch.object(m, "acceptance_candidate", return_value=("a" * 40, "b" * 64)), patch.object(m, "readiness", return_value=None):
+                run = Mock(return_value=subprocess.CompletedProcess([], 1))
+                msg = m.run_acceptance(folder, folder, folder, run)
+                self.assertIn("cancelled", msg)
+                self.assertEqual(run.call_count, 1)
+                run.reset_mock()
+                run.return_value = subprocess.CompletedProcess([], 0)
+                self.assertIn("receipt verified", m.run_acceptance(folder, folder, folder, run))
+                self.assertEqual(run.call_args_list[-1].args[0], ["/usr/bin/make", "verify"])
+                self.assertEqual(run.call_args_list[-1].kwargs["env"]["SDP_PROFILE"], m.PROFILE)
+
+    def test_performance_upgrade_keeps_system_bytes(self):
+        m = load("install")
+        old = ("-- STEAN_BAZZITE_INTEGRATED_V2\nsystem-body ${cpu} ${mem}\n"
+               "${else}\n${color1}GPU / THERMALS / TOP PROCESSES${color}\n"
+               "old view\n${endif}\n]=]\n")
+        new = m.augment(old)
+        self.assertIn("system-body ${cpu} ${mem}\n", new)
+        self.assertIn("--panel", new)
+        self.assertNotIn("old view", new)
 
     def test_relaunch_confirmation_and_protected_entrypoint(self):
         m = load("controls")

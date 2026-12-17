@@ -1,5 +1,6 @@
 """Read-only host metrics for the physical Bazzite dashboard."""
 import json
+import sys
 import os
 from pathlib import Path
 import re
@@ -98,7 +99,7 @@ def gpu_processes(proc, device_id):
         kib = sum(clients.values())
         if kib >= 256 * 1024:
             usage.append((kib // 1024, p.name, text(p / "comm")))
-    return seen, sorted(usage, reverse=True)[:2]
+    return seen, sorted(usage, reverse=True)[:3]
 
 
 def spark(history, low=0, high=100):
@@ -152,18 +153,38 @@ def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
         for pid, (start, cpu, _, name) in rows.items():
             if pid in last and start == last[pid][0] and cpu > last[pid][1]:
                 busy.append((100 * (cpu-last[pid][1])/dt, pid, name))
+    top_cpu = sorted(busy, reverse=True)[:3]
+    top_rss = sorted(((r[2], pid, r[3]) for pid, r in rows.items()), reverse=True)[:3]
+    structured = [
+        ("meta", str(int(time.time())), str(len(rows)), str(len(hist["GPU"]))),
+        ("load", "GPU", "" if gpu is None else str(gpu), "", ""),
+        ("load", "VRAM", "" if vram is None else f"{vram:.1f}",
+         "" if used is None else str(used), "" if total is None else str(total)),
+        ("gpu-status", "visible" if shown else "unavailable"),
+        ("cpu-status", "visible" if dt else "sampling"),
+    ]
+    for key, (temp, limit) in temps.items():
+        structured.append(("temp", key, "" if temp is None else f"{temp/1000:.1f}",
+                           "" if limit is None else f"{limit/1000:.1f}"))
+    for key, series in hist.items():
+        structured.append(("history", key, *("-" if x is None else f"{x:.2f}" for x in series)))
+    for key, group in (("VRAM", workloads), ("CPU", top_cpu), ("RSS", top_rss)):
+        for value, pid, name in group:
+            name = process_name(proc, pid, name).rsplit(" #", 1)[0]
+            structured.append(("process", key, name, pid, f"{value:.1f}"))
+
     def brief(pid, name):
         name, _, suffix = process_name(proc, pid, name).rpartition(" #")
         return f"{name[:16]} #{suffix}"
 
     cpu_rows = [f"CPU {pct:.1f}% {brief(pid, name)}"
-                for pct,pid,name in sorted(busy, reverse=True)[:2]]
+                for pct,pid,name in top_cpu[:2]]
     rss_rows = [f"RSS {rss/MIB:.0f}M {brief(pid, name)}"
-                for rss,pid,name in sorted(((r[2], pid, r[3]) for pid, r in rows.items()), reverse=True)[:2]]
+                for rss,pid,name in top_rss[:2]]
     for i, rss in enumerate(rss_rows):
         out.append((cpu_rows[i] if i < len(cpu_rows) else "CPU sampling") + "  |  " + rss)
     return "\n".join(out), {"hist": hist, "ticks": ticks,
-                            "cpu": {pid: r[:2] for pid, r in rows.items()}}
+                            "cpu": {pid: r[:2] for pid, r in rows.items()}, "display": structured}
 
 
 if __name__ == "__main__":
@@ -177,4 +198,10 @@ if __name__ == "__main__":
     with tempfile.NamedTemporaryFile(dir=directory, mode="w", delete=False) as f:
         json.dump(state, f)
     os.replace(f.name, cache)
-    print(output)
+    if "--panel" in sys.argv[1:]:
+        with tempfile.NamedTemporaryFile(dir=directory, mode="w", delete=False) as f:
+            for row in state["display"]:
+                print(*row, sep="\t", file=f)
+        os.replace(f.name, directory / "stean-bazzite-performance.tsv")
+    else:
+        print(output)
