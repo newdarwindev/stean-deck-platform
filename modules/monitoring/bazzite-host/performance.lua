@@ -73,6 +73,7 @@ local function read()
         local a={}
         for v in (row .. "\t"):gmatch("(.-)\t") do a[#a+1]=v end
         if a[1] == "meta" then state.meta=a
+        elseif a[1] == "host" then state.host=a
         elseif a[1] == "load" then state.load[a[2]]=a
         elseif a[1] == "temp" then state.temp[a[2]]=a
         elseif a[1] == "gpu-status" then state.gpu_status=a[2]

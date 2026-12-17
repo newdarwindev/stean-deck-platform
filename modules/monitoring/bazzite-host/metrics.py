@@ -142,12 +142,24 @@ def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
                                   if workloads else ("none observed" if shown else "unavailable")))
     rows = process_table(proc)
     try:
-        ticks = sum(int(v) for v in text(proc / "stat").splitlines()[0].split()[1:9])
+        host_ticks = [int(v) for v in text(proc / "stat").splitlines()[0].split()[1:9]]
+        ticks = sum(host_ticks)
+        idle = host_ticks[3] + host_ticks[4]
     except (ValueError, IndexError):
-        ticks = None
+        ticks = idle = None
     last = previous.get("cpu", {})
     prior_ticks = previous.get("ticks")
     dt = ticks - prior_ticks if ticks is not None and prior_ticks is not None else 0
+    previous_idle = previous.get("idle")
+    host_busy = (max(0., min(100., 100 * (1 - (idle-previous_idle)/dt)))
+                 if dt > 0 and idle is not None and previous_idle is not None else None)
+    mem = {}
+    for line in text(proc / "meminfo").splitlines():
+        pieces = line.split()
+        if len(pieces) >= 2 and pieces[0] in {"MemTotal:", "MemAvailable:"} and pieces[1].isdigit():
+            mem[pieces[0]] = int(pieces[1])
+    ram = (100 * (1-mem["MemAvailable:"]/mem["MemTotal:"])
+           if mem.get("MemTotal:") and "MemAvailable:" in mem else None)
     busy = []
     if dt > 0:
         for pid, (start, cpu, _, name) in rows.items():
@@ -156,6 +168,7 @@ def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
     top_cpu = sorted(busy, reverse=True)[:3]
     top_rss = sorted(((r[2], pid, r[3]) for pid, r in rows.items()), reverse=True)[:3]
     structured = [
+        ("host", "" if host_busy is None else f"{host_busy:.1f}", "" if ram is None else f"{ram:.1f}"),
         ("meta", str(int(time.time())), str(len(rows)), str(len(hist["GPU"]))),
         ("load", "GPU", "" if gpu is None else str(gpu), "", ""),
         ("load", "VRAM", "" if vram is None else f"{vram:.1f}",
@@ -183,7 +196,7 @@ def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
                 for rss,pid,name in top_rss[:2]]
     for i, rss in enumerate(rss_rows):
         out.append((cpu_rows[i] if i < len(cpu_rows) else "CPU sampling") + "  |  " + rss)
-    return "\n".join(out), {"hist": hist, "ticks": ticks,
+    return "\n".join(out), {"hist": hist, "ticks": ticks, "idle": idle,
                             "cpu": {pid: r[:2] for pid, r in rows.items()}, "display": structured}
 
 

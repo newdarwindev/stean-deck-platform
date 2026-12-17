@@ -19,6 +19,7 @@ end
 local top, height = 10, 62
 local pressed_at, pressed = 0, nil
 local view = 0
+local tab_layout, action_layout
 local performance = dofile(os.getenv('HOME') .. '/.config/conky/stean-bazzite-host/performance.lua')
 
 function conky_stean_host_view()
@@ -66,10 +67,17 @@ end
 
 function conky_stean_host_buttons()
     if not conky_window then return end
-    local surface = cairo_xlib_surface_create(conky_window.display, conky_window.drawable,
-        conky_window.visual, conky_window.width, conky_window.height)
+    local surface, owns_surface
+    if type(conky_surface) == 'function' then surface=conky_surface()
+    else
+        surface=cairo_xlib_surface_create(conky_window.display, conky_window.drawable,
+            conky_window.visual, conky_window.width, conky_window.height)
+        owns_surface=true
+    end
+    if not surface then return end
     local ctx = cairo_create(surface)
-    for _, b in ipairs(boxes(conky_window.width)) do
+    action_layout=boxes(conky_window.width)
+    for _, b in ipairs(action_layout) do
         local active = b.action == pressed and os.time() - pressed_at < 3
         if active then cairo_set_source_rgb(ctx, .27, .41, .55)
         else cairo_set_source_rgb(ctx, .14, .22, .31) end
@@ -82,25 +90,24 @@ function conky_stean_host_buttons()
         label(ctx, b.hint, b.x + 51, top + 48, b.action == 'accept' and 9 or 10, false)
     end
     local state=performance.read()
-    if view == 1 then
-        cairo_save(ctx)
-        cairo_translate(ctx,0,-24)
-        performance.draw(ctx, conky_window.width, state)
-        cairo_restore(ctx)
-    end
-    local y=conky_window.height-38
+    -- Anchor inside Deck's usable height: XWayland can report the untrimmed
+    -- Conky layout during a redraw, beyond the visible physical window.
+    local y=math.min(704,conky_window.height-38)
     local span=math.floor((conky_window.width-32)/2)
     local function percent(raw)
         local n=tonumber(raw)
         return n and string.format('%.0f%%',n) or 'n/a'
     end
-    local gpu, temp
+    tab_layout={y=y,span=span}
+    local gpu, temp, cpu, ram
     if state.meta and tonumber(state.meta[2]) and os.time()-tonumber(state.meta[2]) <= 32 then
         gpu=state.load.GPU and state.load.GPU[3]
         temp=state.temp.GPU and tonumber(state.temp.GPU[3])
+        cpu=state.host and state.host[2]
+        ram=state.host and state.host[3]
     end
     local tabs={
-        {'System overview', 'CPU '..percent(conky_parse('${cpu cpu0}'))..'    RAM '..percent(conky_parse('${memperc}'))},
+        {'System overview', 'CPU '..percent(cpu)..'    RAM '..percent(ram)},
         {'GPU & processes', 'GPU '..percent(gpu)..'    '..(temp and string.format('%.0f°C',temp) or 'Temp n/a')},
     }
     for i,tab in ipairs(tabs) do
@@ -119,8 +126,14 @@ function conky_stean_host_buttons()
         cairo_set_source_rgb(ctx,.73,.9,.97)
         label(ctx,tab[2],x+10,y+27,10,false)
     end
+    if view == 1 then
+        cairo_save(ctx)
+        cairo_translate(ctx,0,-24)
+        performance.draw(ctx, conky_window.width, state)
+        cairo_restore(ctx)
+    end
     cairo_destroy(ctx)
-    cairo_surface_destroy(surface)
+    if owns_surface then cairo_surface_destroy(surface) end
 end
 
 function conky_stean_host_status()
@@ -139,16 +152,19 @@ function conky_stean_host_status()
 end
 
 function conky_stean_host_click(e)
-    if not conky_window or e.type ~= 'button_down' or e.button ~= 'left' then return false end
+    if e.type ~= 'button_down' or e.button ~= 'left' then return false end
     if type(e.y) ~= 'number' or type(e.x) ~= 'number' then return false end
-    local ty=conky_window.height-38
-    local span=math.floor((conky_window.width-32)/2)
-    if e.y >= ty and e.y < ty+32 then
-        if e.x >= 12 and e.x < 12+span then view=0; return true end
-        if e.x >= 20+span and e.x < 20+2*span then view=1; return true end
+    if tab_layout and e.y >= tab_layout.y and e.y < tab_layout.y+32 then
+        local span=tab_layout.span
+        if e.x >= 12 and e.x < 12+span then
+            view=0; io.stderr:write('Stean Deck view: System overview\n'); return true
+        end
+        if e.x >= 20+span and e.x < 20+2*span then
+            view=1; io.stderr:write('Stean Deck view: GPU and processes\n'); return true
+        end
     end
     if e.y < top or e.y >= top + height then return false end
-    for _, b in ipairs(boxes(conky_window.width)) do
+    for _, b in ipairs(action_layout or {}) do
         if e.x >= b.x and e.x < b.x + b.w then
             pressed_at, pressed = os.time(), b.action
             io.stderr:write('Stean Deck dashboard received ' .. b.action .. '\n')
