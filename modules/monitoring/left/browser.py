@@ -194,6 +194,13 @@ def run(args):
             state.unlink(missing_ok=True)
 
 
+def uses_native_browser_manager(persistent, home, environment):
+    # Match target-session.sh: the retained guest can have a direct local
+    # console and a supervised RDP session at the same time.
+    portable_console = str(home / ".config" / "stean-console")
+    return persistent and environment.get("XDG_CONFIG_HOME") != portable_console
+
+
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
@@ -201,7 +208,9 @@ if __name__ == "__main__":
     parser.add_argument("--background", action="store_true")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     args = parser.parse_args()
-    if Path("/opt/stean/.persistent-workstation").exists():
+    if uses_native_browser_manager(
+        Path("/opt/stean/.persistent-workstation").exists(), Path.home(), os.environ
+    ):
         from browsers import request
 
         request("portal" if args.home else "native")

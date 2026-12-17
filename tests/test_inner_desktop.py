@@ -6,9 +6,24 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1] / "modules/monitoring"
 sys.path[:0] = [str(ROOT), str(ROOT / "left")]
-from browser import browser_frames
+from browser import browser_frames, uses_native_browser_manager
 from layout import target_frames
 from observation_model import COLUMNS, cells, index
+
+
+class BrowserSessionClassification(unittest.TestCase):
+    def test_portable_local_console_on_a_retained_guest(self):
+        home = Path("/home/operator")
+        self.assertFalse(uses_native_browser_manager(
+            True, home, {"DISPLAY": ":0.0", "XDG_CONFIG_HOME": str(home / ".config/stean-console")}
+        ))
+        self.assertTrue(uses_native_browser_manager(
+            True, home, {"DISPLAY": ":10.0", "XDG_CONFIG_HOME": str(home / ".config")}
+        ))
+        self.assertTrue(uses_native_browser_manager(
+            True, home, {"DISPLAY": ":10.0"}
+        ))
+        self.assertFalse(uses_native_browser_manager(False, home, {"DISPLAY": ":0"}))
 
 
 class InnerDesktop(unittest.TestCase):
