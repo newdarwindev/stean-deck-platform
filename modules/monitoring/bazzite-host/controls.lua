@@ -67,6 +67,44 @@ local function icon(ctx, b)
     end
 end
 
+local function shortcuts(ctx, width, bottom, tabs_y)
+    local y = tabs_y + 33
+    if bottom-y < 23 or width < 394 then return end
+    local span = math.floor((width - 32)/2)
+    local function key(cap, x, w)
+        cairo_set_source_rgb(ctx,.13,.21,.31)
+        cairo_rectangle(ctx,x,y+3,w,18)
+        cairo_fill_preserve(ctx)
+        cairo_set_source_rgb(ctx,.35,.49,.64)
+        cairo_set_line_width(ctx,1)
+        cairo_stroke(ctx)
+        cairo_set_source_rgb(ctx,.96,.98,1)
+        label(ctx,cap,x+(cap == 'STEAM' and 5 or 6),y+16,10,true)
+    end
+    local routes = {
+        {key='STEAM', width=48, action='Show / hide Workstation', attribution='HOST'},
+        {key='R1', width=25, action='Display on / off', attribution='HOST'},
+    }
+    for i, route in ipairs(routes) do
+        local x=12+(i-1)*(span+8)
+        cairo_set_source_rgb(ctx,.07,.11,.17)
+        cairo_rectangle(ctx,x,y,span,23)
+        cairo_fill(ctx)
+        key('…',x+7,24)
+        cairo_set_source_rgb(ctx,.66,.76,.85)
+        label(ctx,'+',x+35,y+16,10,true)
+        key(route.key,x+48,route.width)
+        local action_x=x+57+route.width
+        cairo_set_source_rgb(ctx,.88,.94,.99)
+        label(ctx,route.action,action_x,y+16,10,true)
+        -- Static attribution is descriptive, never part of the hit map.
+        if span >= 255 then
+            cairo_set_source_rgb(ctx,.59,.76,.88)
+            label(ctx,route.attribution,x+span-34,y+16,8,true)
+        end
+    end
+end
+
 function conky_stean_host_buttons()
     if not conky_window then return end
     local surface, owns_surface
@@ -134,6 +172,7 @@ function conky_stean_host_buttons()
         performance.draw(ctx, conky_window.width, state)
         cairo_restore(ctx)
     end
+    shortcuts(ctx, conky_window.width, conky_window.height, y)
     cairo_destroy(ctx)
     if owns_surface then cairo_surface_destroy(surface) end
 end
