@@ -1,0 +1,180 @@
+"""Read-only host metrics for the physical Bazzite dashboard."""
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import time
+
+MIB = 1024**2
+SPARK = "▁▂▃▄▅▆▇█"
+
+
+def text(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def integer(path):
+    try:
+        return int(text(path))
+    except ValueError:
+        return None
+
+
+def clean(name):
+    return re.sub(r"[^A-Za-z0-9_.+ -]", "_", name)[:21] or "process"
+
+
+def label(name, args):
+    if re.fullmatch(r"(python|pypy)[0-9.]*", name):
+        args = args[1:]
+        while args and args[0] in {"-u", "-B", "-O", "-OO", "-I", "-s", "-S", "-E"}:
+            args = args[1:]
+        if args and not args[0].startswith("-") and args[0].endswith(".py"):
+            return clean(Path(args[0]).name)
+        if len(args) > 1 and args[0] == "-m" and re.fullmatch(r"[\w.]+", args[1]):
+            return clean(args[1])
+    if name.startswith("qemu"):
+        for i, arg in enumerate(args[:-1]):
+            if arg == "-name":
+                return clean("QEMU " + args[i + 1].split(",", 1)[0].removeprefix("guest="))
+    return clean(name)
+
+
+def process_table(proc):
+    rows = {}
+    for p in proc.iterdir():
+        if not p.name.isdecimal():
+            continue
+        head, sep, tail = text(p / "stat").rpartition(")")
+        fields = tail.split()
+        try:
+            if sep:
+                rows[p.name] = [fields[19], int(fields[11]) + int(fields[12]),
+                                max(0, int(fields[21])) * os.sysconf("SC_PAGE_SIZE"),
+                                head.partition("(")[2]]
+        except (IndexError, ValueError):
+            continue
+    return rows
+
+
+def process_name(proc, pid, name):
+    try:
+        with (proc / pid / "cmdline").open("rb") as f:
+            args = f.read(4096).decode("utf-8", "replace").split("\0")
+    except OSError:
+        args = []
+    return f"{label(name, args)} #{pid}"
+
+
+def gpu_processes(proc, device_id):
+    usage = []
+    seen = False
+    for p in proc.iterdir():
+        if not p.name.isdecimal():
+            continue
+        clients = {}
+        try:
+            for fd in (p / "fd").iterdir():
+                try:
+                    if not os.readlink(fd).startswith("/dev/dri/"):
+                        continue
+                except OSError:
+                    continue
+                data = dict(line.split(":", 1) for line in text(p / "fdinfo" / fd.name).splitlines()
+                            if ":" in line)
+                if data.get("drm-pdev", "").strip() != device_id:
+                    continue
+                key = data.get("drm-client-id", "").strip()
+                resident = re.fullmatch(r"\s*(\d+)\s+KiB\s*", data.get("drm-resident-vram", ""))
+                if key and resident:
+                    seen = True
+                    clients[key] = max(clients.get(key, 0), int(resident[1]))
+        except OSError:
+            continue
+        kib = sum(clients.values())
+        if kib >= 256 * 1024:
+            usage.append((kib // 1024, p.name, text(p / "comm")))
+    return seen, sorted(usage, reverse=True)[:2]
+
+
+def spark(history, low=0, high=100):
+    return "".join("·" if v is None else SPARK[min(7, max(0, int((v-low)*8 / (high-low))))]
+                   for v in history)
+
+
+def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
+    previous = previous or {}
+    devices = sorted((sys / "class/drm").glob("card[0-9]*/device"))
+    dev = next((p for p in devices if (p / "gpu_busy_percent").is_file()), None)
+    used, total, gpu = (integer(dev / f) if dev else None for f in
+                       ("mem_info_vram_used", "mem_info_vram_total", "gpu_busy_percent"))
+    vram = 100 * used / total if used is not None and total else None
+    hist = previous.get("hist", {})
+    values = {"GPU": gpu, "VRAM": vram}
+    temps = {}
+    hwmon = {text(p / "name"): p for p in (sys / "class/hwmon").glob("hwmon*")}
+    for title, chip in (("CPU", "k10temp"), ("GPU", "amdgpu"), ("SSD", "nvme")):
+        p = hwmon.get(chip)
+        temp = integer(p / "temp1_input") if p else None
+        limit = integer(p / "temp1_crit") if p else None
+        temps[title] = (temp, limit if limit and 0 < limit < 200000 else None)
+        values[title + "temp"] = temp / 1000 if temp is not None else None
+    hist = {k: [*hist.get(k, [])[-29:], v] for k, v in values.items()}
+    perc = lambda v: f"{v:.0f}%" if v is not None else "N/A"
+    out = [f"GPU {perc(gpu)} {spark(hist['GPU'][::-3][::-1])}   VRAM {perc(vram)} {spark(hist['VRAM'][::-3][::-1])}"]
+    thermal = []
+    for title, (temp, limit) in temps.items():
+        state = "N/A" if temp is None else f"{temp/1000:.0f}°"
+        if temp is not None and limit is None:
+            state += "?"
+        elif temp is not None and limit is not None and temp >= limit - 10000:
+            state += " LIMIT" if temp >= limit else " HOT"
+        graph = spark(hist[title + "temp"][::-6][::-1], 20, limit/1000 if limit and limit > 20000 else 100)
+        thermal.append(f"{title} {state} {graph}")
+    out.append("  ".join(thermal))
+    shown, workloads = gpu_processes(proc, dev.resolve().name) if dev else (False, [])
+    out.append("GPU ≥256 MiB: " + (" • ".join(f"{process_name(proc, p, n).rpartition(chr(32)+chr(35))[0][:12]} #{p} {v}M" for v,p,n in workloads)
+                                  if workloads else ("none observed" if shown else "unavailable")))
+    rows = process_table(proc)
+    try:
+        ticks = sum(int(v) for v in text(proc / "stat").splitlines()[0].split()[1:9])
+    except (ValueError, IndexError):
+        ticks = None
+    last = previous.get("cpu", {})
+    prior_ticks = previous.get("ticks")
+    dt = ticks - prior_ticks if ticks is not None and prior_ticks is not None else 0
+    busy = []
+    if dt > 0:
+        for pid, (start, cpu, _, name) in rows.items():
+            if pid in last and start == last[pid][0] and cpu > last[pid][1]:
+                busy.append((100 * (cpu-last[pid][1])/dt, pid, name))
+    def brief(pid, name):
+        name, _, suffix = process_name(proc, pid, name).rpartition(" #")
+        return f"{name[:16]} #{suffix}"
+
+    cpu_rows = [f"CPU {pct:.1f}% {brief(pid, name)}"
+                for pct,pid,name in sorted(busy, reverse=True)[:2]]
+    rss_rows = [f"RSS {rss/MIB:.0f}M {brief(pid, name)}"
+                for rss,pid,name in sorted(((r[2], pid, r[3]) for pid, r in rows.items()), reverse=True)[:2]]
+    for i, rss in enumerate(rss_rows):
+        out.append((cpu_rows[i] if i < len(cpu_rows) else "CPU sampling") + "  |  " + rss)
+    return "\n".join(out), {"hist": hist, "ticks": ticks,
+                            "cpu": {pid: r[:2] for pid, r in rows.items()}}
+
+
+if __name__ == "__main__":
+    directory = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    cache = directory / "stean-bazzite-conky-v1.json"
+    try:
+        previous = json.loads(cache.read_text()) if time.time() - cache.stat().st_mtime < 30 else {}
+    except (OSError, ValueError):
+        previous = {}
+    output, state = sample(previous=previous)
+    with tempfile.NamedTemporaryFile(dir=directory, mode="w", delete=False) as f:
+        json.dump(state, f)
+    os.replace(f.name, cache)
+    print(output)
