@@ -67,11 +67,17 @@ local function chart(c, history, x, y, w, h, low, high, hue)
     end
 end
 
+-- Invoke only the paired, reviewed Python telemetry reader. No runtime path
+-- or cache content enters the command; the helper validates open descriptors.
+local source = debug.getinfo(1, 'S').source
+local asset_dir = assert(source:match('^@(.+)/performance%.lua$'), 'Expected a file-backed telemetry renderer')
+local helper = "'" .. (asset_dir .. "/metrics.py"):gsub("'", "'\\''") .. "'"
+
 local function read()
     local state = {load={}, temp={}, history={}, process={VRAM={},CPU={},RSS={}}}
     local runtime = os.getenv("XDG_RUNTIME_DIR")
     if not runtime or runtime:sub(1,1) ~= "/" then return state end
-    local f = io.open(runtime .. "/stean-bazzite-performance.tsv", "r")
+    local f = io.popen("/usr/bin/python3 -I " .. helper .. " --read-panel", "r")
     if not f then return state end
     for i=1,40 do
         local row = f:read("*l")

@@ -36,7 +36,9 @@ generation can remain after a failed activation.
 
 Telemetry requires the GNOME session's absolute, user-owned private
 `XDG_RUNTIME_DIR`. With no session runtime, the panel shows readings as
-unavailable and the sampler writes no fallback cache.
+unavailable and the sampler writes no fallback cache. The renderer uses
+the staged Python helper to read a bounded, user-owned private sample
+without following links to the runtime directory or sample file.
 
 The overlay is not a substitute for release acceptance. Applying it to
 the desktop alone does not update the runtime checkout or receipt; changing

@@ -248,6 +248,37 @@ ${top name 2}${alignr}${top cpu 2}% ${top mem 2}%
             private.chmod(0o755)
             self.assertIsNone(m.runtime_dir(str(private)))
 
+    def test_reader_checks_owner_file_type_mode_and_size(self):
+        m = load("metrics")
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as d:
+            runtime = Path(d)
+            cache = runtime / "stean-bazzite-performance.tsv"
+            data = b"load\tGPU\t47\n"
+            cache.write_bytes(data)
+            cache.chmod(0o600)
+            self.assertEqual(m.read_panel(str(runtime)), data)
+            fstat = m.os.fstat
+            for wrong_uid_at in (1, 2):
+                calls = 0
+                def mismatch(fd):
+                    nonlocal calls
+                    calls += 1
+                    info = fstat(fd)
+                    return SimpleNamespace(st_mode=info.st_mode,
+                                           st_uid=info.st_uid+1 if calls==wrong_uid_at else info.st_uid)
+                with patch.object(m.os, "fstat", side_effect=mismatch):
+                    self.assertEqual(m.read_panel(str(runtime)), b"")
+            self.assertEqual(m.read_panel(str(runtime)+"/."), b"")
+            cache.chmod(0o644)
+            self.assertEqual(m.read_panel(str(runtime)), b"")
+            cache.chmod(0o600)
+            cache.write_bytes(b"x" * 16385)
+            self.assertEqual(m.read_panel(str(runtime)), b"")
+            cache.unlink()
+            os.mkfifo(cache, mode=0o600)
+            self.assertEqual(m.read_panel(str(runtime)), b"")
+
     def test_telemetry_palette_preserves_data_expressions_and_is_idempotent(self):
         m = load("install")
         before = ("  -- " + m.MARKER + "\n"
@@ -265,14 +296,9 @@ ${top name 2}${alignr}${top cpu 2}% ${top mem 2}%
     @unittest.skipUnless(shutil.which("lua"), "Lua is needed for the headless draw and hit-map check")
     def test_two_tab_render_and_hit_map_without_external_commands(self):
         m = load("install")
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(prefix="Deck quote ' and spaces ") as d:
             home = Path(d)
-            config = home / ".config/conky"
-            config.mkdir(parents=True)
-            for asset in ("storage.lua", "metrics.py"):
-                (config / asset).touch()
-            (config / "conky.conf").write_text(self.fixture(home))
-            m.install(config, home=home)
+            config = self.managed_fixture(home, m)
             script = """
 local drawn = {}
 setmetatable(_G, {__index=function(_, key)
@@ -307,11 +333,26 @@ conky_stean_host_buttons()
 assert(drawn["System overview"] and not drawn["GPU & PROCESSES"])
 """
             active = config / m.validate((config/"conky.conf").read_text())
-            (home/"stean-bazzite-performance.tsv").write_text(
-                "meta\t" + str(int(time.time())) + "\t1\n"
-                "load\tGPU\t47\n"
-            )
-            for value in (None, "relative", str(home)):
+            private = home / "private"
+            unsafe = home / "unsafe"
+            private.mkdir(mode=0o700)
+            unsafe.mkdir(mode=0o755)
+            link = home / "link"
+            link.symlink_to(private, target_is_directory=True)
+            file_link = home / "file-link"
+            file_link.mkdir(mode=0o700)
+            cache = "stean-bazzite-performance.tsv"
+            for directory in (private, unsafe):
+                (directory/cache).write_text(
+                    "meta\t" + str(int(time.time())) + "\t1\n"
+                    "load\tGPU\t47\n"
+                )
+                (directory/cache).chmod(0o600)
+            (file_link/cache).symlink_to(private/cache)
+            cases = ((None, False), ("relative", False), (str(private), True),
+                     (str(unsafe), False), (str(link), False), (str(link)+"/", False),
+                     (str(file_link), False))
+            for value, expected in cases:
                 with self.subTest(runtime=value):
                     env = dict(os.environ, HOME=str(home))
                     env.pop("XDG_RUNTIME_DIR", None)
@@ -319,7 +360,7 @@ assert(drawn["System overview"] and not drawn["GPU & PROCESSES"])
                         env["XDG_RUNTIME_DIR"] = value
                     runtime_read = (
                         'local state = dofile(arg[2]).read(); '
-                        f'assert((state.load.GPU ~= nil) == {str(value == str(home)).lower()});\n'
+                        f'assert((state.load.GPU ~= nil) == {str(expected).lower()});\n'
                     )
                     result = subprocess.run(
                         ["lua", "-", str(active/"controls.lua"), str(active/"performance.lua")],

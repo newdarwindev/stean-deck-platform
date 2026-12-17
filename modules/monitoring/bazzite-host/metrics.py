@@ -229,22 +229,60 @@ def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
                             "cpu": {pid: r[:2] for pid, r in rows.items()}, "display": structured}
 
 
+def private(info, mode):
+    return info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == mode
+
+
+def runtime_path(value):
+    if not value or not os.path.isabs(value) or any(p in {".", ".."} for p in value.split("/")):
+        return None
+    return Path(value.rstrip("/") or "/")
+
+
+def read_panel(value):
+    """Read a bounded sample through the same validated runtime directory handle."""
+    path = runtime_path(value)
+    if path is None:
+        return b""
+    try:
+        parent = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if not private(os.fstat(parent), 0o700):
+                return b""
+            fd = os.open("stean-bazzite-performance.tsv", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                         dir_fd=parent)
+            with os.fdopen(fd, "rb") as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or not private(info, 0o600):
+                    return b""
+                data = stream.read(16385)
+                return data if len(data) <= 16384 else b""
+        finally:
+            os.close(parent)
+    except OSError:
+        return b""
+
+
 def runtime_dir(value):
     """Use only the desktop's private, absolute XDG runtime directory."""
-    if not value or not os.path.isabs(value):
+    path = runtime_path(value)
+    if path is None:
         return None
-    path = Path(value)
     try:
         info = path.lstat()
     except OSError:
         return None
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+    if not stat.S_ISDIR(info.st_mode) or not private(info, 0o700):
         return None
     return path
 
 
 if __name__ == "__main__":
-    directory = runtime_dir(os.environ.get("XDG_RUNTIME_DIR"))
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if sys.argv[1:] == ["--read-panel"]:
+        sys.stdout.buffer.write(read_panel(runtime))
+        sys.exit(0)
+    directory = runtime_dir(runtime)
     if directory is None:
         sys.exit(0)  # No rendered output or fallback cache without the desktop runtime.
     cache = directory / "stean-bazzite-conky-v1.json"
