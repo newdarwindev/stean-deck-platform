@@ -24,13 +24,19 @@ particular, do not run this installer over the existing experimental
 integrated dashboard to downgrade it.
 
 After approval, `python3 install.py` records the original configuration
-and prior telemetry assets in a private backup directory and prints its
-path. Restart only the existing user Conky service when appropriate; the
+in a private backup directory and prints its path. It stages all four
+assets together in a content-addressed directory, then atomically switches
+the configuration to that complete set. Previous generations remain intact.
+Restart only the existing user Conky service when appropriate; the
 installer does not restart it or create a new autostart entry. To undo the
-change, restore the backup's `conky.conf` and the saved files in
-`stean-bazzite-host/` if present, then restart only that same
-Conky instance. An unused new telemetry directory can be retained after
-rollback; the original configuration does not reference it.
+change, restore the backup's `conky.conf`, then restart only that same
+Conky instance. Keep previously referenced asset directories for rollback;
+the installer never modifies or deletes them. An unreferenced staged
+generation can remain after a failed activation.
+
+Telemetry requires the GNOME session's absolute, user-owned private
+`XDG_RUNTIME_DIR`. With no session runtime, the panel shows readings as
+unavailable and the sampler writes no fallback cache.
 
 The overlay is not a substitute for release acceptance. Applying it to
 the desktop alone does not update the runtime checkout or receipt; changing

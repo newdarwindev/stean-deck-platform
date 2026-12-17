@@ -3,7 +3,9 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "modules/monitoring/bazzite-host"
@@ -106,14 +108,14 @@ ${top name 2}${alignr}${top cpu 2}% ${top mem 2}%
             self.assertNotIn(str(home), upgraded)
             self.assertIn(m.HARDWARE, upgraded)
             self.assertIn("stean_host_view", upgraded)
-            self.assertEqual(set(p.name for p in (config/"stean-bazzite-host").iterdir()), set(m.FILES))
+            active = m.validate(upgraded)
+            self.assertEqual(set(p.name for p in (config/active).iterdir()), set(m.FILES))
             second = m.install(config, home=home)
             self.assertEqual(f.read_text(), upgraded)
             self.assertEqual((second / "conky.conf").read_text(), upgraded)
-            self.assertEqual(
-                (second/"stean-bazzite-host/controls.lua").read_bytes(),
-                (config/"stean-bazzite-host/controls.lua").read_bytes(),
-            )
+            m.replace_config(f, (backup / f.name).read_bytes(), f.read_bytes())
+            self.assertEqual(f.read_text(), original)
+            self.assertNotIn(active, f.read_text())
         self.assertIn(m.SYSTEM_MARKER, upgraded)
         for value in ("memgraph", "gpu_graph", "vram_graph", "cpu cpu8", "freq_g",
                       "stean_system_process 2", "top cpu 2", "top mem 2",
@@ -146,6 +148,105 @@ ${top name 2}${alignr}${top cpu 2}% ${top mem 2}%
                         self.assertEqual(f.read_text(), unknown)
                         self.assertEqual(sorted(p.name for p in config.iterdir()),
                                          ["conky.conf", "metrics.py", "storage.lua"])
+
+    def managed_fixture(self, home, module):
+        config = home / ".config/conky"
+        config.mkdir(parents=True)
+        for asset in ("storage.lua", "metrics.py"):
+            (config / asset).touch()
+        (config / "conky.conf").write_text(self.fixture(home))
+        module.install(config, home=home)
+        return config
+
+    def test_installed_wrapper_rejects_damage_before_check_or_apply(self):
+        m = load("install")
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            config = self.managed_fixture(home, m)
+            f = config / "conky.conf"
+            good = f.read_text()
+            name = m.validate(good)
+            before = sorted(p.name for p in config.iterdir())
+            for damaged in (
+                good.replace(m.sampler(name), ""),
+                good.replace(m.sampler(name), m.sampler(m.LEGACY_ASSETS)),
+                good.replace(m.PERFORMANCE, "${voffset 999} \n"),
+                good.replace(m.TAIL, "${voffset 0} \n]=]\n"),
+                good.replace(m.SYSTEM_GRAPH, ""),
+                good.replace("legacy storage", "legacy storage${endif}"),
+            ):
+                f.write_text(damaged)
+                for check in (True, False):
+                    with self.subTest(check=check, damaged=damaged[-80:]):
+                        with self.assertRaises(ValueError):
+                            m.install(config, check=check, home=home)
+                        self.assertEqual(f.read_text(), damaged)
+                        self.assertEqual(sorted(p.name for p in config.iterdir()), before)
+            f.write_text(good)
+            (config/name/"system.lua").write_text("-- modified")
+            with self.assertRaisesRegex(ValueError, "fingerprint"):
+                m.install(config, check=True, home=home)
+
+    def test_injected_stage_and_switch_failures_do_not_mix_active_assets(self):
+        m = load("install")
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            config = self.managed_fixture(home, m)
+            f = config / "conky.conf"
+            before = f.read_bytes()
+            active = m.validate(before.decode())
+            prior = {n: (config/active/n).read_bytes() for n in m.FILES}
+            source = home / "next"
+            shutil.copytree(ROOT, source)
+            for name in m.FILES:
+                with (source/name).open("a") as stream:
+                    stream.write("\n" + ("#" if name.endswith(".py") else "--") + " next generation\n")
+            new_bytes = {n: (source/n).read_bytes() for n in m.FILES}
+            future = m.generation_name(new_bytes)
+
+            def inject_middle(path, payload):
+                if path.name == "performance.lua":
+                    raise OSError("injected middle stage")
+                write(path, payload)
+            write = m.write_file
+            with patch.object(m, "write_file", side_effect=inject_middle):
+                with self.assertRaisesRegex(OSError, "injected middle stage"):
+                    m.install(config, source=source, home=home)
+            self.assertFalse((config/future).exists())
+            self.assertEqual(f.read_bytes(), before)
+            self.assertEqual({n: (config/active/n).read_bytes() for n in m.FILES}, prior)
+
+            def inject_switch(src, dst):
+                self.assertEqual(dst, f)
+                self.assertEqual(f.read_bytes(), before)
+                self.assertEqual({n: (config/future/n).read_bytes() for n in m.FILES}, new_bytes)
+                raise OSError("injected config activation")
+            with patch.object(m.os, "replace", side_effect=inject_switch):
+                with self.assertRaisesRegex(OSError, "injected config activation"):
+                    m.install(config, source=source, home=home)
+            self.assertEqual(f.read_bytes(), before)
+            self.assertEqual({n: (config/active/n).read_bytes() for n in m.FILES}, prior)
+
+            backup = m.install(config, source=source, home=home)
+            self.assertEqual(m.validate(f.read_text()), future)
+            m.replace_config(f, (backup/f.name).read_bytes(), f.read_bytes())
+            self.assertEqual(f.read_bytes(), before)
+            self.assertEqual(m.validate(f.read_text()), active)
+            self.assertEqual({n: (config/active/n).read_bytes() for n in m.FILES}, prior)
+
+    def test_sampler_demands_private_absolute_desktop_runtime(self):
+        m = load("metrics")
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            private = root / "run"
+            private.mkdir(mode=0o700)
+            link = root / "link"
+            link.symlink_to(private, target_is_directory=True)
+            self.assertEqual(m.runtime_dir(str(private)), private)
+            for bad in (None, "", "relative", str(link), str(root/"missing")):
+                self.assertIsNone(m.runtime_dir(bad))
+            private.chmod(0o755)
+            self.assertIsNone(m.runtime_dir(str(private)))
 
     def test_telemetry_palette_preserves_data_expressions_and_is_idempotent(self):
         m = load("install")
@@ -187,7 +288,7 @@ function conky_surface() return {} end
 function conky_parse() return "" end
 conky_window = {width=580,height=758}
 os.execute = function() error("Telemetry must never spawn a command from a click") end
-dofile(os.getenv("HOME") .. "/.config/conky/stean-bazzite-host/controls.lua")
+dofile(arg[1])
 local function click(x,y)
     return conky_stean_host_click({type="button_down",button="left",x=x,y=y})
 end
@@ -205,8 +306,23 @@ drawn={}
 conky_stean_host_buttons()
 assert(drawn["System overview"] and not drawn["GPU & PROCESSES"])
 """
-            result = subprocess.run(
-                ["lua", "-"], input=script, text=True, capture_output=True,
-                env=dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(home)),
+            active = config / m.validate((config/"conky.conf").read_text())
+            (home/"stean-bazzite-performance.tsv").write_text(
+                "meta\t" + str(int(time.time())) + "\t1\n"
+                "load\tGPU\t47\n"
             )
-            self.assertEqual(result.returncode, 0, result.stderr)
+            for value in (None, "relative", str(home)):
+                with self.subTest(runtime=value):
+                    env = dict(os.environ, HOME=str(home))
+                    env.pop("XDG_RUNTIME_DIR", None)
+                    if value is not None:
+                        env["XDG_RUNTIME_DIR"] = value
+                    runtime_read = (
+                        'local state = dofile(arg[2]).read(); '
+                        f'assert((state.load.GPU ~= nil) == {str(value == str(home)).lower()});\n'
+                    )
+                    result = subprocess.run(
+                        ["lua", "-", str(active/"controls.lua"), str(active/"performance.lua")],
+                        input=runtime_read + script, text=True, capture_output=True, env=env,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)

@@ -1,15 +1,28 @@
 """Install read-only telemetry into the original physical Bazzite panel in place."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
-import shutil
 import tempfile
 import time
 
 FILES = ("metrics.py", "controls.lua", "performance.lua", "system.lua")
 MARKER = "STEAN_BAZZITE_TELEMETRY_V1"
-SAMPLER = '${texeci 10 /usr/bin/python3 "$HOME/.config/conky/stean-bazzite-host/metrics.py" --panel}'
+LEGACY_ASSETS = "stean-bazzite-host"
+GENERATION = re.compile(r"stean-bazzite-host-[a-f0-9]{64}")
+START = "conky.text = [=[\n"
+
+
+def sampler(assets):
+    return '${texeci 10 /usr/bin/python3 "$HOME/.config/conky/' + assets + '/metrics.py" --panel}'
+
+
+def lua_hook(assets):
+    return "  lua_load = os.getenv('HOME') .. '/.config/conky/" + assets + "/controls.lua',"
+
+
+SAMPLER = sampler(LEGACY_ASSETS)
 PERFORMANCE = '${voffset 514} \n'
 TAIL = '${endif}\n${voffset 22} \n]=]\n'
 HEADER = ('${voffset 70}' + SAMPLER + '\n'
@@ -19,20 +32,13 @@ HARDWARE = '${texeci 10 /usr/bin/python3 "$HOME/.config/conky/metrics.py" hardwa
 
 def augment(original, home):
     if MARKER in original:
-        expected = (
-            "lua_load = os.getenv('HOME') .. '/.config/conky/stean-bazzite-host/controls.lua',",
-            "lua_draw_hook_post = 'stean_host_buttons',",
-            "lua_mouse_hook = 'stean_host_click',",
-            '${if_match ${lua stean_host_view} == 0}',
-        )
-        if not all(original.count(anchor) == 1 for anchor in expected):
-            raise ValueError("Unrecognized telemetry hooks: no files changed")
+        validate(original)
         return original
     if "lua_mouse_hook" in original or "lua_draw_hook_post" in original:
         raise ValueError("Existing Conky hooks require manual reconciliation")
     hooks = (
         f"  -- {MARKER}\n"
-        "  lua_load = os.getenv('HOME') .. '/.config/conky/stean-bazzite-host/controls.lua',\n"
+        f"{lua_hook(LEGACY_ASSETS)}\n"
         "  lua_draw_hook_post = 'stean_host_buttons',\n"
         "  lua_mouse_hook = 'stean_host_click',"
     )
@@ -41,7 +47,7 @@ def augment(original, home):
              "  lua_load = os.getenv('HOME') .. '/.config/conky/storage.lua',")
     matches = [line for line in original.splitlines() if line in forms]
     config, n = (original.replace(matches[0], hooks, 1), 1) if len(matches) == 1 else (original, 0)
-    start = "conky.text = [=[\n"
+    start = START
     if n != 1 or config.count(start) != 1 or config.count("]=]") != 1:
         raise ValueError("The existing Bazzite configuration has unrecognized anchors")
     settings, _, body = config.partition(start)
@@ -135,49 +141,143 @@ def presentation(config):
     return config.replace('  -- ' + MARKER, '  -- ' + MARKER + '\n  ' + PRESENTATION_MARKER, 1)
 
 
-def replace(path, payload):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-        f.write(payload)
-    if path.exists():
-        os.chmod(f.name, path.stat().st_mode & 0o777)
-    os.replace(f.name, path)
+def validate(config):
+    """Validate an installed full wrapper and return its single asset generation."""
+    settings, separator, body = config.partition(START)
+    hooks = re.findall(
+        r"(?m)^  lua_load = os.getenv\('HOME'\) \.\. '/\.config/conky/"
+        r"(stean-bazzite-host(?:-[a-f0-9]{64})?)/controls\.lua',$", settings)
+    if len(hooks) != 1 or not separator or config.count(START) != 1:
+        raise ValueError("Unrecognized telemetry hooks: no files changed")
+    assets = hooks[0]
+    if not all(
+        len(re.findall(r"(?m)^\s*" + key + r"\s*=", settings)) == 1
+        and settings.splitlines().count(f"  {key} = '{value}',") == 1
+        for key, value in (("lua_draw_hook_post", "stean_host_buttons"),
+                           ("lua_mouse_hook", "stean_host_click"))
+    ) or len(re.findall(r"(?m)^\s*lua_load\s*=", settings)) != 1:
+        raise ValueError("Unrecognized telemetry hooks: no files changed")
+    if not all(settings.splitlines().count(marker) == 1 for marker in
+               ("  -- " + MARKER, "  " + SYSTEM_MARKER, "  " + PRESENTATION_MARKER)):
+        raise ValueError("Unrecognized telemetry markers: no files changed")
+    header = HEADER.replace(SAMPLER, sampler(assets), 1)
+    performance = "${else}\n" + PERFORMANCE + TAIL
+    if (not body.startswith(header) or not body.endswith(performance)
+            or body.count(sampler(assets)) != 1 or body.count("--panel}") != 1
+            or body.count("${if_match ${lua stean_host_view} == 0}") != 1
+            or body.count("]=]") != 1):
+        raise ValueError("Unrecognized sampler or Performance wrapper: no files changed")
+    system = body[len(header):-len(performance)]
+    if not all(system.count(value) == 1 for value in (
+        SYSTEM_GRAPH, HARDWARE, "${lua stean_system_thermals}",
+        "${lua stean_system_process 1}", "${lua stean_system_process 2}",
+        "${cpubar 5,209}", "${membar 5,209}",
+    )):
+        raise ValueError("Unrecognized System view: no files changed")
+    # Ignore nested expression braces while requiring balanced Conky conditionals.
+    seen_else = []
+    for token in re.findall(r"\$\{(if_[a-z_]+|else|endif)(?:[ }])", system):
+        if token.startswith("if_"):
+            seen_else.append(False)
+        elif not seen_else or (token == "else" and seen_else[-1]):
+            raise ValueError("Unrecognized System conditional: no files changed")
+        elif token == "endif":
+            seen_else.pop()
+        else:
+            seen_else[-1] = True
+    if seen_else:
+        raise ValueError("Unrecognized System conditional: no files changed")
+    return assets
+
+
+def generation_name(payloads):
+    digest = hashlib.sha256()
+    for name in FILES:
+        digest.update(name.encode() + b"\0" + hashlib.sha256(payloads[name]).digest())
+    return LEGACY_ASSETS + "-" + digest.hexdigest()
+
+
+def check_generation(path, expected=None):
+    if path.is_symlink() or not path.is_dir():
+        raise ValueError("Missing or unsafe telemetry asset generation: no files changed")
+    payloads = {}
+    for name in FILES:
+        asset = path / name
+        if asset.is_symlink() or not asset.is_file():
+            raise ValueError("Missing or unsafe telemetry asset: no files changed")
+        payloads[name] = asset.read_bytes()
+    if GENERATION.fullmatch(path.name):
+        if (set(p.name for p in path.iterdir()) != set(FILES)
+                or generation_name(payloads) != path.name or (expected is not None and payloads != expected)):
+            raise ValueError("Telemetry asset generation differs from its fingerprint: no files changed")
+
+
+def write_file(path, payload):
+    with path.open("xb") as stream:
+        stream.write(payload)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def replace_config(path, payload, old_bytes):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.fchmod(stream.fileno(), path.stat().st_mode & 0o777)
+            if path.is_symlink() or path.read_bytes() != old_bytes:
+                raise ValueError("Conky configuration changed before activation; no overwrite")
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def install(config, check=False, source=Path(__file__).parent, home=None):
     original = config / "conky.conf"
-    target = config / "stean-bazzite-host"
-    if any(p.is_symlink() for p in (config, original, target)):
+    if config.is_symlink() or original.is_symlink():
         raise ValueError("Refusing an unexpected symlink")
     home = Path.home() if home is None else home
     if not (config / "storage.lua").is_file() or not (home / ".config/conky/metrics.py").is_file():
         raise ValueError("Existing Conky storage or hardware collector is missing: no files changed")
-    updated = presentation(augment_system(augment(original.read_text(), home), home))
-    if not all(marker in updated for marker in (MARKER, SYSTEM_MARKER, PRESENTATION_MARKER)):
-        raise ValueError("Incomplete telemetry layout: no files changed")
-    if target.exists() and not target.is_dir():
-        raise ValueError("Telemetry target is not a directory: no files changed")
-    for name in FILES:
-        asset = target / name
-        if asset.is_symlink() or (asset.exists() and not asset.is_file()):
-            raise ValueError("Refusing an unexpected dashboard asset type: no files changed")
+    old_bytes = original.read_bytes()
+    before = old_bytes.decode()
+    active = validate(before) if MARKER in before else None
+    if active is not None:
+        check_generation(config / active)
+    updated = presentation(augment_system(augment(before, home), home))
+    previous = validate(updated)
     payloads = {name: (source / name).read_bytes() for name in FILES}
+    release = generation_name(payloads)
+    target = config / release
+    updated = updated.replace(lua_hook(previous), lua_hook(release), 1).replace(sampler(previous), sampler(release), 1)
+    if validate(updated) != release:
+        raise ValueError("Incomplete telemetry layout: no files changed")
+    if target.exists() or target.is_symlink():
+        check_generation(target, payloads)
     if check:
         return None
+
     backup = config / f"stean-bazzite-backup-{time.time_ns()}"
     backup.mkdir(mode=0o700)
-    shutil.copy2(original, backup / original.name)
-    saved = [name for name in FILES if (target / name).is_file()]
-    if saved:
-        (backup / target.name).mkdir(mode=0o700)
-        for name in saved:
-            shutil.copy2(target / name, backup / target.name / name)
+    write_file(backup / original.name, old_bytes)
+    os.chmod(backup / original.name, original.stat().st_mode & 0o777)
     try:
-        target.mkdir(mode=0o700, exist_ok=True)
-        for name in FILES:
-            replace(target / name, payloads[name])
-        replace(original, updated.encode())
+        if not target.exists():
+            with tempfile.TemporaryDirectory(dir=config, prefix=".stean-telemetry-") as work:
+                staged = Path(work) / release
+                staged.mkdir(mode=0o700)
+                for name, payload in payloads.items():
+                    write_file(staged / name, payload)
+                check_generation(staged, payloads)
+                os.rename(staged, target)
+        check_generation(target, payloads)
+        # This single switch changes all four assets together. Previous versions
+        # remain available to any still-running renderer and for exact rollback.
+        replace_config(original, updated.encode(), old_bytes)
     except OSError as exc:
-        raise OSError(f"Telemetry install did not complete. Restore from {backup}: {exc}") from exc
+        raise OSError(f"Telemetry install did not complete. Previous configuration: {backup}: {exc}") from exc
     return backup
 
 

@@ -70,7 +70,7 @@ end
 local function read()
     local state = {load={}, temp={}, history={}, process={VRAM={},CPU={},RSS={}}}
     local runtime = os.getenv("XDG_RUNTIME_DIR")
-    if not runtime then return state end
+    if not runtime or runtime:sub(1,1) ~= "/" then return state end
     local f = io.open(runtime .. "/stean-bazzite-performance.tsv", "r")
     if not f then return state end
     for i=1,40 do

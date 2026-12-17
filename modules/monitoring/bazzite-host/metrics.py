@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import stat
 import time
 
 MIB = 1024**2
@@ -228,8 +229,24 @@ def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
                             "cpu": {pid: r[:2] for pid, r in rows.items()}, "display": structured}
 
 
+def runtime_dir(value):
+    """Use only the desktop's private, absolute XDG runtime directory."""
+    if not value or not os.path.isabs(value):
+        return None
+    path = Path(value)
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        return None
+    return path
+
+
 if __name__ == "__main__":
-    directory = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    directory = runtime_dir(os.environ.get("XDG_RUNTIME_DIR"))
+    if directory is None:
+        sys.exit(0)  # No rendered output or fallback cache without the desktop runtime.
     cache = directory / "stean-bazzite-conky-v1.json"
     try:
         previous = json.loads(cache.read_text()) if time.time() - cache.stat().st_mtime < 30 else {}

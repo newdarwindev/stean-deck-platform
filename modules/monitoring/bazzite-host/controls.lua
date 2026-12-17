@@ -5,8 +5,11 @@ dofile(os.getenv('HOME') .. '/.config/conky/storage.lua')
 
 local view = 0
 local tab_layout
-local performance = dofile(os.getenv('HOME') .. '/.config/conky/stean-bazzite-host/performance.lua')
-local system = dofile(os.getenv('HOME') .. '/.config/conky/stean-bazzite-host/system.lua')
+-- Resolve siblings from the same immutable generation loaded by Conky.
+local source = debug.getinfo(1, 'S').source
+local asset_dir = assert(source:match('^@(.+)/controls%.lua$'), 'Expected a file-backed telemetry renderer')
+local performance = dofile(asset_dir .. '/performance.lua')
+local system = dofile(asset_dir .. '/system.lua')
 system.install(performance.read)
 
 function conky_stean_host_view()
