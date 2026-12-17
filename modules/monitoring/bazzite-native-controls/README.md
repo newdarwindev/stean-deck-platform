@@ -20,3 +20,9 @@ physical sliders, mute, and display chord while no one is using the related
 device controls. Disable via
 `gnome-extensions disable stean-controls@newdarwindev` if rollback is needed.
 Do not retire any existing controls until the actual Deck is verified.
+
+Physical Deck verification on 2026-12-17: following attended relogin, GNOME
+reported the exact bundled extension ACTIVE, and the operator confirmed the
+card stayed visible and remained responsive. The switch and four guest
+service PIDs were unchanged across the graphical relogin. The previously
+used GTK panel is not part of this extension.
