@@ -1,0 +1,9 @@
+{
+  "uuid": "stean-controls@newdarwindev",
+  "name": "Stean Deck Controls",
+  "description": "Stean Deck desktop-layer controls",
+  "shell-version": [
+    "51"
+  ],
+  "version": 10
+}
