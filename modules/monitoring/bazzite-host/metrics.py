@@ -26,22 +26,42 @@ def integer(path):
 
 
 def clean(name):
-    return re.sub(r"[^A-Za-z0-9_.+ -]", "_", name)[:21] or "process"
+    return re.sub(r"[^A-Za-z0-9_.+ -]", "_", name)[:32] or "process"
 
 
 def label(name, args):
     if re.fullmatch(r"(python|pypy)[0-9.]*", name):
         args = args[1:]
-        while args and args[0] in {"-u", "-B", "-O", "-OO", "-I", "-s", "-S", "-E"}:
-            args = args[1:]
-        if args and not args[0].startswith("-") and args[0].endswith(".py"):
+        for _ in range(12):
+            if not args:
+                break
+            flag = args[0]
+            if flag == "--":
+                args = args[1:]
+                break
+            if re.fullmatch(r"-[uBOIsSEPRbdqv]+", flag):
+                args = args[1:]
+            elif flag in {"-W", "-X"} and len(args) >= 2:
+                args = args[2:]
+            elif flag.startswith(("-W", "-X")):
+                args = args[1:]
+            else:
+                break
+        if args and not args[0].startswith("-") and args[0].endswith((".py", ".pyz")):
             return clean(Path(args[0]).name)
-        if len(args) > 1 and args[0] == "-m" and re.fullmatch(r"[\w.]+", args[1]):
+        if len(args) > 1 and args[0] == "-m" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", args[1]):
             return clean(args[1])
     if name.startswith("qemu"):
-        for i, arg in enumerate(args[:-1]):
-            if arg == "-name":
-                return clean("QEMU " + args[i + 1].split(",", 1)[0].removeprefix("guest="))
+        for i, arg in enumerate(args):
+            if arg == "-name" and i+1 < len(args):
+                value = args[i+1]
+            elif arg.startswith("-name="):
+                value = arg.removeprefix("-name=")
+            else:
+                continue
+            value = value.split(",", 1)[0].removeprefix("guest=")
+            if re.fullmatch(r"[A-Za-z0-9_.+-]{1,96}", value):
+                return clean("QEMU " + value)
     return clean(name)
 
 
@@ -117,12 +137,14 @@ def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
     hist = previous.get("hist", {})
     values = {"GPU": gpu, "VRAM": vram}
     temps = {}
+    sensors = {}
     hwmon = {text(p / "name"): p for p in (sys / "class/hwmon").glob("hwmon*")}
     for title, chip in (("CPU", "k10temp"), ("GPU", "amdgpu"), ("SSD", "nvme")):
         p = hwmon.get(chip)
         temp = integer(p / "temp1_input") if p else None
         limit = integer(p / "temp1_crit") if p else None
         temps[title] = (temp, limit if limit and 0 < limit < 200000 else None)
+        sensors[title] = clean(text(p / "temp1_label") or chip) if temp is not None else ""
         values[title + "temp"] = temp / 1000 if temp is not None else None
     hist = {k: [*hist.get(k, [])[-29:], v] for k, v in values.items()}
     perc = lambda v: f"{v:.0f}%" if v is not None else "N/A"
@@ -170,6 +192,10 @@ def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
     structured = [
         ("host", "" if host_busy is None else f"{host_busy:.1f}", "" if ram is None else f"{ram:.1f}"),
         ("meta", str(int(time.time())), str(len(rows)), str(len(hist["GPU"]))),
+        ("load", "CPU", "" if host_busy is None else f"{host_busy:.1f}", "", ""),
+        ("load", "RAM", "" if ram is None else f"{ram:.1f}",
+         "" if ram is None else str((mem["MemTotal:"]-mem["MemAvailable:"])*1024),
+         "" if ram is None else str(mem["MemTotal:"]*1024)),
         ("load", "GPU", "" if gpu is None else str(gpu), "", ""),
         ("load", "VRAM", "" if vram is None else f"{vram:.1f}",
          "" if used is None else str(used), "" if total is None else str(total)),
@@ -178,7 +204,9 @@ def sample(proc=Path("/proc"), sys=Path("/sys"), previous=None):
     ]
     for key, (temp, limit) in temps.items():
         structured.append(("temp", key, "" if temp is None else f"{temp/1000:.1f}",
-                           "" if limit is None else f"{limit/1000:.1f}"))
+                           "" if limit is None else f"{limit/1000:.1f}", sensors[key]))
+    hist.update({key: [*previous.get("hist", {}).get(key, [])[-29:], value]
+                 for key, value in (("CPU", host_busy), ("RAM", ram))})
     for key, series in hist.items():
         structured.append(("history", key, *("-" if x is None else f"{x:.2f}" for x in series)))
     for key, group in (("VRAM", workloads), ("CPU", top_cpu), ("RSS", top_rss)):

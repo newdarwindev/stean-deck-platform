@@ -25,6 +25,43 @@ class BazziteHostConky(unittest.TestCase):
         self.assertEqual(m.label("qemu-system-x86", ["qemu", "-name", "guest=sdp-left,debug-threads=on"]), "QEMU sdp-left")
         self.assertEqual(m.spark([None, 0, 100]), "·▁█")
 
+    def test_python_and_qemu_identifiers_cover_option_forms_without_arguments(self):
+        m = load("metrics")
+        self.assertEqual(m.label("python3.14", ["python3.14", "-uB", "-X", "dev", "/tmp/voice_worker.pyz",
+                                               "private_argument"]), "voice_worker.pyz")
+        self.assertEqual(m.label("python3", ["python3", "-Wignore", "-m", "project.worker", "--private"]),
+                         "project.worker")
+        self.assertEqual(m.label("python3", ["python3", "-c", "secret.py"]), "python3")
+        self.assertEqual(m.label("qemu-system-x86", ["qemu", "-name=guest=sdp-left,debug-threads=on"]),
+                         "QEMU sdp-left")
+        self.assertEqual(m.label("qemu-system-x86", ["qemu", "-name", "guest=/private/path"]), "qemu-system-x86")
+
+    def test_host_history_and_named_thermal_limits_are_measured(self):
+        m = load("metrics")
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            proc, sys = root/"proc", root/"sys"
+            proc.mkdir()
+            (proc/"stat").write_text("cpu 30 0 10 50 10 0 0 0\n")
+            (proc/"meminfo").write_text("MemTotal: 1000 kB\nMemAvailable: 400 kB\n")
+            for idx, (chip, label, temperature, crit) in enumerate((
+                    ("k10temp", "Tctl", "70000", None), ("amdgpu", "edge", "60000", None),
+                    ("nvme", "Composite", "48000", "88000"))):
+                p = sys/"class"/"hwmon"/f"hwmon{idx}"
+                p.mkdir(parents=True)
+                for name,value in (("name", chip), ("temp1_label", label),
+                                   ("temp1_input", temperature), ("temp1_crit", crit)):
+                    if value is not None:
+                        (p/name).write_text(value)
+            _, before = m.sample(proc, sys)
+            (proc/"stat").write_text("cpu 40 0 10 60 10 0 0 0\n")
+            (proc/"meminfo").write_text("MemTotal: 1000 kB\nMemAvailable: 300 kB\n")
+            _, current = m.sample(proc, sys, before)
+            self.assertEqual(current["hist"]["CPU"], [None, 50])
+            self.assertEqual(current["hist"]["RAM"], [60, 70])
+            self.assertIn(("temp", "GPU", "60.0", "", "edge"), current["display"])
+            self.assertIn(("temp", "SSD", "48.0", "88.0", "Composite"), current["display"])
+
     def test_integrated_panel_preserves_both_views(self):
         m = load("install")
         with tempfile.TemporaryDirectory() as d:

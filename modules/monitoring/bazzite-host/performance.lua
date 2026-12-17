@@ -109,20 +109,28 @@ local function draw(c, width, state)
     words(c,subtitle,left+available,202,11,fresh and P.dim or P.amber,false,true)
     line(c,left,218,left+available,218,P.rule)
 
+    -- Four graphs in the original two-panel footprint.
+    local cards={
+        {"CPU","HOST CPU",P.green,"Whole host"},
+        {"RAM","HOST RAM",P.amber},
+        {"GPU","GPU ENGINE",P.cyan,"AMDGPU busy"},
+        {"VRAM","VIDEO MEMORY",P.violet},
+    }
     local card_width=(available-8)/2
-    for j, key in ipairs({"GPU","VRAM"}) do
-        local x=left+(j-1)*(card_width+8)
+    for j, card in ipairs(cards) do
+        local key,title,hue,note=table.unpack(card)
+        local x=left+((j-1)%2)*(card_width+8)
+        local y=226+math.floor((j-1)/2)*57
         local row=fresh and state.load[key] or {}
         local v=tonumber(row[3])
-        local hue=j==1 and P.cyan or P.violet
-        panel(c,x,226,card_width,111)
-        panel(c,x,226,card_width,2,hue)
-        words(c,key=="GPU" and "GPU ENGINE" or "VIDEO MEMORY",x+12,247,11,hue,true)
-        words(c,v and string.format("%.0f%%",v) or "n/a",x+12,279,26,P.ink,true)
-        words(c,key=="GPU" and "AMDGPU busy" or (bytes(tonumber(row[4])) .. " / " .. bytes(tonumber(row[5]))),
-            x+card_width-11,274,10,P.dim,false,true)
-        chart(c,fresh and state.history[key],x+12,290,card_width-24,32,0,100,hue)
-        words(c,"5 MIN",x+12,329,8,P.dim)
+        panel(c,x,y,card_width,52)
+        panel(c,x,y,card_width,2,hue)
+        words(c,title,x+10,y+16,10,hue,true)
+        words(c,v and string.format("%.0f%%",v) or "n/a",x+card_width-10,y+17,14,P.ink,true,true)
+        chart(c,fresh and state.history[key],x+10,y+23,card_width-20,14,0,100,hue)
+        words(c,note or (bytes(tonumber(row[4])) .. " / " .. bytes(tonumber(row[5]))),
+            x+10,y+47,9,P.dim)
+        words(c,"5 MIN",x+card_width-10,y+47,8,P.dim,false,true)
     end
 
     local temp_width=(available-16)/3
@@ -140,6 +148,9 @@ local function draw(c, width, state)
         end
         panel(c,x,367,temp_width,86)
         words(c,key,x+10,384,10,P.dim,true)
+        if row[5] and row[5]~="" then
+            words(c,row[5],x+temp_width-10,384,9,P.dim,false,true)
+        end
         words(c,v and string.format("%.0f°C",v) or "n/a",x+10,408,20,P.ink,true)
         words(c,hint,x+10,424,9,hue)
         chart(c,fresh and state.history[key.."temp"],x+10,430,temp_width-20,15,20,

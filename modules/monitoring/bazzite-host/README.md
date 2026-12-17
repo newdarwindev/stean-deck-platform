@@ -3,9 +3,9 @@
 The existing Bazzite host dashboard gains two views in one Conky window.
 System preserves the previously displayed readings and shortens its graph
 height and font enough to fit the Deck. GPU & processes shows five-minute
-AMD GPU/VRAM and CPU/GPU/SSD histories, host CPU share, RSS and per-process
+host CPU/RAM, AMD GPU/VRAM and CPU/GPU/SSD histories, host CPU share, RSS and per-process
 resident VRAM of at least 256 MiB. Critical-temperature limits come only
-from the kernel (`?` indicates unavailable). DRM client memory is
+from the kernel (missing limits are explicitly unavailable), beside each actual sensor name. DRM client memory is
 deduplicated within a process; shared buffers may appear in multiple
 processes. This does not treat guest metrics as host hardware readings.
 
