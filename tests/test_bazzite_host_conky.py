@@ -118,6 +118,17 @@ ${voffset 22}<SP>
         self.assertEqual(m.augment_system(text.replace("legacy storage", "${top name 1}")),
                          text.replace("legacy storage", "${top name 1}"))
 
+    def test_acceptance_status_is_specific_and_does_not_copy_private_logs(self):
+        m = load("controls")
+        with tempfile.TemporaryDirectory(prefix="acceptance-run-") as d:
+            log = Path(d)
+            (log / "verify.log").write_text(
+                "private details\nValueError: left overlay or backing chain mismatch\nmake: error\n")
+            self.assertEqual(m.acceptance_failure(log, 2),
+                             f"Acceptance blocked: Left disk chain failed verification · {log.name}")
+            (log / "verify.log").write_text("AssertionError: secret raw exception\n")
+            self.assertEqual(m.acceptance_failure(log, 2), f"Acceptance failed (2) · {log.name}")
+
     def test_existing_receipt_must_match_source(self):
         m = load("controls")
         with tempfile.TemporaryDirectory() as d:

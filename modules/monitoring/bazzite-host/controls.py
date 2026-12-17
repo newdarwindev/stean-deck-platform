@@ -106,6 +106,31 @@ print(json.dumps({"mib":int(free.split()[1])//1024,"slots":[s.get("state") for s
     return head, source
 
 
+def acceptance_failure(log, returncode):
+    """Display only recognized operational reasons, never raw private log text."""
+    reasons = {
+        "left overlay or backing chain mismatch": "Left disk chain failed verification",
+        "right overlay or backing chain mismatch": "Right disk chain failed verification",
+        "viewer overlay or backing chain mismatch": "Viewer disk chain failed verification",
+        "kiosk overlay or backing chain mismatch": "Kiosk disk chain failed verification",
+        "Guide is stale or damaged. Run make target on the controller.": "Guide does not match the installed source",
+        "Local dashboard panes did not open on workspace 4": "Guest desktop panes failed verification",
+        "Image cache differs from the committed inputs. Rebuild the layers.": "Image cache does not match the installed source",
+    }
+    try:
+        with (log / "verify.log").open("rb") as file:
+            file.seek(max(0, os.fstat(file.fileno()).st_size - 8192))
+            recent = file.read(8192).decode(errors="replace").splitlines()
+    except OSError:
+        recent = ()
+    for line in reversed(recent):
+        match = re.fullmatch(r"(?:ValueError|AssertionError): (.+)", line)
+        if match and match[1] in reasons:
+            return f"Acceptance blocked: {reasons[match[1]]} · {log.name}"
+    return f"Acceptance failed ({returncode}) · {log.name}"
+
+
+
 def run_acceptance(runtime, root=ROOT, state=STATE, run=subprocess.run):
     try:
         with (state / "deploy.lock").open("a") as lock:
@@ -130,7 +155,7 @@ def run_acceptance(runtime, root=ROOT, state=STATE, run=subprocess.run):
                             stdout=output, stderr=subprocess.STDOUT, check=False)
             (log / "exit-status").write_text(f"{check.returncode}\n")
             if check.returncode:
-                return f"Acceptance failed ({check.returncode}) • {log.name}"
+                return acceptance_failure(log, check.returncode)
             blocker = readiness(root, state, run)
             if blocker:
                 return f"Acceptance not confirmed: {blocker}"
