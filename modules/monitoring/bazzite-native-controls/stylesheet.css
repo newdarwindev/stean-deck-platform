@@ -1,0 +1,25 @@
+.stean-controls-card {
+  background-color: rgba(15, 24, 35, 0.97);
+  border: 1px solid #3a5368;
+  border-radius: 14px;
+  padding: 15px 16px;
+  spacing: 7px;
+  color: #f0f7ff;
+}
+.stean-controls-kicker { font-size: 9pt; font-weight: 700; color: #7adfd4; }
+.stean-controls-title { font-size: 17pt; font-weight: 700; }
+.stean-controls-section { spacing: 1px; padding: 3px 0; }
+.stean-controls-line, .stean-controls-access { spacing: 8px; }
+.stean-controls-label { font-size: 10pt; color: #dae6f3; }
+.stean-controls-value { font-size: 10pt; color: #7adfd4; font-weight: 700; }
+.stean-controls-hint { font-size: 9pt; color: #adc3d7; }
+.stean-controls-card .slider { min-height: 21px; margin: 3px 0; }
+.stean-controls-button {
+  background-color: #263e50;
+  border: 1px solid #466374;
+  border-radius: 8px;
+  color: #f0f7ff;
+  padding: 3px 7px;
+  font-size: 9pt;
+}
+.stean-controls-button:hover, .stean-controls-button:focus { background-color: #375367; }
