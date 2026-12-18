@@ -9,9 +9,10 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("GtkVnc", "2.0")
-from gi.repository import Gtk, GtkVnc, GLib
+from gi.repository import Gdk, Gtk, GtkVnc, GLib
 from placement import (
     configure_display,
+    install_workspace_media_keys,
     fullscreen_on_secondary_monitor,
     before_mapping,
     accept_input,
@@ -46,6 +47,13 @@ def main():
     if role == "viewer" and PROFILE.get("host", {}).get("os") == "kali":
         window.set_default_size(1160, 760)
         workspace = PROFILE["host"]["workspace"]
+        install_workspace_media_keys(
+            display,
+            GLib.idle_add,
+            Gdk.KEY_AudioPrev,
+            Gdk.KEY_AudioNext,
+            workspace,
+        )
         before_mapping(window, workspace)
         fullscreen_on_secondary_monitor(window)
         GLib.timeout_add(450, accept_input, window, workspace)

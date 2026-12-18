@@ -71,6 +71,70 @@ def configure_display(display, shared=False):
     display.set_force_size(False)
 
 
+
+def step_host_workspace(workspace, direction, *, run=subprocess.run):
+    """Step from the exact Viewer workspace, never send a key to its guest."""
+    if direction not in (-1, 1):
+        return False
+    command = "/usr/bin/wmctrl"
+    try:
+        state = run(
+            [command, "-d"], check=True, capture_output=True, text=True, timeout=1
+        ).stdout
+        rows = [line.split(maxsplit=2) for line in state.splitlines()]
+        if any(len(row) < 2 or row[1] not in ("*", "-") for row in rows):
+            return False
+        desktops = [int(row[0]) for row in rows]
+        if desktops != list(range(len(rows))):
+            return False
+        active = [int(row[0]) for row in rows if row[1] == "*"]
+        target = workspace + direction
+        if active != [workspace] or target not in desktops:
+            return False
+        run(
+            [command, "-s", str(target)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=1,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return True
+
+
+def install_workspace_media_keys(
+    display, idle_add, previous_key, next_key, workspace, *, step=step_host_workspace
+):
+    """Consume exactly Previous/Next, ahead of GtkVnc's default forwarding."""
+    directions = {previous_key: -1, next_key: 1}
+    pending = False
+
+    def switch(direction):
+        nonlocal pending
+        try:
+            step(workspace, direction)
+        finally:
+            pending = False
+        return False
+
+    def pressed(_, event):
+        nonlocal pending
+        direction = directions.get(event.keyval)
+        if direction is None:
+            return False
+        if not pending:
+            pending = True
+            idle_add(switch, direction)
+        return True
+
+    def released(_, event):
+        return event.keyval in directions
+
+    display.connect("key-press-event", pressed)
+    display.connect("key-release-event", released)
+
+
 def before_mapping(window, workspace):
     # move_to_desktop sends a client message. Xfwm can ignore it for an
     # unmanaged window and then focus a newly mapped fullscreen client. Supply
