@@ -143,3 +143,10 @@
 }
 .deck-keycap-long { padding: 1px 6px; }
 .deck-key-plus { font-size: 9pt; color: #aab9cb; }
+
+/* The non-interactive legend shares the Viewer hint's allocation. This
+   also works in an existing Shell session that has cached extension.js. */
+.stean-controls-card .deck-hint {
+  background-image: url("shortcuts.svg");
+  padding: 102px 0 0 4px;
+}

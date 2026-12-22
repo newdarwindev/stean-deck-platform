@@ -1,5 +1,7 @@
 #!/usr/bin/python3
-"""Observe Steam Deck controller reports without taking ownership of the pad."""
+"""Observe physical Deck reports and dispatch desktop shortcuts without grabbing the pad."""
+
+import json
 import logging
 import os
 import subprocess
@@ -7,18 +9,44 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+LOG = logging.getLogger(__name__)
 DISPLAY = 'org.gnome.Mutter.DisplayConfig'
 PROPERTY = [DISPLAY, '/org/gnome/Mutter/DisplayConfig', DISPLAY, 'PowerSaveMode']
 BUS = ['/usr/bin/busctl', '--user', '--timeout=3s']
 HEADER = b'report (size 64) (unnumbered) = '
 # Valve Deck state packet, as mapped by the kernel's hid-steam driver.
-R1 = (8, 0x04)       # BTN_TR
-STEAM = (9, 0x20)    # BTN_MODE
-QUICK = (14, 0x04)   # BTN_BASE
-FOCUS = ['/usr/bin/gdbus', 'call', '--session', '--timeout', '4',
-         '--dest', 'dev.newdarwin.SteanDeckControls',
-         '--object-path', '/dev/newdarwin/SteanDeckControls',
-         '--method', 'dev.newdarwin.SteanDeckControls.ToggleWorkstation']
+R1 = (8, 0x04)  # BTN_TR
+L1 = (8, 0x08)  # BTN_TL
+STEAM = (9, 0x20)  # BTN_MODE
+QUICK = (14, 0x04)  # BTN_BASE
+BUMPER_STEP = {L1[1]: -1, R1[1]: 1}
+# Top grips are in the high word. Bottom grips straddle bytes 9 and 10.
+REAR = {
+    'L4': (13, 0x02, 'strix', 'next-workspace'),
+    'L5': (9, 0x80, 'strix', 'screenshot'),
+    'R4': (13, 0x04, 'strix-incoming-rdp', 'next-workspace'),
+    'R5': (10, 0x01, 'strix-incoming-rdp', 'screenshot'),
+}
+REAR_SIGNAL = [
+    '/dev/newdarwin/SteanDeckControls',
+    'dev.newdarwin.SteanDeckControls',
+    'RearButton',
+    'sss',
+]
+XDO = '/usr/bin/xdotool'
+FOCUS = [
+    '/usr/bin/gdbus',
+    'call',
+    '--session',
+    '--timeout',
+    '4',
+    '--dest',
+    'dev.newdarwin.SteanDeckControls',
+    '--object-path',
+    '/dev/newdarwin/SteanDeckControls',
+    '--method',
+    'dev.newdarwin.SteanDeckControls.ToggleWorkstation',
+]
 
 
 def power_mode():
@@ -33,24 +61,82 @@ def toggle():
         before = power_mode()
         target = 3 if before == 0 else 0
         subprocess.run(BUS + ['set-property', *PROPERTY, 'i', str(target)], check=True)
-        logging.info('Quick Access + R1: display mode %d -> %d', before, power_mode())
+        LOG.info('Quick Access + R1: display mode %d -> %d', before, power_mode())
     except (OSError, subprocess.SubprocessError, ValueError):
-        logging.exception('Could not switch display power')
+        LOG.exception('Could not switch display power')
 
 
 def focus_workstation():
     try:
         result = subprocess.check_output(FOCUS, text=True, timeout=6).strip()
         if result == "(true, 'Workstation is hidden; guest remains running')":
-            logging.info('Steam + Quick Access: verified Workstation hidden')
+            LOG.info('Steam + Quick Access: verified Workstation hidden')
         elif result == "(true, 'Workstation is now in front')":
-            logging.info('Steam + Quick Access: verified Workstation foreground')
+            LOG.info('Steam + Quick Access: verified Workstation foreground')
         elif result == "(false, 'Repeated Workstation toggle ignored')":
-            logging.info('Steam + Quick Access: repeated toggle ignored')
+            LOG.info('Steam + Quick Access: repeated toggle ignored')
         else:
-            logging.info('Steam + Quick Access: Workstation toggle not verified')
+            LOG.info('Steam + Quick Access: Workstation toggle not verified')
     except (OSError, subprocess.SubprocessError):
-        logging.info('Steam + Quick Access: native Controls is not reachable on the user session bus')
+        LOG.info('Steam + Quick Access: native Controls is not reachable on the user session bus')
+
+
+def capture_rear(key):
+    """Publish a fixed action on the local user bus. No guest or network input."""
+    _, _, destination, action = REAR[key]
+    try:
+        subprocess.run(
+            BUS + ['emit', *REAR_SIGNAL, key, destination, action], check=True, timeout=2
+        )
+        LOG.info('Rear button %s: %s / %s (local only)', key, destination, action)
+    except (OSError, subprocess.SubprocessError):
+        LOG.warning('Rear button %s captured, local bus unavailable', key)
+
+
+def workspace(direction):
+    """Ask Mutter for a neighbouring desktop through XWayland, without typing into the focused app."""
+    if direction not in (-1, 1):
+        raise ValueError('Expected a single workspace step')
+    key = 'L1' if direction < 0 else 'R1'
+    try:
+        locked = subprocess.check_output(
+            BUS
+            + [
+                'call',
+                'org.gnome.ScreenSaver',
+                '/org/gnome/ScreenSaver',
+                'org.gnome.ScreenSaver',
+                'GetActive',
+            ],
+            text=True,
+            timeout=2,
+        )
+        if locked.strip() != 'b false':
+            return
+        # The system unit has only a user bus, and the display can change on login.
+        session = json.loads(
+            subprocess.check_output(
+                ['/usr/bin/systemctl', '--user', 'show-environment', '-o', 'json'],
+                text=True,
+                timeout=2,
+            )
+        )
+        env = {name: session[name] for name in ('DISPLAY', 'XAUTHORITY')}
+        if not env['DISPLAY'].startswith(':'):
+            raise ValueError('Expected a local XWayland display')
+        current, count = map(
+            int,
+            subprocess.check_output(
+                [XDO, 'get_desktop', 'get_num_desktops'], env=env, text=True, timeout=2
+            ).split(),
+        )
+        target = current + direction
+        if not (0 <= current < count and 0 <= target < count):
+            return
+        subprocess.run([XDO, 'set_desktop', str(target)], env=env, check=True, timeout=2)
+        LOG.info('%s: Bazzite workspace %d -> %d', key, current + 1, target + 1)
+    except (KeyError, OSError, subprocess.SubprocessError, ValueError):
+        LOG.warning('%s: Bazzite workspace control unavailable', key)
 
 
 def reports(stream):
@@ -63,7 +149,7 @@ def reports(stream):
             if not line.startswith(HEADER + b' 01 00 09 40 '):
                 continue
             try:
-                report = bytes.fromhex(line[len(HEADER):].decode('ascii'))
+                report = bytes.fromhex(line[len(HEADER) :].decode('ascii'))
             except ValueError:
                 continue
             if len(report) == 64:
@@ -72,14 +158,47 @@ def reports(stream):
         time.sleep(0.00065)
 
 
-def monitor(stream, trigger_screen, trigger_focus):
+def bumper_tap(report, pending, trigger):
+    """Return None while blocked, zero when armed, or the step awaiting release."""
+    # Byte 8 contains the shoulders, face buttons and triggers. Reject any
+    # other digital input, including grips, but ignore capacitive touches.
+    if (
+        report[9]
+        or report[10] & 0x47
+        or report[11] & 0x04
+        or report[13] & 0x06
+        or report[QUICK[0]] & QUICK[1]
+    ):
+        return None
+    if not report[8]:
+        if pending:
+            trigger(pending)
+        return 0
+    step = BUMPER_STEP.get(report[8])
+    return step if pending in (0, step) else None
+
+
+def monitor(stream, trigger_screen, trigger_focus, trigger_workspace, trigger_rear):
     # Require a fresh neutral frame at startup and after any ambiguous triple.
     # Do not grab, suppress or emit input; this parser only observes reports.
     phase = 'wait-neutral'
     screen_was_held = False
-    logging.info('Deck reports: Quick Access + R1 screen; release Steam + Quick Access for Workstation')
+    previous = None
+    solo = None
+    LOG.info(
+        'Deck reports: Quick Access + R1 screen, Steam + Quick Access Workstation, '
+        'L1/R1 workspaces, L4/L5/R4/R5 local capture'
+    )
     for report in reports(stream):
         r1, steam, quick = (bool(report[index] & mask) for index, mask in (R1, STEAM, QUICK))
+        if previous is not None:
+            for key, (index, mask, _, _) in REAR.items():
+                if report[index] & mask and not previous[index] & mask:
+                    trigger_rear(key)
+
+        # Wait for release so either order of Quick Access + R1 wins.
+        solo = bumper_tap(report, solo, trigger_workspace)
+        previous = report
         neutral = not (steam or quick or r1)
         if phase == 'wait-neutral':
             if neutral:
@@ -115,6 +234,7 @@ def monitor(stream, trigger_screen, trigger_focus):
 def toggle_once_per_interval(trigger, clock=time.monotonic):
     """Suppress repeated releases only on the Workstation dispatch lane."""
     last = float('-inf')
+
     def once():
         nonlocal last
         now = clock()
@@ -122,6 +242,7 @@ def toggle_once_per_interval(trigger, clock=time.monotonic):
         last = now
         if elapsed >= 1.35:
             trigger()
+
     return once
 
 
@@ -130,5 +251,10 @@ if __name__ == '__main__':
     if os.geteuid() == 0:
         sys.exit('Run the listener as the desktop user')
     with ThreadPoolExecutor(max_workers=1) as worker:
-        monitor(sys.stdin.buffer.raw, lambda: worker.submit(toggle),
-                toggle_once_per_interval(lambda: worker.submit(focus_workstation)))
+        monitor(
+            sys.stdin.buffer.raw,
+            lambda: worker.submit(toggle),
+            toggle_once_per_interval(lambda: worker.submit(focus_workstation)),
+            lambda direction: worker.submit(workspace, direction),
+            lambda key: worker.submit(capture_rear, key),
+        )

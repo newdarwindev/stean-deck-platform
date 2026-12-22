@@ -16,7 +16,7 @@ local function boxes(width)
     end
     return out
 end
-local top, height = 10, 62
+local top, height = 4, 44
 local pressed_at, pressed = 0, nil
 local view = 0
 local tab_layout, action_layout
@@ -38,7 +38,7 @@ end
 
 local function icon(ctx, b)
     -- Draw emoji-style pictograms directly, independent of emoji font support.
-    local x, y = b.x + 27, top + 30
+    local x, y = b.x + 27, top + height/2
     cairo_set_source_rgb(ctx, table.unpack(b.rgb))
     cairo_arc(ctx, x, y, 16, 0, 2*math.pi)
     cairo_fill(ctx)
@@ -67,47 +67,84 @@ local function icon(ctx, b)
     end
 end
 
-local function shortcuts(ctx, width, bottom, toggle_available)
-    -- On both tabs, the host shortcuts belong to the same action strip as
-    -- Launch rather than below the fixed-height content and tabs.
-    local y = top + height + 5
-    if bottom-y < 23 or width < 394 then return end
-    local span = math.floor((width - 32)/2)
-    local function key(cap, x, w)
-        cairo_set_source_rgb(ctx,.13,.21,.31)
-        cairo_rectangle(ctx,x,y+3,w,18)
-        cairo_fill_preserve(ctx)
+-- Host actions and the rear-button legend share this non-clickable strip on
+-- both tabs. Conky scales the status line's voffset with Xft DPI, while
+-- Cairo uses physical pixels. Leave it clear at both 96 and 120 DPI.
+local function shortcuts(ctx, window, toggle_available)
+    local width = window.width
+    local compact = (window.text_start_y or 12) < 15
+    local chord_y = top + height + (compact and 1 or 3)
+    local row_y = chord_y + (compact and 17 or 24)
+    local step = compact and 17 or 20
+    if width < 394 or window.height < row_y + 2*step then return end
+    local x0, span = 12, width - 24
+    local wide = span >= 526
+    local function field(x, y, w, h, r, g, b)
+        cairo_set_source_rgb(ctx,r,g,b)
+        cairo_rectangle(ctx,x,y,w,h)
+        cairo_fill(ctx)
+    end
+    local function key(cap, x, y, w)
+        field(x,y,w,16,.13,.21,.31)
         cairo_set_source_rgb(ctx,.35,.49,.64)
         cairo_set_line_width(ctx,1)
+        cairo_rectangle(ctx,x+.5,y+.5,w-1,15)
         cairo_stroke(ctx)
         cairo_set_source_rgb(ctx,.96,.98,1)
-        label(ctx,cap,x+(cap == 'STEAM' and 5 or 6),y+16,10,true)
+        label(ctx,cap,x+5,y+12,10,true)
     end
-    local routes = {
-        {key='STEAM', width=48, action=toggle_available and 'Show / hide Workstation' or 'Workstation toggle unavailable', attribution='HOST'},
-        {key='R1', width=25, action='Display on / off', attribution='HOST'},
-    }
-    for i, route in ipairs(routes) do
-        local x=12+(i-1)*(span+8)
-        cairo_set_source_rgb(ctx,.07,.11,.17)
-        cairo_rectangle(ctx,x,y,span,23)
-        cairo_fill(ctx)
-        key('…',x+7,24)
+    local key_y = chord_y + (compact and 0 or 3)
+    local function chord(x, cap, w, name)
+        key('…',x,key_y,20)
         cairo_set_source_rgb(ctx,.66,.76,.85)
-        label(ctx,'+',x+35,y+16,10,true)
-        key(route.key,x+48,route.width)
-        local action_x=x+57+route.width
+        label(ctx,'+',x+22,key_y+12,10,true)
+        key(cap,x+32,key_y,w)
         cairo_set_source_rgb(ctx,.88,.94,.99)
-        local action = route.action
-        if i==1 and not toggle_available and span < 270 then
-            action = span >= 215 and 'Toggle unavailable' or 'Unavailable'
-        end
-        label(ctx,action,action_x,y+16,10,true)
-        -- Static attribution is descriptive, never part of the hit map.
-        if span >= 255 and (i==2 or toggle_available) then
-            cairo_set_source_rgb(ctx,.59,.76,.88)
-            label(ctx,route.attribution,x+span-34,y+16,8,true)
-        end
+        label(ctx,name,x+38+w,key_y+12,10,true)
+    end
+    field(x0,chord_y,span,compact and 16 or 22,.07,.11,.17)
+    local focus = toggle_available and (wide and 'Show / hide Workstation' or 'Workstation') or 'Unavailable'
+    chord(x0+4,'STEAM',46,focus)
+    chord(x0+math.max(156,math.floor(span*.40)),'R1',24,wide and 'Display on / off' or 'Display')
+    -- Draw the arrows explicitly. The host's small keycap font lacks them.
+    local function arrow(x, direction)
+        cairo_move_to(ctx,x-4*direction,key_y+8)
+        cairo_line_to(ctx,x+4*direction,key_y+8)
+        cairo_move_to(ctx,x+direction,key_y+5)
+        cairo_line_to(ctx,x+4*direction,key_y+8)
+        cairo_line_to(ctx,x+direction,key_y+11)
+        cairo_set_line_width(ctx,1.4)
+        cairo_stroke(ctx)
+    end
+    local right = x0+span-28
+    local left = right-(wide and 126 or 88)
+    key('L1',left,key_y,24)
+    cairo_set_source_rgb(ctx,.65,.87,.99)
+    arrow(left+33,-1)
+    label(ctx,wide and 'Workspace' or 'Desk',left+42,key_y+12,10,true)
+    arrow(right-9,1)
+    key('R1',right,key_y,24)
+
+    local rows = {
+        {'Strix', 'L4', 'L5', {.36,.87,.93}},
+        {'Strix incoming RDP', 'R4', 'R5', {.78,.69,.99}},
+    }
+    for i,row in ipairs(rows) do
+        local y=row_y+(i-1)*step
+        field(x0,y,span,step-1,.09,.15,.22)
+        field(x0,y,2,step-1,table.unpack(row[4]))
+        y = y + (compact and 0 or 1)
+        cairo_set_source_rgb(ctx,table.unpack(row[4]))
+        label(ctx,row[1],x0+7,y+12,10,true)
+        local next_x=x0+math.max(118,math.floor(span*.30))
+        local shot_x=x0+math.max(242,math.floor(span*.63))
+        key(row[2],next_x,y,24)
+        key(row[3],shot_x,y,24)
+        cairo_set_source_rgb(ctx,.91,.95,.99)
+        label(ctx,'Next workspace',next_x+29,y+12,10,true)
+        label(ctx,'Screenshot',shot_x+29,y+12,10,true)
+        cairo_set_source_rgb(ctx,.72,.80,.88)
+        label(ctx,wide and 'LOCAL ONLY' or 'LOCAL',x0+span-(wide and 62 or 34),y+12,8,true)
     end
 end
 
@@ -137,9 +174,9 @@ function conky_stean_host_buttons()
         cairo_fill(ctx)
         icon(ctx, b)
         cairo_set_source_rgb(ctx, .94, .96, .99)
-        label(ctx, b.action == 'accept' and b.w < 160 and 'Run checks' or b.text, b.x + 49, top + 27, b.action == 'accept' and 12 or 14, true)
+        label(ctx, b.action == 'accept' and b.w < 160 and 'Run checks' or b.text, b.x + 49, top + 19, b.action == 'accept' and 12 or 14, true)
         cairo_set_source_rgb(ctx, .73, .83, .93)
-        label(ctx, b.hint, b.x + 49, top + 44, 10, false)
+        label(ctx, b.hint, b.x + 49, top + 34, 10, false)
     end
     local state=performance.read()
     -- Anchor inside Deck's usable height: XWayland can report the untrimmed
@@ -187,7 +224,7 @@ function conky_stean_host_buttons()
         performance.draw(ctx, conky_window.width, state)
         cairo_restore(ctx)
     end
-    shortcuts(ctx, conky_window.width, conky_window.height,
+    shortcuts(ctx, conky_window,
         state.meta and tonumber(state.meta[2]) and os.time()-tonumber(state.meta[2]) <= 32
         and state.deck_toggle == 'available')
     cairo_destroy(ctx)

@@ -8,6 +8,11 @@ opens, closes, restarts, or changes any guest. Quick Access + R1 retains its
 existing display behavior. The optional Viewer internal screenshot change is
 not in this package.
 
+The read-only legend below the two action tiles shows the [Bazzite workspace
+and rear-button shortcuts](../../../README.md#steam-deck-host-shortcuts).
+It uses the existing Viewer hint and adds no touch actions. The rear buttons
+publish local events only. No Strix receiver or transport is installed.
+
 ## Build and inspect
 
 From this directory, run:
@@ -43,7 +48,9 @@ uses a different timestamp or compression.
    in one normal GNOME sign-out/sign-in, then verify `gnome-extensions info
    stean-controls@newdarwindev` says enabled/active. The enabled extension
    is reused at subsequent graphical starts. CSS-only changes may be refreshed
-   by re-enabling the same extension; that does not reload JavaScript.
+   by re-enabling the same extension. For a matching version 10 card with
+   unchanged JavaScript, install `shortcuts.svg` alongside `stylesheet.css`
+   before re-enabling. The legend requires no logout.
 4. Only after the native `ToggleWorkstation` endpoint exists, install the
    approved staged observer using the existing `controller/install.sh`
    procedure. It is an operator action: it selects only the built-in

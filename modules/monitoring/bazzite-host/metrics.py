@@ -1,22 +1,25 @@
 """Read-only host metrics for the physical Bazzite dashboard."""
 import hashlib
 import json
-import sys
 import os
-from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import time
+from pathlib import Path
 
 MIB = 1024**2
 SPARK = "▁▂▃▄▅▆▇█"
 
 
-TOGGLE_OBSERVER_SHA256 = "3a7cb254e4bc1b393136293ff5ca6a820021765ef75b5e6801b6cc7d5297febc"
+TOGGLE_OBSERVER_SHA256 = "afbbed58ad6f7e4b69c7c24368cb861946d51a234a155e2dfd231af9ee50d777"
 
-def workstation_toggle_available(home=Path.home(), check=subprocess.run):
+
+def workstation_toggle_available(home=None, check=subprocess.run):
     """Advertise an optional binding only when both reviewed endpoints exist."""
+    if home is None:
+        home = Path.home()
     observer = home / ".local/bin/deck-screen-toggle.py"
     endpoint = "dev.newdarwin.SteanDeckControls"
     try:

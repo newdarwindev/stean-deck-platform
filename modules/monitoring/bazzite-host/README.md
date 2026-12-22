@@ -54,3 +54,10 @@ observer paired with a native Shell endpoint that offers the toggle may label
 Quick Access + Steam as show/hide. The published dashboard does not install
 that optional binding. Otherwise it is visibly unavailable. Quick Access + R1
 continues to document the existing display shortcut; the legend sends no input.
+
+Both tabs also show plain L1/R1 for local workspace movement and the
+[Strix rear-button matrix](../../../README.md#steam-deck-host-shortcuts).
+The two Strix rows indicate local capture only. The legend has no click
+targets. When upgrading an integrated dashboard, keep `controls.lua`,
+`performance.lua`, `metrics.py` and the matching Deck observer together.
+The bundle check verifies the observer fingerprint in the sampler.

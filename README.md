@@ -69,13 +69,24 @@ From the checkout on the controller, run `TARGET_HOST=bazzite make launch`. Sign
 
 Run `TARGET_HOST=bazzite make simulate-codex` to replay four real Codex turns with fixture tool calls and retrieve their exact Langfuse traces. See [mock inference verification](specs/services.md#mock-inference-for-end-to-end-codex-tests).
 
-### Optional display shortcut on Steam Deck
+### Steam Deck host shortcuts
 
-On the Deck's Bazzite GNOME desktop, hold **… (Quick Access)** and tap **R1** to turn the display off. Repeat to turn it back on. The workstation keeps running. GNOME applies the power change to all active displays.
+On Bazzite, tap **L1** or **R1** alone to move one GNOME workspace left or right. The move happens on release and stops at the outer workspace. The observer uses `xdotool` to request a desktop change through the session's local XWayland display. It skips locked sessions and leaves the focused application's keyboard alone.
 
-Run `bash modules/desktop/deck-screen/install.sh` from this checkout as the desktop user to install or update the shortcut. It uses sudo to install a system service that starts with your user manager. The service opens the built-in gamepad's kernel HID debug stream, drops privileges and runs the listener as your user. This also works in desktop mouse mode, where the joystick event device can be silent.
+Hold **… (Quick Access)** and tap **R1** to toggle all active displays while the workstation keeps running. That chord cancels the workspace tap in either press order. Release **… + Steam** to show or hide the existing Workstation through the native Controls card.
 
-Check transitions with `journalctl -u deck-screen-toggle.service -n 10`. Disable the shortcut with `sudo systemctl disable --now deck-screen-toggle.service`.
+The [native Controls card](modules/monitoring/bazzite-native-controls/README.md) and both [host Conky tabs](modules/monitoring/bazzite-host/README.md) show the same rear-button map. Press a rear button directly, without holding **…**.
+
+| Intended destination | Next workspace | Screenshot |
+|---|---|---|
+| Strix | L4 | L5 |
+| Strix incoming RDP | R4 | R5 |
+
+Rear buttons are captured locally. A fresh press emits one user-session D-Bus signal `dev.newdarwin.SteanDeckControls.RearButton(sss)` on `/dev/newdarwin/SteanDeckControls`. The three fields are the button, destination (`strix` or `strix-incoming-rdp`) and action (`next-workspace` or `screenshot`). A held button does not repeat. The observer sends no network traffic and takes no screenshot.
+
+Run `bash modules/desktop/deck-screen/install.sh` as the desktop user to install the observer. The service opens the built-in gamepad's kernel HID debug stream and drops privileges. This also works in desktop mouse mode, where the joystick event device can be silent. Keep the dashboard's observer fingerprint in sync with the deployed script.
+
+Check transitions with `journalctl -u deck-screen-toggle.service -n 10`. Disable all of these bindings with `sudo systemctl disable --now deck-screen-toggle.service`.
 
 ## Customize the template
 
