@@ -1,0 +1,109 @@
+/* Alpha belongs to the surfaces so type and indicators stay sharp. */
+window.stean-host {
+    background: rgba(8, 19, 34, 0.79);
+    border: 1px solid rgba(188, 223, 255, 0.24);
+    border-radius: 17px;
+    box-shadow: none;
+}
+
+window.stean-host.solid {
+    background: #0b1626;
+    border-radius: 0;
+}
+
+.stean-host label {
+    font: 500 14px "Lato", sans-serif;
+    color: #e4eef9;
+    text-shadow: none;
+}
+
+.stean-host .header-line { margin: 2px 0 5px; }
+.stean-host .mark {
+    color: #7debd0;
+    background: rgba(87, 220, 192, 0.13);
+    border: 1px solid rgba(142, 255, 226, 0.27);
+    border-radius: 12px;
+    padding: 10px;
+}
+
+.stean-host label.title { font-size: 25px; font-weight: 900; color: #f7fbff; }
+.stean-host label.eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #b6c9de;
+}
+.stean-host label.badge {
+    color: #b6dfff;
+    font-weight: 700;
+    font-size: 13px;
+    background: rgba(78, 150, 218, 0.14);
+    border: 1px solid rgba(137, 201, 255, 0.28);
+    padding: 6px 10px;
+    border-radius: 15px;
+}
+
+.stean-host .panel, .stean-host label.fallback {
+    background: rgba(70, 112, 160, 0.15);
+    border: 1px solid rgba(172, 207, 248, 0.19);
+    border-radius: 11px;
+    padding: 12px 14px;
+}
+
+.stean-host .rule {
+    border-top: 1px solid rgba(178, 209, 248, 0.17);
+    padding-top: 8px;
+}
+.stean-host .divider {
+    border-left: 1px solid rgba(178, 209, 248, 0.17);
+    padding-left: 11px;
+}
+
+.stean-host label.section { font-size: 17px; font-weight: 900; color: #f3f8ff; }
+.stean-host label.caption, .stean-host label.unit { font-size: 13px; color: #c0d2e6; }
+.stean-host label.number { font: 500 19px "Fira Code", monospace; }
+.stean-host label.reading { font: 500 13px "Fira Code", monospace; }
+.stean-host label.state { font-size: 13px; font-weight: 700; }
+.stean-host label.state.long { font-size: 12px; }
+.stean-host label.good { color: #75e6c5; }
+.stean-host label.warn, .stean-host label.fallback { color: #ffcf88; }
+.stean-host label.bad { color: #ffa5b1; font-weight: 900; }
+.stean-host label.value { color: #f7fbff; }
+.stean-host .guest-left, .stean-host .guest-right { padding: 1px 0 1px 9px; }
+.stean-host .guest-left { border-left: 3px solid #e681cb; }
+.stean-host .guest-right { border-left: 3px solid #81e6dd; }
+
+.stean-host button {
+    background: rgba(47, 82, 116, 0.48);
+    color: #8bd6ff;
+    box-shadow: none;
+    border: 1px solid rgba(139, 199, 249, 0.35);
+    border-radius: 9px;
+    padding: 7px 5px;
+    min-height: 22px;
+}
+.stean-host button label { font-weight: 700; color: #edf5ff; }
+.stean-host button image { margin-right: 5px; }
+.stean-host button.primary {
+    background: rgba(23, 124, 107, 0.59);
+    border-color: rgba(135, 255, 219, 0.55);
+    color: #9effde;
+}
+.stean-host button:hover {
+    background: rgba(53, 114, 154, 0.65);
+    border-color: #85cfff;
+}
+.stean-host button:active { background: #164360; }
+
+.stean-host progressbar trough, .stean-host progressbar progress {
+    transition: none;
+    margin: 0;
+    border: none;
+    box-shadow: none;
+    min-height: 5px;
+    border-radius: 6px;
+    background: rgba(165, 201, 240, 0.23);
+}
+.stean-host progressbar progress { background: #81d5ff; }
+.stean-host progressbar.muted-output progress { background: #ffcf88; }
+.stean-host label.footnote { font-size: 12px; color: #b6c9de; }

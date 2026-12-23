@@ -55,6 +55,35 @@ Shoulders only change keyboard focus. The plugin in the focused shell resolves t
 
 Use `make guide` to render both editions, or `make presentation` to rebuild just the indexed hint decks and maps. The publication workflow builds the guides and uploads the static site. A permanent link uses a name, for example [Odd one out](https://newdarwindev.github.io/stean-deck-platform/#fixture/js/odd). Named image objects use the same family and fixture stem, such as `js/odd.jpg`. A settled fixture switch captures only an eligible app window. Current objects persist in the Strix asset volume through guest rebuilds. The S3 interface uses a private Unix socket and needs no cloud credentials. Only reviewed, hash-pinned copies in [gallery.json](../modules/guide/gallery.json) enter published documents. Keep raw desktop captures, operational evidence, VM disks and installation secrets outside Git.
 
+## Local Stean controls
+
+The optional [Strix theme](../modules/desktop/strix) styles the existing GTK 3 host controls on workspaces **04** (Workstation) and **05** (Monitor). It runs on X11 display `:0` or `:0.0` when `XRDP_SESSION` is unset or empty. Lato is used for labels and Fira Code for readings. The background turns solid when compositing is off.
+
+The controls still use the host's `stean-workspace-status` reader, guest sample, window actions and audio callbacks. Service state is separate from readiness. Stale readings clear on refresh, and an unfamiliar report is shown verbatim.
+
+For a first installation on an enrolled host with the standalone `~/.local/bin/stean-workspace-controls` script, run this from the checkout in Bash. The original stays in the private release directory for rollback.
+
+```bash
+set -eu
+umask 077
+theme=modules/desktop/strix
+name=stean-workspace-controls
+launcher="$HOME/.local/bin/$name"
+store="$HOME/.local/share/stean-deck-platform/controls"
+test -f "$launcher" && test ! -L "$launcher" || exit 1
+mkdir -p "$store"
+release=$(mktemp -d "$store/release.XXXXXXXX")
+install -m 700 "$launcher" "$release/original"
+patch --batch --forward --fuzz=0 -o "$release/$name" "$release/original" < "$theme/$name.patch"
+chmod 700 "$release/$name"
+install -m 600 "$theme/stean_controls_theme.py" "$theme/stean_controls.css" "$release/"
+cmp "$launcher" "$release/original"
+ln -s "$release/$name" "$release/current"
+mv -T "$release/current" "$launcher"
+```
+
+The existing Xfce autostart entries pick up the change at login. To roll back, restore the saved `original` file beside the resolved launcher to `~/.local/bin/stean-workspace-controls` by atomic rename, then relaunch the two controls. Leave the Viewer and guest services running.
+
 ## Troubleshooting
 
 | Symptom | Inspect first |

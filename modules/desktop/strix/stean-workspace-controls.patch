@@ -1,0 +1,9 @@
+--- stean-workspace-controls
++++ stean-workspace-controls
+@@ -170,3 +170,6 @@
+ win.connect('destroy',restore)
++if os.environ.get('DISPLAY') in (':0', ':0.0') and not os.environ.get('XRDP_SESSION'):
++    from stean_controls_theme import apply
++    apply(win, MONITOR, row1, row2, banner, stats, net, guests, vol)
+ win.show_all();refresh()
+ GLib.timeout_add(100,place)
