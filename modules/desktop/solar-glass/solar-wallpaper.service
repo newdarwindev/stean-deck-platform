@@ -1,0 +1,39 @@
+[Unit]
+Description=Solar System wallpaper from Xplanet
+Documentation=https://xplanet.sourceforge.net/
+PartOf=solar-wallpaper.timer gnome-session.target
+After=gnome-session.target
+ConditionCPUPressure=16%/10sec
+ConditionCPUPressure=16%/1min
+ConditionMemoryPressure=1%/10sec
+ConditionMemoryPressure=1%/1min
+ConditionFileNotEmpty=%h/Pictures/space-wallpapers/slideshow.xml
+ConditionFileNotEmpty=%h/.local/share/solar-wallpaper/frames/solar1000.jpg
+ConditionFileNotEmpty=%h/.local/share/solar-wallpaper/frames/solar2799.jpg
+StartLimitIntervalSec=120
+StartLimitBurst=4
+
+[Service]
+Type=exec
+Slice=background.slice
+Nice=19
+CPUWeight=idle
+CPUQuota=5%
+MemoryHigh=24M
+MemoryMax=48M
+TasksMax=16
+IOSchedulingClass=idle
+OOMPolicy=stop
+UMask=0077
+RuntimeDirectory=solar-wallpaper
+RuntimeDirectoryMode=0700
+WorkingDirectory=%h/.local/share/solar-wallpaper/frames
+ExecStartPre=/usr/bin/cp solar1000.jpg %t/solar-wallpaper/current.jpg
+ExecStart=/usr/bin/gst-launch-1.0 -q multifilesrc location=solar%%04d.jpg start-index=1000 stop-index=2799 loop=true ! identity sleep-time=1500000 ! watchdog timeout=15000 ! multifilesink location=%t/solar-wallpaper/current.jpg enable-last-sample=false
+ExecStartPost=/usr/bin/gsettings set org.gnome.desktop.background picture-uri file://%t/solar-wallpaper/current.jpg
+ExecStartPost=/usr/bin/gsettings set org.gnome.desktop.background picture-uri-dark file://%t/solar-wallpaper/current.jpg
+ExecStopPost=-/usr/bin/gsettings set org.gnome.desktop.background picture-uri file://%h/Pictures/space-wallpapers/slideshow.xml
+ExecStopPost=-/usr/bin/gsettings set org.gnome.desktop.background picture-uri-dark file://%h/Pictures/space-wallpapers/slideshow.xml
+TimeoutStartSec=15
+TimeoutStopSec=8
+NoNewPrivileges=yes

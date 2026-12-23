@@ -1,0 +1,13 @@
+[Unit]
+Description=Run the Solar System wallpaper with CPU and memory protection
+PartOf=gnome-session.target
+After=gnome-session.target
+
+[Timer]
+OnActiveSec=2s
+OnUnitActiveSec=10s
+AccuracySec=1s
+Unit=solar-wallpaper-check.service
+
+[Install]
+WantedBy=gnome-session.target

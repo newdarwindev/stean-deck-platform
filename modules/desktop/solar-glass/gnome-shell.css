@@ -1,0 +1,28 @@
+.quick-toggle-menu, .message, .events-button,
+.world-clocks-button,
+.weather-button {
+  color: #ffffff;
+  background-color: rgba(25, 49, 72, 0.78); }
+.popup-sub-menu {
+  background-color: rgba(26, 52, 75, 0.58); }
+#panel {
+  background-color: rgba(8, 19, 33, 0.50); }
+.search-section-content {
+  background-color: rgba(8, 19, 33, 0.68); }
+  #dash .dash-background {
+    background-color: rgba(8, 19, 33, 0.68); }
+.app-folder-dialog {
+  background-color: rgba(8, 19, 33, 0.68); }
+.popup-menu-content,
+.candidate-popup-content,
+.quick-settings,
+.osd-window,
+.resize-popup,
+.switcher-list,
+.workspace-switcher,
+.modal-dialog,
+.run-dialog,
+.clipboard-dialog {
+    background: rgba(8, 19, 33, 0.84) !important;
+    border-color: rgba(158, 203, 236, 0.20);
+}

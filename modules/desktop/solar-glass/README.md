@@ -1,0 +1,9 @@
+# Solar Glass for Bazzite
+
+Optional per-user configuration for GNOME, GStreamer, Blur My Shell and Xplanet. This profile contains settings only. Keep local media and wallpaper backups outside Git.
+
+* Save both GNOME background URIs. Adapt slideshow.dconf.example to those URIs and save it as ~/.config/solar-wallpaper/slideshow.dconf. Match the slideshow path and stop actions in solar-wallpaper.service to the same originals.
+* Use Xplanet with the globe and tour presets, local maps and Earth scattering tables. The local render uses [Solar System Scope textures](https://www.solarsystemscope.com/textures/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), projected and lit by Xplanet, then composited over a personal star field at 43% opacity. Use your own background. Each centered view fades through the stars over nine seconds on either side of the change.
+* Place 1280 × 800 JPEGs in ~/.local/share/solar-wallpaper/frames. Earth uses solar1000.jpg through solar1599.jpg, Mars 1600–2199 and Saturn 2200–2799. Each view has 600 frames at 1.5 seconds per frame. Allow for small scheduling delays. The pressure guard restarts the sequence from Earth after recovery.
+* Install the three units in ~/.config/systemd/user, reload the user manager and enable solar-wallpaper.timer. The player is capped at 5% of one core and 48 MiB. Linux pressure thresholds use stall time. Stop and disable the timer to restore the original slideshow.
+* Install gnome-shell.css under ~/.local/share/themes/Solar Glass/gnome-shell and select Solar Glass in User Themes. The palette uses GNOME Shell and Blur My Shell dark theme rules. Merge the Blur My Shell settings into the corresponding extension preferences. Review conky-colors.patch against the local host configuration before applying. It changes only the host palette and transparency.

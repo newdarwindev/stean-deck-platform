@@ -1,0 +1,17 @@
+[Unit]
+Description=Check CPU and memory pressure for the Solar System wallpaper
+PartOf=solar-wallpaper.timer gnome-session.target
+Wants=solar-wallpaper.service
+After=solar-wallpaper.service
+ConditionCPUPressure=|!25%/10sec
+ConditionMemoryPressure=|!2%/10sec
+ConditionFileNotEmpty=|!%t/solar-wallpaper/current.jpg
+ConditionFileNotEmpty=|!%h/.local/share/solar-wallpaper/frames/solar1000.jpg
+ConditionFileNotEmpty=|!%h/.local/share/solar-wallpaper/frames/solar2799.jpg
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user --no-block stop solar-wallpaper.service
+ExecStart=/usr/bin/dconf load /org/gnome/desktop/background/
+StandardInput=file:%h/.config/solar-wallpaper/slideshow.dconf
+NoNewPrivileges=yes
