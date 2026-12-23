@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 504" role="img" aria-labelledby="deck-title" id="deck">
+  <title id="deck-title">Steam Deck with live button lights</title>
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#929ba7"/><stop offset=".12" stop-color="#434952"/>
+      <stop offset=".72" stop-color="#15191e"/><stop offset="1" stop-color="#07090b"/>
+    </linearGradient>
+    <linearGradient id="shell" x2="0" y2="1">
+      <stop stop-color="#5c646f"/><stop offset=".012" stop-color="#424852"/>
+      <stop offset=".28" stop-color="#343942"/><stop offset=".77" stop-color="#292e35"/>
+      <stop offset=".99" stop-color="#20242a"/><stop offset="1" stop-color="#14171b"/>
+    </linearGradient>
+    <linearGradient id="sculpt">
+      <stop stop-color="#14181e"/><stop offset=".035" stop-color="#3e4650"/>
+      <stop offset=".1" stop-color="#59606b" stop-opacity=".45"/>
+      <stop offset=".41" stop-color="#454d58" stop-opacity=".12"/>
+      <stop offset=".93" stop-color="#0f1216" stop-opacity="0"/>
+      <stop offset="1" stop-color="#101318" stop-opacity=".6"/>
+    </linearGradient>
+    <linearGradient id="well" x2="0" y2="1">
+      <stop stop-color="#101318"/><stop offset=".7" stop-color="#07090b"/>
+      <stop offset="1" stop-color="#616975"/>
+    </linearGradient>
+    <linearGradient id="cap" x1=".2" x2=".62" y2="1">
+      <stop stop-color="#545b66"/><stop offset=".11" stop-color="#383f49"/>
+      <stop offset=".42" stop-color="#262b32"/><stop offset="1" stop-color="#171a20"/>
+    </linearGradient>
+    <linearGradient id="lip" x2=".25" y2="1">
+      <stop stop-color="#69717e"/><stop offset=".35" stop-color="#272e37"/>
+      <stop offset=".9" stop-color="#0f1116"/><stop offset="1" stop-color="#252930"/>
+    </linearGradient>
+    <linearGradient id="metal" x2="0" y2="1">
+      <stop stop-color="#777f8a"/><stop offset=".5" stop-color="#333a43"/>
+      <stop offset="1" stop-color="#0c0e12"/>
+    </linearGradient>
+    <linearGradient id="touch" x2=".35" y2="1">
+      <stop stop-color="#393e47"/><stop offset="1" stop-color="#232830"/>
+    </linearGradient>
+    <radialGradient id="stick" cx=".49" cy=".58" r=".6">
+      <stop offset=".4" stop-color="#14171c"/><stop offset=".71" stop-color="#272c34"/>
+      <stop offset=".86" stop-color="#404753"/><stop offset="1" stop-color="#161a21"/>
+    </radialGradient>
+    <radialGradient id="base">
+      <stop stop-color="#252a31"/><stop offset=".68" stop-color="#1a1e25"/>
+      <stop offset=".91" stop-color="#07090c"/><stop offset="1" stop-color="#2c3036"/>
+    </radialGradient>
+    <radialGradient id="oled">
+      <stop stop-color="#0a1d22"/><stop offset=".75" stop-color="#091217"/><stop offset="1" stop-color="#080e13"/>
+    </radialGradient>
+    <pattern id="grit" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 1h1m1 2h1" stroke="#a8b2bf" stroke-opacity=".13" stroke-width=".9"/>
+      <path d="M2 0h1M0 3h1" stroke="#000" stroke-opacity=".19" stroke-width=".7"/>
+    </pattern>
+    <pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M0 34V0h34" fill="none" stroke="#60848e" stroke-width=".75" opacity=".14"/>
+    </pattern>
+    <pattern id="slots" width="12" height="60" patternUnits="userSpaceOnUse" y="343">
+      <rect x="1" width="8" height="54" rx="4" fill="url(#well)"/>
+      <rect x="2" y="1" width="6" height="51" rx="3" fill="#0b0d11"/>
+    </pattern>
+    <path id="case" d="M237 51H963Q975 51 986 46Q998 41 1019 41H1071C1139 41 1171 80 1175 153Q1181 254 1174 359C1169 433 1142 468 1085 468H1021Q1008 468 995 460Q985 453 967 453H233Q215 453 205 460Q192 468 179 468H115C58 468 31 433 26 359Q19 254 25 153C29 80 61 41 129 41H181Q202 41 214 46Q225 51 237 51Z"/>
+    <path id="handle" d="M279 52V452H233Q215 452 205 459Q192 467 179 467H115C58 467 32 432 27 359Q20 254 26 153C30 81 61 42 129 42H181Q202 42 214 47Q225 52 237 52Z"/>
+    <g id="body">
+      <use href="#case" fill="#05070a" transform="translate(0 8)" stroke="#07090c" stroke-width="7"/>
+      <use href="#case" fill="url(#rim)" stroke="url(#rim)" stroke-width="5"/>
+      <use href="#case" fill="url(#shell)"/>
+      <use href="#handle" fill="url(#sculpt)"/>
+      <use href="#handle" fill="url(#sculpt)" transform="translate(1200 0) scale(-1 1)"/>
+      <use href="#case" fill="url(#grit)" opacity=".45"/>
+      <path d="M279 54v397M921 54v397" stroke="#121519" stroke-width="2"/>
+      <path d="M281 54v397M919 54v397" stroke="#9eabb9" opacity=".21"/>
+    </g>
+    <g id="joystick">
+      <circle r="56" fill="url(#well)" stroke="#242932" stroke-width="2"/>
+      <circle r="54" fill="url(#base)"/>
+      <circle cy="4" r="44" fill="#07090b" opacity=".9"/>
+      <circle cy="1" r="43" fill="url(#metal)"/>
+      <circle cy="-2" r="41" fill="url(#cap)" stroke="url(#lip)" stroke-width="2"/>
+      <circle cy="-2" r="38" fill="url(#stick)" stroke="#111318" stroke-width="1"/>
+      <circle cy="-2" r="35.5" stroke="#9ca3b0" stroke-width="4" stroke-dasharray="1 2.2" opacity=".33" fill="none"/>
+      <circle cy="-2" r="30" fill="url(#touch)" stroke="#0d1014" stroke-width="2"/>
+      <circle cy="-2" r="29" fill="url(#grit)"/>
+      <circle cy="-2" r="40" class="light"/>
+    </g>
+    <g id="pad">
+      <rect width="140" height="140" rx="19" fill="url(#well)"/>
+      <rect x="3" y="3" width="134" height="132" rx="16" fill="#101216"/>
+      <rect x="5" y="5" width="130" height="129" rx="14" fill="url(#touch)" stroke="url(#lip)" stroke-width="2"/>
+      <rect x="6" y="6" width="128" height="127" rx="14" fill="url(#grit)"/>
+      <rect x="5" y="5" width="130" height="129" rx="14" class="light"/>
+    </g>
+    <g id="face">
+      <circle r="24" fill="url(#well)"/>
+      <circle cy="1" r="21.5" fill="#080a0c"/>
+      <circle cy="-2" r="20.5" fill="url(#cap)" stroke="url(#lip)" stroke-width="2"/>
+      <path d="M-15 -12q13-15 28-3" stroke="#a6b1c1" stroke-opacity=".25" stroke-width="1.7" fill="none"/>
+      <circle cy="-2" r="20" class="light"/>
+    </g>
+    <g id="pill">
+      <rect x="-54" y="-19" width="108" height="38" rx="19" fill="url(#well)"/>
+      <rect x="-51" y="-17" width="102" height="32" rx="16" fill="url(#cap)" stroke="url(#lip)" stroke-width="2"/>
+      <rect x="-51" y="-17" width="102" height="32" rx="16" class="light"/>
+    </g>
+    <g id="menu">
+      <rect x="-20" y="-15" width="40" height="30" rx="15" fill="url(#well)"/>
+      <rect x="-18" y="-14" width="36" height="26" rx="13" fill="url(#cap)" stroke="url(#lip)" stroke-width="1.5"/>
+      <rect x="-18" y="-14" width="36" height="26" rx="13" class="light"/>
+    </g>
+    <g id="speaker">
+      <path d="M0 0h27M0 8h27M0 16h27M0 24h27M0 32h27" stroke="#646b73" opacity=".65" stroke-width="4" stroke-linecap="round" transform="translate(0 1)"/>
+      <path d="M0 0h27M0 8h27M0 16h27M0 24h27M0 32h27" stroke="#101318" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <path id="cross" d="M-14-52Q-19-52-19-47V-19H-47Q-52-19-52-14V14Q-52 19-47 19H-19V47Q-19 52-14 52H14Q19 52 19 47V19H47Q52 19 52 14V-14Q52-19 47-19H19V-47Q19-52 14-52Z"/>
+    <g id="direction">
+      <path d="M-17-18v-27q0-5 5-5h24q5 0 5 5v27L0-7Z" class="light"/>
+      <path d="M-7-30L0-39 7-30Z" fill="currentColor" opacity=".58"/>
+    </g>
+    <path id="bumper" d="M53 76Q55 25 93 19L158 13Q174 13 174 29V62Z"/>
+    <g id="bumper-cap">
+      <use href="#bumper" fill="url(#cap)" stroke="url(#lip)" stroke-width="2.5"/>
+      <use href="#bumper" class="light"/>
+    </g>
+    <g id="trigger">
+      <rect x="137" y="8" width="100" height="65" rx="20" fill="url(#cap)" stroke="url(#lip)" stroke-width="3"/>
+      <rect x="137" y="8" width="100" height="65" rx="20" class="light"/>
+    </g>
+    <path id="grip" d="M94 171Q93 143 120 135L197 124Q222 121 223 145V217Q223 244 198 244H121Q95 244 94 220Z"/>
+    <g id="paddle">
+      <use href="#grip" fill="url(#well)" stroke="#0c0e11" stroke-width="6"/>
+      <use href="#grip" fill="url(#cap)" stroke="url(#lip)" stroke-width="3"/>
+      <use href="#grip" fill="url(#grit)" opacity=".7"/>
+      <path d="M110 190v22m6-22v22m6-22v22" stroke="#12161b" stroke-width="3" stroke-linecap="round"/>
+      <use href="#grip" class="light"/>
+    </g>
+    <g id="screw">
+      <circle r="8" fill="url(#well)"/>
+      <circle r="5.8" fill="url(#metal)"/>
+      <path d="M-4 0h8m-4-4v8" stroke="#0a0b0c" stroke-width="2"/>
+    </g>
+  </defs>
+  <g id="front">
+    <g data-key="L2"><use href="#trigger"/><text x="205" y="25">L2</text></g>
+    <g data-key="R2"><use href="#trigger" transform="translate(1200 0) scale(-1 1)"/><text x="995" y="25">R2</text></g>
+    <g data-key="L1"><use href="#bumper-cap"/><text x="118" y="28">L1</text></g>
+    <g data-key="R1"><use href="#bumper-cap" transform="translate(1200 0) scale(-1 1)"/><text x="1082" y="28">R1</text></g>
+    <use href="#body"/>
+    <rect x="284" y="56" width="632" height="392" rx="16" fill="#0b0d11" stroke="url(#well)" stroke-width="3"/>
+    <rect x="287" y="58" width="626" height="388" rx="14" fill="#0a0a0c" stroke="#22262c"/>
+    <rect x="322" y="78" width="556" height="348" rx="5" fill="url(#oled)" stroke="#22262c"/>
+    <rect x="322" y="78" width="556" height="348" rx="5" fill="url(#grid)"/>
+    <path d="M301 59H675L455 445H301Q288 445 288 431V73Q288 59 301 59Z" opacity=".016" fill="#ecfaff"/>
+    <g transform="translate(92 147)">
+      <use href="#cross" stroke="url(#well)" stroke-width="8"/>
+      <use href="#cross" fill="url(#cap)" stroke="url(#lip)" stroke-width="2" y="-2"/>
+      <g data-key="UP"><use href="#direction"/></g>
+      <g data-key="RIGHT"><use href="#direction" transform="rotate(90)"/></g>
+      <g data-key="DOWN"><use href="#direction" transform="rotate(180)"/></g>
+      <g data-key="LEFT"><use href="#direction" transform="rotate(-90)"/></g>
+      <circle cy="-1" r="11" fill="url(#stick)" opacity=".6"/>
+    </g>
+    <g data-key="L3"><use href="#joystick" x="203" y="161"/></g>
+    <g data-key="R3"><use href="#joystick" x="997" y="161"/></g>
+    <g data-key="L_PAD"><use href="#pad" x="87" y="226"/></g>
+    <g data-key="R_PAD"><use href="#pad" x="973" y="226"/></g>
+    <g class="abxy">
+      <g data-key="Y"><use href="#face" x="1107" y="109"/><text x="1107" y="108">Y</text></g>
+      <g data-key="X"><use href="#face" x="1068" y="148"/><text x="1068" y="147">X</text></g>
+      <g data-key="B"><use href="#face" x="1146" y="148"/><text x="1146" y="147">B</text></g>
+      <g data-key="A"><use href="#face" x="1107" y="187"/><text x="1107" y="186">A</text></g>
+    </g>
+    <g data-key="VIEW">
+      <use href="#menu" x="239" y="84"/>
+      <path d="M239 82h7v5h-7zm-2 3h-4v-6h9v1" stroke="currentColor" stroke-width="1.4" fill="none"/>
+    </g>
+    <g data-key="MENU">
+      <use href="#menu" x="961" y="84"/>
+      <path d="M955 79h12m-12 4h12m-12 4h12" stroke="currentColor" stroke-width="1.7" fill="none"/>
+    </g>
+    <g data-key="STEAM"><use href="#pill" x="157" y="401"/><text class="steam" x="157" y="402">STEAM</text></g>
+    <g data-key="QUICK">
+      <use href="#pill" x="1043" y="401"/>
+      <g fill="currentColor"><circle cx="1030" cy="400" r="3.3"/><circle cx="1043" cy="400" r="3.3"/><circle cx="1056" cy="400" r="3.3"/></g>
+    </g>
+    <use href="#speaker" x="233" y="384"/><use href="#speaker" x="940" y="384"/>
+  </g>
+  <g id="back">
+    <!-- Seen from behind, the player's right hand is on the left. -->
+    <g data-key="R2"><use href="#trigger"/><text x="205" y="25">R2</text></g>
+    <g data-key="L2"><use href="#trigger" transform="translate(1200 0) scale(-1 1)"/><text x="995" y="25">L2</text></g>
+    <g data-key="R1"><use href="#bumper-cap"/><text x="118" y="28">R1</text></g>
+    <g data-key="L1"><use href="#bumper-cap" transform="translate(1200 0) scale(-1 1)"/><text x="1082" y="28">L1</text></g>
+    <use href="#body"/>
+    <path d="M226 52Q254 92 247 148L233 355Q232 412 205 459M974 52Q946 92 953 148L967 355Q968 412 995 459" stroke="#11151a" stroke-width="5" opacity=".68" fill="none"/>
+    <path d="M228 52Q256 92 249 148L235 355Q234 412 207 459M972 52Q944 92 951 148L965 355Q966 412 993 459" stroke="#636b78" opacity=".39" stroke-width="2" fill="none"/>
+    <g id="paddles">
+      <g data-key="R4"><use href="#paddle"/><text x="166" y="184">R4</text></g>
+      <g data-key="R5"><use href="#paddle" transform="translate(0 505) scale(1 -1)"/><text x="166" y="320">R5</text></g>
+      <g data-key="L4"><use href="#paddle" transform="translate(1200 0) scale(-1 1)"/><text x="1034" y="184">L4</text></g>
+      <g data-key="L5"><use href="#paddle" transform="translate(1200 505) scale(-1 -1)"/><text x="1034" y="320">L5</text></g>
+    </g>
+    <g>
+      <use href="#screw" x="98" y="91"/><use href="#screw" x="1102" y="91"/>
+      <use href="#screw" x="98" y="416"/><use href="#screw" x="1102" y="416"/>
+      <use href="#screw" x="347" y="81"/><use href="#screw" x="853" y="81"/>
+      <use href="#screw" x="347" y="421"/><use href="#screw" x="853" y="421"/>
+    </g>
+    <rect x="372" y="343" width="180" height="54" fill="url(#slots)"/>
+    <path d="M696 365H822m-126 8h126m-126 8h81" stroke="#626974" opacity=".55" stroke-width="3"/>
+    <rect x="337" y="130" width="526" height="184" rx="30" fill="url(#well)"/>
+    <rect x="340" y="133" width="520" height="178" rx="27" fill="url(#oled)"/>
+    <rect x="340" y="133" width="520" height="178" rx="27" fill="url(#grid)"/>
+  </g>
+</svg>

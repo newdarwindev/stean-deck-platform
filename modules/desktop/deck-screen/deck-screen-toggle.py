@@ -4,6 +4,7 @@
 import json
 import logging
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -27,6 +28,32 @@ REAR = {
     'R4': (13, 0x04, 'strix-incoming-rdp', 'next-workspace'),
     'R5': (10, 0x01, 'strix-incoming-rdp', 'screenshot'),
 }
+# Only the physical gamepad's digital buttons leave the observer. In particular,
+# no keyboard, axis, trackpad coordinates, device identifiers or raw HID data.
+BUTTONS = {
+    'A': (8, 0x80),
+    'B': (8, 0x20),
+    'X': (8, 0x40),
+    'Y': (8, 0x10),
+    'UP': (9, 0x01),
+    'RIGHT': (9, 0x02),
+    'DOWN': (9, 0x08),
+    'LEFT': (9, 0x04),
+    'VIEW': (9, 0x10),
+    'MENU': (9, 0x40),
+    'STEAM': STEAM,
+    'QUICK': QUICK,
+    'L1': L1,
+    'R1': R1,
+    'L2': (8, 0x02),
+    'R2': (8, 0x01),
+    'L3': (10, 0x40),
+    'R3': (11, 0x04),
+    'L_PAD': (10, 0x02),
+    'R_PAD': (10, 0x04),
+    **{name: binding[:2] for name, binding in REAR.items()},
+}
+FEED = '/run/stean-deck-live/input.sock'
 REAR_SIGNAL = [
     '/dev/newdarwin/SteanDeckControls',
     'dev.newdarwin.SteanDeckControls',
@@ -82,13 +109,13 @@ def focus_workstation():
 
 
 def capture_rear(key):
-    """Publish a fixed action on the local user bus. No guest or network input."""
+    """Retain the local action signal independently of the read-only state feed."""
     _, _, destination, action = REAR[key]
     try:
         subprocess.run(
             BUS + ['emit', *REAR_SIGNAL, key, destination, action], check=True, timeout=2
         )
-        LOG.info('Rear button %s: %s / %s (local only)', key, destination, action)
+        LOG.info('Rear button %s: %s / %s', key, destination, action)
     except (OSError, subprocess.SubprocessError):
         LOG.warning('Rear button %s captured, local bus unavailable', key)
 
@@ -178,7 +205,42 @@ def bumper_tap(report, pending, trigger):
     return step if pending in (0, step) else None
 
 
-def monitor(stream, trigger_screen, trigger_focus, trigger_workspace, trigger_rear):
+class ButtonFeed:
+    """Best-effort state delivery. Never let an absent or slow UI delay host chords."""
+
+    def __init__(self, sock, path=FEED, clock=time.monotonic):
+        self.sock = sock
+        self.path = path
+        self.clock = clock
+        self.previous = None
+        self.sample = 0
+        self.refresh = 0
+
+    def __call__(self, report):
+        now = self.clock()
+        bits = (
+            report[8],
+            report[9],
+            report[10] & 0x47,
+            report[11] & 4,
+            report[13] & 6,
+            report[14] & 4,
+        )
+        if bits == self.previous and now < self.refresh:
+            return
+        self.previous = bits
+        self.refresh = now + 0.5
+        self.sample += 1
+        held = [key for key, (index, bit) in BUTTONS.items() if report[index] & bit]
+        message = json.dumps({'sample': self.sample, 'held': held}).encode('ascii')
+        try:
+            self.sock.sendto(message, socket.MSG_DONTWAIT, self.path)
+        except OSError:
+            # A missed sequence makes the next sample a baseline, never a press.
+            pass
+
+
+def monitor(stream, trigger_screen, trigger_focus, trigger_workspace, trigger_rear, publish=None):
     # Require a fresh neutral frame at startup and after any ambiguous triple.
     # Do not grab, suppress or emit input; this parser only observes reports.
     phase = 'wait-neutral'
@@ -187,9 +249,11 @@ def monitor(stream, trigger_screen, trigger_focus, trigger_workspace, trigger_re
     solo = None
     LOG.info(
         'Deck reports: Quick Access + R1 screen, Steam + Quick Access Workstation, '
-        'L1/R1 workspaces, L4/L5/R4/R5 local capture'
+        'L1/R1 workspaces, L4/L5/R4/R5 capture, digital button feed'
     )
     for report in reports(stream):
+        if publish is not None:
+            publish(report)
         r1, steam, quick = (bool(report[index] & mask) for index, mask in (R1, STEAM, QUICK))
         if previous is not None:
             for key, (index, mask, _, _) in REAR.items():
@@ -250,11 +314,15 @@ if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO, format='%(message)s')
     if os.geteuid() == 0:
         sys.exit('Run the listener as the desktop user')
-    with ThreadPoolExecutor(max_workers=1) as worker:
+    with (
+        ThreadPoolExecutor(max_workers=1) as worker,
+        socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as feed,
+    ):
         monitor(
             sys.stdin.buffer.raw,
             lambda: worker.submit(toggle),
             toggle_once_per_interval(lambda: worker.submit(focus_workstation)),
             lambda direction: worker.submit(workspace, direction),
             lambda key: worker.submit(capture_rear, key),
+            ButtonFeed(feed),
         )

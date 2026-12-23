@@ -77,12 +77,14 @@ Hold **… (Quick Access)** and tap **R1** to toggle all active displays while t
 
 The [native Controls card](modules/monitoring/bazzite-native-controls/README.md) and both [host Conky tabs](modules/monitoring/bazzite-host/README.md) show the same rear-button map. Press a rear button directly, without holding **…**.
 
-| Intended destination | Next workspace | Screenshot |
+| Destination | Next workspace | Screenshot |
 |---|---|---|
 | Strix | L4 | L5 |
 | Strix incoming RDP | R4 | R5 |
 
-Rear buttons are captured locally. A fresh press emits one user-session D-Bus signal `dev.newdarwin.SteanDeckControls.RearButton(sss)` on `/dev/newdarwin/SteanDeckControls`. The three fields are the button, destination (`strix` or `strix-incoming-rdp`) and action (`next-workspace` or `screenshot`). A held button does not repeat. The observer sends no network traffic and takes no screenshot.
+With [Deck Live](modules/desktop/deck-live/README.md) installed, open `http://<bazzite-ip>:8765/` from the LAN. The animated Deck shows held buttons and the latest tap. Bazzite publishes a read-only WebSocket at `/ws`. Strix subscribes to a separate, mutually authenticated copy and acts once per new grip press. Connecting while a button is down never fires it.
+
+The observer keeps its local user-session D-Bus signal `dev.newdarwin.SteanDeckControls.RearButton(sss)` on `/dev/newdarwin/SteanDeckControls`. The fields are the button, destination (`strix` or `strix-incoming-rdp`) and action (`next-workspace` or `screenshot`). Local shortcuts still work with Deck Live stopped.
 
 Run `bash modules/desktop/deck-screen/install.sh` as the desktop user to install the observer. The service opens the built-in gamepad's kernel HID debug stream and drops privileges. This also works in desktop mouse mode, where the joystick event device can be silent. Keep the dashboard's observer fingerprint in sync with the deployed script.
 

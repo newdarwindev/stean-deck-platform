@@ -10,8 +10,9 @@ not in this package.
 
 The read-only legend below the two action tiles shows the [Bazzite workspace
 and rear-button shortcuts](../../../README.md#steam-deck-host-shortcuts).
-It uses the existing Viewer hint and adds no touch actions. The rear buttons
-publish local events only. No Strix receiver or transport is installed.
+It uses the existing Viewer hint and adds no touch actions. The port label
+points to [Deck Live](../../desktop/deck-live/README.md). Install its Bazzite
+publisher and paired Strix listener separately from this dashboard bundle.
 
 ## Build and inspect
 
@@ -49,7 +50,7 @@ uses a different timestamp or compression.
    stean-controls@newdarwindev` says enabled/active. The enabled extension
    is reused at subsequent graphical starts. CSS-only changes may be refreshed
    by re-enabling the same extension. For a matching version 10 card with
-   unchanged JavaScript, install `shortcuts.svg` alongside `stylesheet.css`
+   unchanged JavaScript, install `shortcuts-lan.svg` alongside `stylesheet.css`
    before re-enabling. The legend requires no logout.
 4. Only after the native `ToggleWorkstation` endpoint exists, install the
    approved staged observer using the existing `controller/install.sh`

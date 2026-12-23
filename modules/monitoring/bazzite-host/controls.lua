@@ -144,7 +144,7 @@ local function shortcuts(ctx, window, toggle_available)
         label(ctx,'Next workspace',next_x+29,y+12,10,true)
         label(ctx,'Screenshot',shot_x+29,y+12,10,true)
         cairo_set_source_rgb(ctx,.72,.80,.88)
-        label(ctx,wide and 'LOCAL ONLY' or 'LOCAL',x0+span-(wide and 62 or 34),y+12,8,true)
+        label(ctx,wide and 'LAN · 8765' or 'LAN',x0+span-(wide and 62 or 34),y+12,8,true)
     end
 end
 

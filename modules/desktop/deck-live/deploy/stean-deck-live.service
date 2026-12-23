@@ -1,0 +1,34 @@
+[Unit]
+Description=Steam Deck button dashboard and paired WebSocket publisher
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=@USER@
+WorkingDirectory=/opt/stean-deck-live
+RuntimeDirectory=stean-deck-live
+RuntimeDirectoryMode=0700
+UMask=0077
+LoadCredential=identity.key:/etc/stean-deck-live/identity.key
+ExecStart=/opt/stean-deck-live/deck-live -bind @BAZZITE@:8765 -lan @LAN@ -receiver @STRIX@ -cert /etc/stean-deck-live/identity.crt -key %d/identity.key -peer /etc/stean-deck-live/peer.crt
+Restart=always
+RestartSec=2s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=@LAN@
+LockPersonality=yes
+RestrictSUIDSGID=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

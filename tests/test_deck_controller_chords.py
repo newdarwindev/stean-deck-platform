@@ -1,7 +1,10 @@
 import importlib.util
 import io
 import json
+import socket
+import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -18,6 +21,87 @@ def frame(*buttons):
     for i, bit in buttons:
         report[i] |= bit
     return deck.HEADER + b" " + report.hex(" ").encode() + b"\n"
+
+
+class ButtonFeed(unittest.TestCase):
+    def test_only_digital_deck_fields_have_lights(self):
+        # Independently exercise one report bit at a time, in wire order.
+        fields = {
+            8: "R2 L2 R1 L1 Y B X A",
+            9: "UP RIGHT LEFT DOWN VIEW STEAM MENU L5",
+            10: "R5 L_PAD R_PAD - - - L3 -",
+            11: "- - R3 - - - - -",
+            13: "- L4 R4 - - - - -",
+            14: "- - QUICK - - - - -",
+        }
+        seen = set()
+        for index in range(8, 64):
+            for bit, key in enumerate(fields.get(index, "- " * 8).split()):
+                sock = Mock()
+                publish = deck.ButtonFeed(sock)
+                report = bytearray(64)
+                report[index] = 1 << bit
+                publish(report)
+                data, flags, path = sock.sendto.call_args.args
+                expected = [] if key == "-" else [key]
+                seen.update(expected)
+                self.assertEqual(json.loads(data), {"sample": 1, "held": expected})
+                self.assertEqual((flags, path), (socket.MSG_DONTWAIT, deck.FEED))
+        self.assertEqual(len(seen), 24)
+        svg = ET.parse(ROOT / "modules/desktop/deck-live/web/deck.svg")
+        self.assertEqual({e.get("data-key") for e in svg.iter() if "data-key" in e.attrib}, seen)
+
+    def test_heartbeat_drops_motion_and_touch_and_recovers_from_send_failure(self):
+        clock = iter((0, 0.01, 0.49, 0.5, 0.6))
+        sock = Mock()
+        sock.sendto.side_effect = [FileNotFoundError, BlockingIOError, None]
+        publish = deck.ButtonFeed(sock, clock=lambda: next(clock))
+        report = bytearray(64)
+        publish(report)
+        report[13], report[10], report[48] = 0xC0, 0x18, 255
+        publish(report)
+        publish(report)
+        publish(report)
+        report[13] |= 6
+        publish(report)
+        self.assertEqual(
+            [json.loads(call.args[0]) for call in sock.sendto.call_args_list],
+            [
+                {"sample": 1, "held": []},
+                {"sample": 2, "held": []},
+                {"sample": 3, "held": ["L4", "R4"]},
+            ],
+        )
+
+    def test_monitor_and_real_private_datagrams_run_together(self):
+        with (
+            tempfile.TemporaryDirectory() as stage,
+            socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as server,
+            socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client,
+            patch.object(deck.time, "sleep"),
+        ):
+            path = str(Path(stage) / "feed")
+            server.bind(path)
+            server.settimeout(1)
+            pressed = frame((10, 1))
+            events = []
+            deck.monitor(
+                io.BytesIO(frame() + pressed * 2 + frame()),
+                self.fail,
+                self.fail,
+                self.fail,
+                events.append,
+                deck.ButtonFeed(client, path, clock=lambda: 0),
+            )
+            self.assertEqual(events, ["R5"])
+            self.assertEqual(
+                [json.loads(server.recv(1024)) for _ in range(3)],
+                [
+                    {"sample": 1, "held": []},
+                    {"sample": 2, "held": ["R5"]},
+                    {"sample": 3, "held": []},
+                ],
+            )
 
 
 class ControllerChords(unittest.TestCase):

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="382" height="116" viewBox="0 0 382 116">
   <title>Steam Deck host shortcuts</title>
-  <desc>L1 moves left and R1 moves right on Bazzite. Strix and its incoming RDP session have local capture only.</desc>
+  <desc>L1 moves left and R1 moves right on Bazzite. The LAN WebSocket carries rear-button actions to Strix and its incoming RDP session.</desc>
   <!-- Keep the bottom 20 pixels clear for the card's native Viewer exit hint. -->
   <g font-family="DejaVu Sans, sans-serif" font-size="11" fill="#edf4fc">
     <rect width="382" height="28" rx="6" fill="#192736"/>
@@ -12,7 +12,7 @@
       <text x="7" y="88" fill="#d1bcff">Strix incoming RDP</text>
     </g>
     <text x="7" y="41" fill="#b7c7d9" font-size="10" font-weight="bold">REAR BUTTONS</text>
-    <text x="375" y="41" fill="#b7c7d9" font-size="10" text-anchor="end">Local capture only</text>
+    <text x="375" y="41" fill="#b7c7d9" font-size="10" text-anchor="end">LAN WebSocket · 8765</text>
     <g fill="#203246" stroke="#5d7994">
       <rect x="133.5" y="5.5" width="24" height="17" rx="3"/>
       <rect x="260.5" y="5.5" width="24" height="17" rx="3"/>

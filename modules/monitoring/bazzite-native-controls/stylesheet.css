@@ -147,6 +147,6 @@
 /* The non-interactive legend shares the Viewer hint's allocation. This
    also works in an existing Shell session that has cached extension.js. */
 .stean-controls-card .deck-hint {
-  background-image: url("shortcuts.svg");
+  background-image: url("shortcuts-lan.svg");
   padding: 102px 0 0 4px;
 }
