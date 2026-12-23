@@ -50,7 +50,7 @@ uses a different timestamp or compression.
    stean-controls@newdarwindev` says enabled/active. The enabled extension
    is reused at subsequent graphical starts. CSS-only changes may be refreshed
    by re-enabling the same extension. For a matching version 10 card with
-   unchanged JavaScript, install `shortcuts-lan.svg` alongside `stylesheet.css`
+   unchanged JavaScript, install `shortcuts-grips.svg` alongside `stylesheet.css`
    before re-enabling. The legend requires no logout.
 4. Only after the native `ToggleWorkstation` endpoint exists, install the
    approved staged observer using the existing `controller/install.sh`

@@ -22,10 +22,10 @@ type shortcut struct {
 // Ctrl+Next is the local Xfce binding that advances the incoming desktop.
 // Print must be delivered directly on that desktop to remain unmodified.
 var shortcuts = map[string]shortcut{
-	"L4": {key: "XF86AudioNext"},
-	"L5": {key: "Print"},
-	"R4": {key: "ctrl+XF86AudioNext", needsRDP: true},
-	"R5": {key: "Print", needsRDP: true, onRDP: true},
+	"L4": {key: "Print"},
+	"L5": {key: "Print", needsRDP: true, onRDP: true},
+	"R4": {key: "XF86AudioNext"},
+	"R5": {key: "ctrl+XF86AudioNext", needsRDP: true},
 }
 
 var (

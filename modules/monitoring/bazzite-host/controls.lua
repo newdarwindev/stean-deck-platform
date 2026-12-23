@@ -126,8 +126,8 @@ local function shortcuts(ctx, window, toggle_available)
     key('R1',right,key_y,24)
 
     local rows = {
-        {'Strix', 'L4', 'L5', {.36,.87,.93}},
-        {'Strix incoming RDP', 'R4', 'R5', {.78,.69,.99}},
+        {'Strix', 'R4', 'L4', {.36,.87,.93}},
+        {'Strix incoming RDP', 'R5', 'L5', {.78,.69,.99}},
     }
     for i,row in ipairs(rows) do
         local y=row_y+(i-1)*step

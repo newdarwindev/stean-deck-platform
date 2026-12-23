@@ -79,8 +79,8 @@ The [native Controls card](modules/monitoring/bazzite-native-controls/README.md)
 
 | Destination | Next workspace | Screenshot |
 |---|---|---|
-| Strix | L4 | L5 |
-| Strix incoming RDP | R4 | R5 |
+| Strix | R4 | L4 |
+| Strix incoming RDP | R5 | L5 |
 
 With [Deck Live](modules/desktop/deck-live/README.md) installed, open `http://<bazzite-ip>:8765/` from the LAN. The animated Deck shows held buttons and the latest tap. Bazzite publishes a read-only WebSocket at `/ws`. Strix subscribes to a separate, mutually authenticated copy and acts once per new grip press. Connecting while a button is down never fires it.
 

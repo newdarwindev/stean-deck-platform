@@ -203,10 +203,10 @@ class ControllerChords(unittest.TestCase):
     def test_rear_dispatch_has_exactly_four_local_bus_messages(self):
         with patch.object(deck.subprocess, "run") as run:
             for key, target, action in [
-                ("L4", "strix", "next-workspace"),
-                ("L5", "strix", "screenshot"),
-                ("R4", "strix-incoming-rdp", "next-workspace"),
-                ("R5", "strix-incoming-rdp", "screenshot"),
+                ("L4", "strix", "screenshot"),
+                ("L5", "strix-incoming-rdp", "screenshot"),
+                ("R4", "strix", "next-workspace"),
+                ("R5", "strix-incoming-rdp", "next-workspace"),
             ]:
                 deck.capture_rear(key)
                 run.assert_called_once_with(

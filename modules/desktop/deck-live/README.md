@@ -15,10 +15,10 @@ The monitor needs no cloud service, remote fonts or scripts.
 | --- | --- | --- | --- |
 | L1 | Bazzite | Workspace left | Local GNOME workspace change on release |
 | R1 | Bazzite | Workspace right | Local GNOME workspace change on release |
-| L4 | Strix | Next workspace | `XF86AudioNext` |
-| L5 | Strix | Screenshot | `Print` |
-| R4 | Strix incoming RDP | Next workspace | `Ctrl+XF86AudioNext` on the physical Strix desktop |
-| R5 | Strix incoming RDP | Screenshot | `Print` directly on the incoming desktop |
+| R4 | Strix | Next workspace | `XF86AudioNext` |
+| L4 | Strix | Screenshot | `Print` |
+| R5 | Strix incoming RDP | Next workspace | `Ctrl+XF86AudioNext` on the physical Strix desktop |
+| L5 | Strix incoming RDP | Screenshot | `Print` directly on the incoming desktop |
 
 Quick Access + R1 still toggles the display. Quick Access + Steam still
 toggles the Workstation. The local observer continues operating independently
@@ -97,7 +97,7 @@ go run ./cmd/deck-live -socket "$preview/input.sock"
    Bind Next Track to advance a workspace, Print to the screenshot tool
    on each display, and Ctrl+Next Track on the physical desktop to the
    existing incoming-RDP workspace helper. A locked, missing or ambiguous
-   destination is skipped. R4 needs both desktops. R5 needs only one
+   destination is skipped. R5 needs both desktops. L5 needs only one
    unlocked `xrdp-sesman` desktop belonging to the listener user.
 3. Transfer only the corresponding executable to each machine. Copy the
    matching unit template and `deploy/identity.sh` alongside it. On each

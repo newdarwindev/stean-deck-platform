@@ -1,4 +1,4 @@
-"""Both desktop legends describe the same hardware, with no new click targets."""
+"""The desktop legends and live web dashboard describe the same shortcuts."""
 
 import shutil
 import subprocess
@@ -13,8 +13,28 @@ HOST = MONITORING / "bazzite-host"
 
 
 class ShortcutLegends(unittest.TestCase):
+    def test_web_lights_match_their_visible_shortcuts_and_destinations(self):
+        page = (MONITORING.parent / "desktop/deck-live/web/index.html").read_text()
+        matrix = page.split('<div class="matrix">', 1)[1].split("</section>", 1)[0]
+        rows = {}
+        for article in ET.fromstring("<div>" + matrix).findall("article"):
+            target = " ".join("".join(article.find("h3").itertext()).split())
+            rows[target] = []
+            for shortcut in article.findall("div"):
+                keycap = shortcut.find("kbd")
+                self.assertEqual(shortcut.get("data-key"), keycap.text)
+                rows[target].append((keycap.text, keycap.tail))
+        self.assertEqual(
+            rows,
+            {
+                "Bazzite": [("L1", "Workspace left"), ("R1", "Workspace right")],
+                "Strix": [("R4", "Next workspace"), ("L4", "Screenshot")],
+                "Strix incoming RDP": [("R5", "Next workspace"), ("L5", "Screenshot")],
+            },
+        )
+
     def test_native_card_keeps_the_chords_and_adds_the_matrix(self):
-        svg = ET.parse(NATIVE / "shortcuts-lan.svg")
+        svg = ET.parse(NATIVE / "shortcuts-grips.svg")
         rows = {}
         for label in svg.iter("{http://www.w3.org/2000/svg}text"):
             rows.setdefault(int(label.get("y")), []).append((int(label.get("x")), label.text))
@@ -23,11 +43,11 @@ class ShortcutLegends(unittest.TestCase):
             [
                 ["Bazzite", "L1", "Workspace left", "R1", "Workspace right"],
                 ["REAR BUTTONS", "LAN WebSocket · 8765"],
-                ["Strix", "L4", "Next workspace", "L5", "Screenshot"],
-                ["Strix incoming RDP", "R4", "Next workspace", "R5", "Screenshot"],
+                ["Strix", "R4", "Next workspace", "L4", "Screenshot"],
+                ["Strix incoming RDP", "R5", "Next workspace", "L5", "Screenshot"],
             ],
         )
-        self.assertIn('url("shortcuts-lan.svg")', (NATIVE / "stylesheet.css").read_text())
+        self.assertIn('url("shortcuts-grips.svg")', (NATIVE / "stylesheet.css").read_text())
         renderer = (NATIVE / "extension.js").read_text()
         self.assertIn("'Display','R1'", renderer)
         self.assertIn("'Workstation','STEAM'", renderer)
@@ -77,8 +97,8 @@ for _,geometry in ipairs({{464,728,12,99},{580,758,15,116}}) do
             seen[labels[1]]=table.concat(labels,'|')
         end
         assert(seen['…']:match('…|%+|STEAM|.*|…|%+|R1|.*|L1|.*|R1'))
-        assert(seen['Strix']:match('^Strix|L4|Next workspace|L5|Screenshot|LAN'))
-        assert(seen['Strix incoming RDP']:match('^Strix incoming RDP|R4|Next workspace|R5|Screenshot|LAN'))
+        assert(seen['Strix']:match('^Strix|R4|Next workspace|L4|Screenshot|LAN'))
+        assert(seen['Strix incoming RDP']:match('^Strix incoming RDP|R5|Next workspace|L5|Screenshot|LAN'))
         for y=49,limit do
             for x=20,width-20,20 do assert(not click(x,y)) end
         end

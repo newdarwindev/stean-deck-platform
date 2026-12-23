@@ -12,7 +12,7 @@ MONITORING = NATIVE.parent
 DECK = MONITORING.parent / "desktop/deck-screen"
 UUID = "stean-controls@newdarwindev"
 ARCHIVE = UUID + ".shell-extension.zip"
-EXTENSION_FILES = ("extension.js", "metadata.json", "stylesheet.css", "shortcuts-lan.svg")
+EXTENSION_FILES = ("extension.js", "metadata.json", "stylesheet.css", "shortcuts-grips.svg")
 OUTPUTS = {
     "native/panel.py": MONITORING / "bazzite-control/panel.py",
     **{

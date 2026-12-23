@@ -64,11 +64,11 @@ func TestVirtualX11(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	buttons := []string{"L4", "L5", "R4"}
+	buttons := []string{"R4", "L4", "R5"}
 	expected := []string{"0x0 XF86AudioNext", "0x0 Print", "0x0 Control_L", "0x4 XF86AudioNext"}
 	fixture := strings.NewReplacer("Display=:1\n", "Display="+display+"\n", "Display=:12\n", "Display=:60000\n").Replace(both)
 	if target == "incoming" {
-		buttons = []string{"R5"}
+		buttons = []string{"L5"}
 		expected = []string{"0x0 Print"}
 		fixture = strings.NewReplacer("Display=:1\n", "Display=:60000\n", "Display=:12\n", "Display="+display+"\n").Replace(both)
 	}

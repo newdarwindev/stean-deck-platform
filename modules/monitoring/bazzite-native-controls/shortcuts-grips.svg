@@ -23,8 +23,8 @@
     </g>
     <g text-anchor="middle" font-weight="bold">
       <text x="145" y="18">L1</text><text x="272" y="18">R1</text>
-      <text x="145" y="62">L4</text><text x="272" y="62">L5</text>
-      <text x="145" y="88">R4</text><text x="272" y="88">R5</text>
+      <text x="145" y="62">R4</text><text x="272" y="62">L4</text>
+      <text x="145" y="88">R5</text><text x="272" y="88">L5</text>
     </g>
     <text x="163" y="18">Workspace left</text><text x="290" y="18">Workspace right</text>
     <text x="163" y="62">Next workspace</text><text x="290" y="62">Screenshot</text>

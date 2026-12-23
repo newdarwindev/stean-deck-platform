@@ -21,12 +21,13 @@ L1 = (8, 0x08)  # BTN_TL
 STEAM = (9, 0x20)  # BTN_MODE
 QUICK = (14, 0x04)  # BTN_BASE
 BUMPER_STEP = {L1[1]: -1, R1[1]: 1}
-# Top grips are in the high word. Bottom grips straddle bytes 9 and 10.
+# Top grips (4) target Strix, bottom grips (5) its incoming RDP desktop.
+# Keep the physical report bits independent of the shortcut assignments.
 REAR = {
-    'L4': (13, 0x02, 'strix', 'next-workspace'),
-    'L5': (9, 0x80, 'strix', 'screenshot'),
-    'R4': (13, 0x04, 'strix-incoming-rdp', 'next-workspace'),
-    'R5': (10, 0x01, 'strix-incoming-rdp', 'screenshot'),
+    'L4': (13, 0x02, 'strix', 'screenshot'),
+    'L5': (9, 0x80, 'strix-incoming-rdp', 'screenshot'),
+    'R4': (13, 0x04, 'strix', 'next-workspace'),
+    'R5': (10, 0x01, 'strix-incoming-rdp', 'next-workspace'),
 }
 # Only the physical gamepad's digital buttons leave the observer. In particular,
 # no keyboard, axis, trackpad coordinates, device identifiers or raw HID data.

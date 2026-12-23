@@ -40,8 +40,8 @@ func fakeLogin(data string) query {
 
 func TestFourFixedDestinations(t *testing.T) {
 	for _, want := range []struct{ button, display, key string }{
-		{"L4", ":1", "XF86AudioNext"}, {"L5", ":1", "Print"},
-		{"R4", ":1", "ctrl+XF86AudioNext"}, {"R5", ":12", "Print"},
+		{"L4", ":1", "Print"}, {"L5", ":12", "Print"},
+		{"R4", ":1", "XF86AudioNext"}, {"R5", ":1", "ctrl+XF86AudioNext"},
 	} {
 		calls := 0
 		err := dispatch(t.Context(), want.button, "1000", fakeLogin(both), func(_ context.Context, display, key string) error {
@@ -57,11 +57,26 @@ func TestFourFixedDestinations(t *testing.T) {
 	}
 }
 
+func TestIndependentDestinations(t *testing.T) {
+	for _, want := range []struct{ session, button, display, key string }{
+		{localSession, "R4", ":1", "XF86AudioNext"},
+		{localSession, "L4", ":1", "Print"},
+		{remoteSession, "L5", ":12", "Print"},
+	} {
+		display, key, err := parseScreens(want.session, "1000").route(want.button)
+		if err != nil || display != want.display || key != want.key {
+			t.Errorf("%s produced %s on %s: %v", want.button, key, display, err)
+		}
+	}
+}
+
 func TestNoFallbackOrCommands(t *testing.T) {
 	type test struct{ data, key string }
 	cases := []test{
-		{localSession, "R4"}, {localSession, "R5"}, {remoteSession, "L5"}, {remoteSession, "R4"},
-		{both + "\n\n" + remoteSession, "R5"}, {both + "\n\n" + localSession, "L4"},
+		{localSession, "L5"}, {localSession, "R5"},
+		{remoteSession, "L4"}, {remoteSession, "R4"}, {remoteSession, "R5"},
+		{both + "\n\n" + remoteSession, "L5"}, {both + "\n\n" + remoteSession, "R5"},
+		{both + "\n\n" + localSession, "L4"}, {both + "\n\n" + localSession, "R4"},
 		{both, "CTRL"}, {both, "R5 --key Print"}, {both, "A"},
 	}
 	for _, pair := range [][2]string{
@@ -69,7 +84,8 @@ func TestNoFallbackOrCommands(t *testing.T) {
 		{"Class=user", "Class=manager"}, {"x11", "wayland"}, {":12", "remote:10"}, {":12", ":1;exit"},
 		{"Service=xrdp-sesman", "Service=sshd"}, {"Remote=yes", "Remote=no"},
 	} {
-		cases = append(cases, test{localSession + "\n\n" + strings.ReplaceAll(remoteSession, pair[0], pair[1]), "R5"})
+		data := localSession + "\n\n" + strings.ReplaceAll(remoteSession, pair[0], pair[1])
+		cases = append(cases, test{data, "L5"}, test{data, "R5"})
 	}
 	for _, c := range cases {
 		err := dispatch(t.Context(), c.key, "1000", fakeLogin(c.data), func(context.Context, string, string) error {
