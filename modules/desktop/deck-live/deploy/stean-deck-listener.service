@@ -1,0 +1,33 @@
+[Unit]
+Description=Paired Steam Deck grip shortcut listener for Strix
+Wants=network-online.target
+After=network-online.target systemd-logind.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=@USER@
+WorkingDirectory=/opt/stean-deck-live
+UMask=0077
+LoadCredential=identity.key:/etc/stean-deck-live/identity.key
+ExecStart=/opt/stean-deck-live/strix-listener -server @BAZZITE@:8766 -cert /etc/stean-deck-live/identity.crt -key %d/identity.key -peer /etc/stean-deck-live/peer.crt
+Restart=always
+RestartSec=2s
+NoNewPrivileges=yes
+# X11 uses the local socket directory and the desktop user's authority file.
+PrivateTmp=no
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=@BAZZITE@/32
+LockPersonality=yes
+RestrictSUIDSGID=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target
