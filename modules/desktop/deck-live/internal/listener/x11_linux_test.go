@@ -12,10 +12,9 @@ import (
 	"time"
 )
 
-// Run each destination in a fresh Xvfb with a dedicated test window. The
-// other target is deliberately unreachable, so a misroute fails the test.
+// Each role has a private window manager and no other desktop to route through.
 func TestVirtualX11(t *testing.T) {
-	for _, tool := range []string{"xvfb-run", "xauth", "xev", "stdbuf", "/usr/bin/xdotool"} {
+	for _, tool := range []string{"xvfb-run", "xauth", "xev", "stdbuf", "/usr/bin/xdotool", "xfwm4", "dbus-run-session"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip("missing " + tool)
 		}
@@ -30,8 +29,16 @@ func TestVirtualX11(t *testing.T) {
 			t.Run(role, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 				defer cancel()
-				cmd := exec.CommandContext(ctx, "xvfb-run", "-a", "-s", "-screen 0 800x600x24 -nolisten tcp", exe, "-test.run=^TestVirtualX11$", "-test.v")
-				cmd.Env = append(os.Environ(), "DECK_TEST_XVFB_TARGET="+role)
+				cmd := exec.CommandContext(ctx, "xvfb-run", "-a", "-s", "-screen 0 800x600x24 -nolisten tcp", "dbus-run-session", "--", exe, "-test.run=^TestVirtualX11$", "-test.v")
+				home := t.TempDir()
+				if err := os.Chmod(home, 0700); err != nil {
+					t.Fatal(err)
+				}
+				cmd.Env = []string{
+					"PATH=" + os.Getenv("PATH"), "DECK_TEST_XVFB_TARGET=" + role,
+					"HOME=" + home, "XDG_RUNTIME_DIR=" + home, "GDK_BACKEND=x11",
+					"NO_AT_BRIDGE=1", "GIO_USE_VFS=local",
+				}
 				output, err := cmd.CombinedOutput()
 				if err != nil {
 					t.Fatalf("%v: %s", err, output)
@@ -48,6 +55,24 @@ func TestVirtualX11(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
+	wm := exec.CommandContext(ctx, "xfwm4", "--compositor=off", "--sm-client-disable")
+	wm.Stderr = os.Stderr
+	if err := wm.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { wm.Process.Kill(); wm.Wait() }()
+	run := xdotool(display)
+	waitFor(t, func() bool {
+		_, _, err := workspace(ctx, run)
+		return err == nil
+	})
+	if _, err := run(ctx, "set_num_desktops", "3"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		current, count, err := workspace(ctx, run)
+		return err == nil && current == 0 && count == 3
+	})
 	output := filepath.Join(t.TempDir(), "window.log")
 	f, err := os.Create(output)
 	if err != nil {
@@ -64,25 +89,29 @@ func TestVirtualX11(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	buttons := []string{"R4", "L4", "R5"}
-	expected := []string{"0x0 XF86AudioNext", "0x0 Print", "0x0 Control_L", "0x4 XF86AudioNext"}
-	fixture := strings.NewReplacer("Display=:1\n", "Display="+display+"\n", "Display=:12\n", "Display=:60000\n").Replace(both)
+	printButton, moveButton := "L4", "R4"
+	expected := []string{"0x0 Print"}
+	fixture := strings.Replace(localSession, "Display=:1\n", "Display="+display+"\n", 1)
 	if target == "incoming" {
-		buttons = []string{"L5"}
-		expected = []string{"0x0 Print"}
-		fixture = strings.NewReplacer("Display=:1\n", "Display=:60000\n", "Display=:12\n", "Display="+display+"\n").Replace(both)
+		printButton, moveButton = "L5", "R5"
+		fixture = strings.Replace(remoteSession, "Display=:12\n", "Display="+display+"\n", 1)
 	}
-	for _, button := range buttons {
+	for i, button := range []string{printButton, moveButton, moveButton, moveButton} {
 		// Never send events outside this test's own display.
-		err := dispatch(ctx, button, "1000", fakeLogin(fixture), func(ctx context.Context, d, key string) error {
+		err := dispatch(ctx, button, "1000", fakeLogin(fixture), func(ctx context.Context, d, action string) error {
 			if d != display {
 				t.Fatal("wrong destination")
 			}
-			return keypress(ctx, d, key)
+			return perform(ctx, action, run)
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
+		current, count, err := workspace(ctx, run)
+		if err != nil || count != 3 || current != i%3 {
+			t.Fatalf("%s: desktop %d of %d, error %v", button, current, count, err)
+		}
+		t.Logf("%s on %s: desktop %d/%d", button, target, current+1, count)
 	}
 	var data []byte
 	waitFor(t, func() bool {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"regexp"
@@ -14,18 +15,16 @@ import (
 )
 
 type shortcut struct {
-	key      string
-	needsRDP bool
-	onRDP    bool
+	action string
+	onRDP  bool
 }
 
-// Ctrl+Next is the local Xfce binding that advances the incoming desktop.
-// Print must be delivered directly on that desktop to remain unmodified.
+// Resolve only the intended desktop. The other seat may be at the greeter.
 var shortcuts = map[string]shortcut{
-	"L4": {key: "Print"},
-	"L5": {key: "Print", needsRDP: true, onRDP: true},
-	"R4": {key: "XF86AudioNext"},
-	"R5": {key: "ctrl+XF86AudioNext", needsRDP: true},
+	"L4": {action: "screenshot"},
+	"L5": {action: "screenshot", onRDP: true},
+	"R4": {action: "next-workspace"},
+	"R5": {action: "next-workspace", onRDP: true},
 }
 
 var (
@@ -94,27 +93,82 @@ func login(ctx context.Context, args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, "/usr/bin/loginctl", args...).Output()
 }
 
-func (s screens) route(button string) (display, key string, err error) {
-	action, ok := shortcuts[button]
+func (s screens) route(button string) (display, action string, err error) {
+	binding, ok := shortcuts[button]
 	if !ok {
 		return "", "", errors.New("unknown grip")
 	}
-	if action.needsRDP && (len(s.incoming) != 1 || s.incoming[0] == "") {
-		return "", "", errors.New("no unique, unlocked incoming X11 desktop")
+	candidates, name := s.physical, "local"
+	if binding.onRDP {
+		candidates, name = s.incoming, "incoming"
 	}
-	if action.onRDP {
-		return s.incoming[0], action.key, nil
+	if len(candidates) != 1 || candidates[0] == "" {
+		return "", "", fmt.Errorf("no unique, unlocked %s X11 desktop", name)
 	}
-	if len(s.physical) != 1 || s.physical[0] == "" {
-		return "", "", errors.New("no unique, unlocked local X11 desktop")
-	}
-	return s.physical[0], action.key, nil
+	return candidates[0], binding.action, nil
 }
 
-func keypress(ctx context.Context, display, key string) error {
-	cmd := exec.CommandContext(ctx, "/usr/bin/xdotool", "key", "--clearmodifiers", "--delay", "15", key)
-	cmd.Env = append(os.Environ(), "DISPLAY="+display)
-	return cmd.Run()
+func xdotool(display string) query {
+	return func(ctx context.Context, args ...string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "/usr/bin/xdotool", args...)
+		cmd.Env = append(os.Environ(), "DISPLAY="+display)
+		return cmd.Output()
+	}
+}
+
+func workspace(ctx context.Context, run query) (int, int, error) {
+	data, err := run(ctx, "get_desktop", "get_num_desktops")
+	if err != nil {
+		return 0, 0, fmt.Errorf("read workspaces: %w", err)
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) != 2 {
+		return 0, 0, errors.New("missing workspace information")
+	}
+	current, errCurrent := strconv.Atoi(fields[0])
+	count, errCount := strconv.Atoi(fields[1])
+	if errCurrent != nil || errCount != nil || current < 0 || current >= count {
+		return 0, 0, errors.New("invalid workspace information")
+	}
+	return current, count, nil
+}
+
+func perform(ctx context.Context, action string, run query) error {
+	switch action {
+	case "screenshot":
+		_, err := run(ctx, "key", "--clearmodifiers", "--delay", "15", "Print")
+		return err
+	case "next-workspace":
+		// An XRDP keyboard may lack Next Track. Ask the selected window
+		// manager directly, even if a fullscreen app has grabbed the keys.
+		current, count, err := workspace(ctx, run)
+		if err != nil || count == 1 {
+			return err
+		}
+		target := strconv.Itoa((current + 1) % count)
+		if _, err := run(ctx, "set_desktop", target); err != nil {
+			return fmt.Errorf("switch workspace: %w", err)
+		}
+		// The window manager handles the request asynchronously. Only
+		// retry the read, never the change.
+		for range 10 {
+			data, err := run(ctx, "get_desktop")
+			if err != nil {
+				return fmt.Errorf("verify workspace: %w", err)
+			}
+			if strings.TrimSpace(string(data)) == target {
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+		return errors.New("workspace change not confirmed")
+	default:
+		return errors.New("unknown desktop action")
+	}
 }
 
 // Check resolves desktop destinations without sending any keys.
@@ -128,23 +182,28 @@ func Check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, button := range []string{"L4", "L5", "R4", "R5"} {
-		display, _, err := s.route(button)
-		if err != nil {
-			return fmt.Errorf("%s: %w", button, err)
+	var failures []error
+	for _, pair := range [][2]string{{"L4", "R4"}, {"L5", "R5"}} {
+		display, _, err := s.route(pair[1])
+		if err == nil {
+			_, _, err = workspace(ctx, xdotool(display))
 		}
-		cmd := exec.CommandContext(ctx, "/usr/bin/xdotool", "get_num_desktops")
-		cmd.Env = append(os.Environ(), "DISPLAY="+display)
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("%s desktop unavailable: %w", button, err)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s/%s: %w", pair[0], pair[1], err))
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 
 // Deliver rechecks seat, ownership, and lock state for each new grip.
 func Deliver(ctx context.Context, button string) error {
-	return dispatch(ctx, button, strconv.Itoa(os.Getuid()), login, keypress)
+	return dispatch(ctx, button, strconv.Itoa(os.Getuid()), login, func(ctx context.Context, display, action string) error {
+		if err := perform(ctx, action, xdotool(display)); err != nil {
+			return err
+		}
+		log.Printf("%s: %s dispatched on %s", button, action, display)
+		return nil
+	})
 }
 
 func dispatch(ctx context.Context, button, uid string, inspect query, send func(context.Context, string, string) error) error {
@@ -155,12 +214,12 @@ func dispatch(ctx context.Context, button, uid string, inspect query, send func(
 	if err != nil {
 		return err
 	}
-	display, key, err := s.route(button)
+	display, action, err := s.route(button)
 	if err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return send(ctx, display, key)
+	return send(ctx, display, action)
 }

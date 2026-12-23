@@ -11,13 +11,13 @@ defines the 24 digital inputs. Keyboard input, touch coordinates, analog
 positions, motion data, device serials and raw reports stay out of the feed.
 The monitor needs no cloud service, remote fonts or scripts.
 
-| Button | Destination | Action | Key delivered |
+| Button | Destination | Action | Delivery |
 | --- | --- | --- | --- |
 | L1 | Bazzite | Workspace left | Local GNOME workspace change on release |
 | R1 | Bazzite | Workspace right | Local GNOME workspace change on release |
-| R4 | Strix | Next workspace | `XF86AudioNext` |
+| R4 | Strix | Next workspace | Direct request to the local Xfce window manager |
 | L4 | Strix | Screenshot | `Print` |
-| R5 | Strix incoming RDP | Next workspace | `Ctrl+XF86AudioNext` on the physical Strix desktop |
+| R5 | Strix incoming RDP | Next workspace | Direct request to the incoming Xfce window manager |
 | L5 | Strix incoming RDP | Screenshot | `Print` directly on the incoming desktop |
 
 Quick Access + R1 still toggles the display. Quick Access + Steam still
@@ -75,9 +75,10 @@ out=$(mktemp -d)
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$out/" ./cmd/...
 ```
 
-On Linux with `xvfb-run`, `xauth`, `xev`, `stdbuf` and `xdotool`, the
-listener test also checks actual presses and releases in two isolated X
-displays. The loopback preview below starts offline until connected to an
+On Linux with `xvfb-run`, `xauth`, `xev`, `stdbuf`, `dbus-run-session`,
+`xfwm4` and `xdotool`, the listener test checks workspace transitions,
+wraparound and Print presses and releases on two isolated X displays.
+The loopback preview below starts offline until connected to an
 observer. It does not start a receiver.
 
 ```sh
@@ -93,12 +94,14 @@ go run ./cmd/deck-live -socket "$preview/input.sock"
    Its existing unprivileged process writes nonblocking Unix datagrams to
    `/run/stean-deck-live/input.sock`. Run the publisher under that same
    desktop account. No extra access to input devices is required.
-2. Strix needs systemd-logind, X11, `xdotool` and the existing Xfce shortcuts.
-   Bind Next Track to advance a workspace, Print to the screenshot tool
-   on each display, and Ctrl+Next Track on the physical desktop to the
-   existing incoming-RDP workspace helper. A locked, missing or ambiguous
-   destination is skipped. R5 needs both desktops. L5 needs only one
-   unlocked `xrdp-sesman` desktop belonging to the listener user.
+2. Strix needs systemd-logind, X11, `xdotool` and a Print screenshot
+   binding on each Xfce desktop. Each pair works independently. L4/R4
+   need an unlocked local user session on seat0. L5/R5 need an unlocked
+   incoming `xrdp-sesman` desktop belonging to the listener user. A locked,
+   missing or ambiguous destination is skipped. R4 and R5 read the selected
+   display's workspace count on each press, advance one workspace, wrap
+   from the last to the first and verify the change. Neither requires a
+   media key in the RDP keyboard map.
 3. Transfer only the corresponding executable to each machine. Copy the
    matching unit template and `deploy/identity.sh` alongside it. On each
    endpoint set `BAZZITE` to the server IPv4 address, `STRIX` to the client

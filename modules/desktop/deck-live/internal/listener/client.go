@@ -136,7 +136,7 @@ func (c *Client) once(ctx context.Context) error {
 			err = c.deliver(dispatch, button)
 			cancel()
 			if err != nil {
-				log.Printf("Skipped shortcut: %v", err)
+				log.Printf("%s shortcut unavailable: %v", button, err)
 			}
 		}
 	}
