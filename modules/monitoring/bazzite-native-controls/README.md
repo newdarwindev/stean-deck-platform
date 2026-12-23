@@ -52,7 +52,9 @@ uses a different timestamp or compression.
    by re-enabling the same extension. For a matching version 10 card with
    unchanged JavaScript, install `shortcuts-grips.svg` alongside `stylesheet.css`
    before re-enabling. The legend requires no logout.
-4. Only after the native `ToggleWorkstation` endpoint exists, install the
+4. Check that the host has `xdotool` and `python3-xlib` for the workspace
+   buttons, including the first press after a fresh Wayland login.
+   Only after the native `ToggleWorkstation` endpoint exists, install the
    approved staged observer using the existing `controller/install.sh`
    procedure. It is an operator action: it selects only the built-in
    gamepad at install time using existing native approval and preserves the
@@ -62,7 +64,9 @@ uses a different timestamp or compression.
    before any replacement. On a currently deployed host, compare the
    existing unit and prefer the scoped observer-file replacement plus restart
    of this existing service, not editing the unit.
-5. Verify the right dashboard returns through its own startup path, the two
+5. For a dedicated Chat workspace, follow the [optional Chat login setup](../../../README.md#steam-deck-host-shortcuts).
+   The controller installer leaves the choice to the desktop user.
+6. Verify the right dashboard returns through its own startup path, the two
    views remain available, and only the owner performs physical gestures.
    Start the existing Workstation through its gated Launch, if needed.
    Press/release Quick Access + Steam, wait for the 1.35-second quiet interval,

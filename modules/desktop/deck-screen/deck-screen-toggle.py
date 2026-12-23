@@ -4,11 +4,15 @@
 import json
 import logging
 import os
+import queue
+import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
 LOG = logging.getLogger(__name__)
 DISPLAY = 'org.gnome.Mutter.DisplayConfig'
@@ -121,7 +125,133 @@ def capture_rear(key):
         LOG.warning('Rear button %s captured, local bus unavailable', key)
 
 
-def workspace(direction):
+def probe_workspace():
+    """Ask Mutter where it places a new window before the first workspace change."""
+    from Xlib import X, Xatom, Xutil, display
+
+    # The short-lived child inherits only the current login's X credentials.
+    # Closing its connection also destroys the probe on timeout or failure.
+    with closing(display.Display()) as connection:
+        root = connection.screen().root
+        atom = connection.intern_atom
+        count = root.get_full_property(atom('_NET_NUMBER_OF_DESKTOPS'), Xatom.CARDINAL)
+        if not count or len(count.value) != 1:
+            raise ValueError('Missing workspace count')
+        window = root.create_window(0, 0, 1, 1, 0, X.CopyFromParent)
+        window.set_wm_hints(
+            flags=Xutil.InputHint | Xutil.StateHint, input=0, initial_state=Xutil.IconicState
+        )
+        window.change_property(atom('_NET_WM_USER_TIME'), Xatom.CARDINAL, 32, [0])
+        window.change_property(
+            atom('_NET_WM_STATE'),
+            Xatom.ATOM,
+            32,
+            [atom('_NET_WM_STATE_SKIP_TASKBAR'), atom('_NET_WM_STATE_SKIP_PAGER')],
+        )
+        desktop = atom('_NET_WM_DESKTOP')
+        window.map()
+        for _ in range(25):
+            assigned = window.get_full_property(desktop, Xatom.CARDINAL)
+            if assigned and len(assigned.value) == 1:
+                return assigned.value[0], count.value[0]
+            time.sleep(0.01)
+        raise ValueError('Mutter did not assign a workspace')
+
+
+def read_desktop(env, *extra):
+    """xdotool reports -1 and exits unsuccessfully for a missing current desktop."""
+    try:
+        return subprocess.check_output(
+            [XDO, 'get_desktop', *extra],
+            env=env,
+            text=True,
+            stderr=subprocess.PIPE,
+            timeout=2,
+        )
+    except subprocess.CalledProcessError as error:
+        if (error.output or '').strip() != '-1':
+            raise
+        return None
+
+
+def workspace_position(env):
+    # Fresh GNOME Wayland sessions can have a valid desktop count but no
+    # _NET_CURRENT_DESKTOP until the first switch. Never assume desktop 0.
+    result = read_desktop(env, 'get_num_desktops')
+    if result is None:
+        result = subprocess.check_output(
+            [sys.executable, '-IB', __file__, '--probe-workspace'],
+            env=env,
+            text=True,
+            timeout=2,
+        )
+    current, count = map(int, result.split())
+    if not 0 <= current < count:
+        raise ValueError('Invalid workspace state')
+    return current, count
+
+
+def workspace_label(env, index, count):
+    position = f'{index + 1} / {count}'
+    try:
+        output = subprocess.check_output(
+            ['/usr/bin/xprop', '-root', '-notype', '_NET_DESKTOP_NAMES'],
+            env={**env, 'LC_ALL': 'C.UTF-8'},
+            text=True,
+            timeout=0.4,
+        )
+        names = json.loads('[' + output.partition(' = ')[2] + ']')
+        if index < len(names) and isinstance(names[index], str):
+            name = ' '.join(names[index].split())[:60]
+            if name:
+                return f'{position}    {name}'
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return f'Workspace {position}'
+
+
+def show_workspaces(events, notify, glib):
+    """Keep one transient banner, independent of the HID and action threads."""
+    notice = None
+    while True:
+        try:
+            try:
+                item = events.get(timeout=1.1 if notice else None)
+            except queue.Empty:
+                notice.close()
+                notice = None
+                continue
+            if item is None:
+                return
+            title = workspace_label(*item)
+            if notice is None:
+                notice = notify.Notification.new(title, None, 'view-grid-symbolic')
+                for key in ('transient', 'suppress-sound'):
+                    notice.set_hint(key, glib.Variant('b', True))
+                notice.set_timeout(1100)
+            else:
+                notice.update(title, None, 'view-grid-symbolic')
+            notice.show()
+        except glib.Error:
+            notice = None
+
+
+def start_workspace_labels():
+    try:
+        import gi
+
+        gi.require_version('Notify', '0.7')
+        from gi.repository import GLib, Notify
+    except (ImportError, ValueError):
+        LOG.info('Workspace banners unavailable')
+        return None
+    Notify.init('Deck workspaces')
+    events = queue.SimpleQueue()
+    threading.Thread(target=show_workspaces, args=(events, Notify, GLib), daemon=True).start()
+    return events.put
+
+
+def workspace(direction, feedback=None):
     """Ask Mutter for a neighbouring desktop through XWayland, without typing into the focused app."""
     if direction not in (-1, 1):
         raise ValueError('Expected a single workspace step')
@@ -150,20 +280,28 @@ def workspace(direction):
             )
         )
         env = {name: session[name] for name in ('DISPLAY', 'XAUTHORITY')}
-        if not env['DISPLAY'].startswith(':'):
+        if not re.fullmatch(r':[0-9]+(?:\.[0-9]+)?', env['DISPLAY']) or not os.path.isabs(
+            env['XAUTHORITY']
+        ):
             raise ValueError('Expected a local XWayland display')
-        current, count = map(
-            int,
-            subprocess.check_output(
-                [XDO, 'get_desktop', 'get_num_desktops'], env=env, text=True, timeout=2
-            ).split(),
-        )
+        current, count = workspace_position(env)
         target = current + direction
-        if not (0 <= current < count and 0 <= target < count):
+        if not 0 <= target < count:
+            if feedback:
+                feedback((env, current, count))
             return
         subprocess.run([XDO, 'set_desktop', str(target)], env=env, check=True, timeout=2)
-        LOG.info('%s: Bazzite workspace %d -> %d', key, current + 1, target + 1)
-    except (KeyError, OSError, subprocess.SubprocessError, ValueError):
+        # An EWMH request is asynchronous. Check the result, never retry the tap.
+        for _ in range(10):
+            observed = read_desktop(env)
+            if observed is not None and int(observed) == target:
+                LOG.info('%s: Bazzite workspace %d -> %d', key, current + 1, target + 1)
+                if feedback:
+                    feedback((env, target, count))
+                return
+            time.sleep(0.02)
+        LOG.warning('%s: Bazzite workspace change not confirmed', key)
+    except (KeyError, OSError, subprocess.SubprocessError, TypeError, ValueError):
         LOG.warning('%s: Bazzite workspace control unavailable', key)
 
 
@@ -315,6 +453,10 @@ if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO, format='%(message)s')
     if os.geteuid() == 0:
         sys.exit('Run the listener as the desktop user')
+    if sys.argv[1:] == ['--probe-workspace']:
+        print(*probe_workspace())
+        sys.exit(0)
+    labels = start_workspace_labels()
     with (
         ThreadPoolExecutor(max_workers=1) as worker,
         socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as feed,
@@ -323,7 +465,7 @@ if __name__ == '__main__':
             sys.stdin.buffer.raw,
             lambda: worker.submit(toggle),
             toggle_once_per_interval(lambda: worker.submit(focus_workstation)),
-            lambda direction: worker.submit(workspace, direction),
+            lambda direction: worker.submit(workspace, direction, labels),
             lambda key: worker.submit(capture_rear, key),
             ButtonFeed(feed),
         )

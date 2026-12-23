@@ -1,0 +1,15 @@
+[Unit]
+Description=ChatGPT on the first Steam Deck workspace
+After=gnome-session-initialized.target
+PartOf=gnome-session.target
+ConditionFileIsExecutable=/usr/bin/chatgpt
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/chatgpt --ozone-platform=x11
+# Move only our own first visible window. Closing Chat stays effective until the next login.
+ExecStartPost=-/usr/bin/timeout 45s /usr/bin/xdotool search --sync --onlyvisible --all --limit 1 --pid ${MAINPID} --class ^chatgpt$ set_desktop_for_window 0
+Restart=no
+
+[Install]
+WantedBy=gnome-session.target

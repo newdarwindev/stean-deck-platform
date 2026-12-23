@@ -13,7 +13,7 @@ MIB = 1024**2
 SPARK = "▁▂▃▄▅▆▇█"
 
 
-TOGGLE_OBSERVER_SHA256 = "272453616385b11e59c2a4c04c1f0a3c565c880e78d743f05f44b596669de5f2"
+TOGGLE_OBSERVER_SHA256 = "bee38e03c99e13b933dc60d704d0370c16d9cefc12a22f2c988c267f55423f1a"
 
 
 def workstation_toggle_available(home=None, check=subprocess.run):

@@ -71,7 +71,7 @@ Run `TARGET_HOST=bazzite make simulate-codex` to replay four real Codex turns wi
 
 ### Steam Deck host shortcuts
 
-On Bazzite, tap **L1** or **R1** alone to move one GNOME workspace left or right. The move happens on release and stops at the outer workspace. The observer uses `xdotool` to request a desktop change through the session's local XWayland display. It skips locked sessions and leaves the focused application's keyboard alone.
+On Bazzite, tap **L1** or **R1** alone to move one GNOME workspace left or right. The move happens on release and stops at the outer workspace. The observer uses `xdotool` on the session's local XWayland display. At a fresh login, GNOME may omit `_NET_CURRENT_DESKTOP` until the first switch. In that case the observer uses `python3-xlib` to read the desktop GNOME assigns to a temporary minimized window that cannot take focus. It skips locked sessions, checks the result of each move and never types into the focused application.
 
 Hold **… (Quick Access)** and tap **R1** to toggle all active displays while the workstation keeps running. That chord cancels the workspace tap in either press order. Release **… + Steam** to show or hide the existing Workstation through the native Controls card.
 
@@ -87,6 +87,18 @@ With [Deck Live](modules/desktop/deck-live/README.md) installed, open `http://<b
 The observer keeps its local user-session D-Bus signal `dev.newdarwin.SteanDeckControls.RearButton(sss)` on `/dev/newdarwin/SteanDeckControls`. The fields are the button, destination (`strix` or `strix-incoming-rdp`) and action (`next-workspace` or `screenshot`). Local shortcuts still work with Deck Live stopped.
 
 Run `bash modules/desktop/deck-screen/install.sh` as the desktop user to install the observer. The service opens the built-in gamepad's kernel HID debug stream and drops privileges. This also works in desktop mouse mode, where the joystick event device can be silent. Keep the dashboard's observer fingerprint in sync with the deployed script.
+
+For the three-workspace layout, use **Chat → Controls → Strix console**. A brief, silent GNOME banner shows the workspace name and position, including at the outer edges. It uses Python GI, libnotify and `xprop`. Switching still works without notifications.
+
+With ChatGPT closed, Chat and Controls can show the same desktop. To start the installed ChatGPT app on workspace 1 at each GNOME login, run these commands as the desktop user.
+
+```sh
+install -Dm644 modules/desktop/deck-screen/stean-deck-chat.service ~/.config/systemd/user/stean-deck-chat.service
+systemctl --user daemon-reload
+systemctl --user enable --now stean-deck-chat.service
+```
+
+The unit places only the launched app's own ChatGPT window and leaves other windows alone. Closing Chat keeps it closed for the rest of the login. To stop future launches, run `systemctl --user disable stean-deck-chat.service`.
 
 Check transitions with `journalctl -u deck-screen-toggle.service -n 10`. Disable all of these bindings with `sudo systemctl disable --now deck-screen-toggle.service`.
 

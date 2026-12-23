@@ -24,7 +24,10 @@ OUTPUTS = {
     },
     **{
         f"controller/{name}": DECK / name
-        for name in ("install.sh", "deck-screen-toggle.py", "deck-screen-toggle.service.in")
+        for name in (
+            "install.sh", "deck-screen-toggle.py", "deck-screen-toggle.service.in",
+            "stean-deck-chat.service",
+        )
     },
 }
 EXECUTABLES = {"controller/install.sh", "controller/deck-screen-toggle.py"}

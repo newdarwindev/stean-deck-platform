@@ -1,12 +1,16 @@
 import importlib.util
 import io
 import json
+import queue
 import socket
+import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from unittest.mock import Mock, patch
+from types import SimpleNamespace
+from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 source = ROOT / "modules/desktop/deck-screen/deck-screen-toggle.py"
@@ -237,11 +241,15 @@ class ControllerChords(unittest.TestCase):
                 patch.object(
                     deck.subprocess,
                     "check_output",
-                    side_effect=["b false", session, f"{current}\n{count}\n"],
+                    side_effect=["b false", session, f"{current}\n{count}\n", str(target)],
                 ),
                 patch.object(deck.subprocess, "run") as run,
             ):
-                deck.workspace(direction)
+                feedback = Mock()
+                deck.workspace(direction, feedback)
+                feedback.assert_called_once_with(
+                    (display, current if target is None else target, count)
+                )
                 if target is None:
                     run.assert_not_called()
                 else:
@@ -252,16 +260,104 @@ class ControllerChords(unittest.TestCase):
                         timeout=2,
                     )
 
+    def test_fresh_xwayland_uses_the_actual_workspace_even_when_it_is_not_zero(self):
+        display = {"DISPLAY": ":0", "XAUTHORITY": "/run/user/1000/.mutter-Xwaylandauth.test"}
+        session = json.dumps({**display, "UNRELATED": "ignore"})
+        missing = subprocess.CalledProcessError(1, [deck.XDO], output="-1\n")
+        for current, direction, target in [(0, 1, 1), (1, -1, 0), (2, -1, 1), (0, -1, None)]:
+            with (
+                patch.object(
+                    deck.subprocess,
+                    "check_output",
+                    side_effect=["b false", session, missing, f"{current} 3", str(target)],
+                ) as read,
+                patch.object(deck.subprocess, "run") as run,
+            ):
+                deck.workspace(direction)
+                probe = read.call_args_list[3]
+                self.assertEqual(
+                    probe.args[0], [sys.executable, "-IB", str(source), "--probe-workspace"]
+                )
+                self.assertEqual(probe.kwargs["env"], display)
+                if target is None:
+                    run.assert_not_called()
+                else:
+                    run.assert_called_once_with(
+                        [deck.XDO, "set_desktop", str(target)], env=display, check=True, timeout=2
+                    )
+                    self.assertEqual(read.call_args.args[0], [deck.XDO, "get_desktop"])
+
+    def test_unknown_workspace_never_defaults_to_zero(self):
+        session = json.dumps({"DISPLAY": ":0", "XAUTHORITY": "/run/user/1000/auth"})
+        missing = subprocess.CalledProcessError(1, [deck.XDO], output="-1\n")
+        for reply in [
+            [subprocess.CalledProcessError(1, [deck.XDO], output="")],
+            [missing, subprocess.TimeoutExpired(["probe"], 1)],
+            [missing, "-1 3"],
+            [missing, "3 3"],
+            [missing, "no workspace"],
+            ["0 0"],
+        ]:
+            with (
+                patch.object(
+                    deck.subprocess, "check_output", side_effect=["b false", session, *reply]
+                ),
+                patch.object(deck.subprocess, "run") as run,
+                self.assertLogs(level="WARNING"),
+            ):
+                deck.workspace(1)
+                run.assert_not_called()
+
+    def test_workspace_verifies_the_change_without_sending_a_second_step(self):
+        session = json.dumps({"DISPLAY": ":0", "XAUTHORITY": "/run/user/1000/auth"})
+        with (
+            patch.object(
+                deck.subprocess,
+                "check_output",
+                side_effect=[
+                    "b false",
+                    session,
+                    "0 3",
+                    subprocess.CalledProcessError(1, [deck.XDO], output="-1\n"),
+                    "0",
+                    "1",
+                ],
+            ),
+            patch.object(deck.subprocess, "run") as run,
+            patch.object(deck.time, "sleep"),
+            self.assertLogs(level="INFO") as logs,
+        ):
+            deck.workspace(1)
+            self.assertIn("workspace 1 -> 2", logs.output[-1])
+            self.assertEqual(run.call_count, 1)
+        with (
+            patch.object(
+                deck.subprocess,
+                "check_output",
+                side_effect=["b false", session, "0 3"] + ["0"] * 30,
+            ),
+            patch.object(deck.subprocess, "run") as run,
+            patch.object(deck.time, "sleep"),
+            self.assertLogs(level="WARNING") as logs,
+        ):
+            feedback = Mock()
+            deck.workspace(1, feedback)
+            feedback.assert_not_called()
+            self.assertIn("not confirmed", logs.output[-1])
+            self.assertEqual(run.call_count, 1)
+
     def test_locked_or_missing_desktop_does_not_send_an_action(self):
         with patch.object(deck.subprocess, "run") as run:
             with patch.object(deck.subprocess, "check_output", return_value="b true") as read:
-                deck.workspace(1)
+                deck.workspace(1, self.fail)
                 self.assertEqual(read.call_count, 1)
             for bad in [
                 OSError(),
                 "{}",
                 "invalid",
                 '{"DISPLAY":"remote:0","XAUTHORITY":"/dev/null"}',
+                '{"DISPLAY":":bad","XAUTHORITY":"/dev/null"}',
+                '{"DISPLAY":":0","XAUTHORITY":"relative"}',
             ]:
                 with (
                     patch.object(deck.subprocess, "check_output", side_effect=["b false", bad]),
@@ -305,3 +401,97 @@ class ControllerChords(unittest.TestCase):
         for i in range(8):
             dispatch()
             self.assertEqual(len(events), 1 if i < 5 else 2 if i < 7 else 3)
+
+
+class WorkspaceProbe(unittest.TestCase):
+    def setUp(self):
+        xlib = Mock()
+        xlib.Xutil.InputHint = 1
+        xlib.Xutil.StateHint = 2
+        xlib.Xutil.IconicState = 3
+        self.connection = xlib.display.Display.return_value
+        self.connection.intern_atom.side_effect = lambda name: name
+        self.root = self.connection.screen.return_value.root
+        self.root.get_full_property.return_value = SimpleNamespace(value=[3])
+        self.window = self.root.create_window.return_value
+        self.enterContext(patch.dict(sys.modules, {"Xlib": xlib}))
+        self.enterContext(patch.object(deck.time, "sleep"))
+
+    def test_probe_is_iconified_unfocused_and_disconnected(self):
+        self.window.get_full_property.side_effect = [None, SimpleNamespace(value=[2])]
+        self.assertEqual(deck.probe_workspace(), (2, 3))
+        self.window.set_wm_hints.assert_called_once_with(flags=3, input=0, initial_state=3)
+        self.assertEqual(self.window.change_property.call_args_list[0].args[-1], [0])
+        self.assertEqual(
+            self.window.change_property.call_args_list[1].args[-1],
+            ["_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER"],
+        )
+        self.root.change_property.assert_not_called()
+        self.connection.close.assert_called_once()
+
+    def test_probe_leaves_no_window_if_the_wm_does_not_reply(self):
+        self.window.get_full_property.return_value = None
+        with self.assertRaisesRegex(ValueError, "did not assign"):
+            deck.probe_workspace()
+        self.connection.close.assert_called_once()
+
+    def test_probe_rejects_missing_workspace_count(self):
+        self.root.get_full_property.return_value = None
+        with self.assertRaisesRegex(ValueError, "count"):
+            deck.probe_workspace()
+        self.root.create_window.assert_not_called()
+        self.connection.close.assert_called_once()
+
+
+class WorkspaceLabels(unittest.TestCase):
+    def test_optional_notifications_do_not_gate_input(self):
+        with patch.dict(sys.modules, {"gi": None}):
+            self.assertIsNone(deck.start_workspace_labels())
+        gi, repository = Mock(), Mock()
+        with (
+            patch.dict(sys.modules, {"gi": gi, "gi.repository": repository}),
+            patch.object(deck.threading, "Thread") as thread,
+        ):
+            send = deck.start_workspace_labels()
+            thread.return_value.start.assert_called_once()
+            self.assertTrue(thread.call_args.kwargs["daemon"])
+            item = ({"DISPLAY": ":1"}, 0, 3)
+            send(item)
+            self.assertEqual(thread.call_args.kwargs["args"][0].get_nowait(), item)
+
+    def test_name_source_missing_or_invalid_still_shows_position(self):
+        for reply in [OSError(), "missing", '_NET_DESKTOP_NAMES = "first", 42', 'names = "only"']:
+            with patch.object(deck.subprocess, "check_output", side_effect=[reply]):
+                self.assertEqual(deck.workspace_label({}, 1, 3), "Workspace 2 / 3")
+
+    def test_repeated_steps_replace_one_silent_banner_and_close_it(self):
+        notices = Mock()
+        notice = notices.Notification.new.return_value
+        glib = SimpleNamespace(Variant=lambda kind, value: (kind, value), Error=RuntimeError)
+        events = Mock()
+        events.get.side_effect = [({}, 0, 3), ({}, 1, 3), queue.Empty, None]
+        with patch.object(
+            deck.subprocess,
+            "check_output",
+            return_value='_NET_DESKTOP_NAMES = "💬 chat", "🎛 controls", "Strix console"',
+        ):
+            deck.show_workspaces(events, notices, glib)
+        notices.Notification.new.assert_called_once_with(
+            "1 / 3    💬 chat", None, "view-grid-symbolic"
+        )
+        notice.update.assert_called_once_with("2 / 3    🎛 controls", None, "view-grid-symbolic")
+        self.assertEqual(notice.show.call_count, 2)
+        notice.set_hint.assert_has_calls(
+            [call("transient", ("b", True)), call("suppress-sound", ("b", True))]
+        )
+        notice.close.assert_called_once()
+
+    def test_missing_notification_service_does_not_stop_later_labels(self):
+        notices = Mock()
+        notices.Notification.new.return_value.show.side_effect = [RuntimeError(), None]
+        glib = SimpleNamespace(Variant=Mock(), Error=RuntimeError)
+        events = Mock()
+        events.get.side_effect = [({}, 0, 3), ({}, 1, 3), None]
+        with patch.object(deck, "workspace_label", return_value="Workspace"):
+            deck.show_workspaces(events, notices, glib)
+        self.assertEqual(notices.Notification.new.call_count, 2)

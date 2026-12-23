@@ -3,9 +3,10 @@
 import importlib.util
 import io
 import json
-from pathlib import Path
+import shlex
 import tempfile
 import unittest
+from pathlib import Path
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +18,21 @@ SPEC.loader.exec_module(bundle)
 
 
 class BazziteNativeBundle(unittest.TestCase):
+    def test_optional_chat_login_targets_only_the_launched_window(self):
+        unit = bundle.bundle()["controller/stean-deck-chat.service"].decode()
+        fields = dict(line.split("=", 1) for line in unit.splitlines() if "=" in line)
+        self.assertEqual(fields["PartOf"], "gnome-session.target")
+        self.assertEqual(fields["WantedBy"], "gnome-session.target")
+        self.assertEqual(fields["Restart"], "no")
+        self.assertEqual(fields["ExecStart"], "/usr/bin/chatgpt --ozone-platform=x11")
+        post = shlex.split(fields["ExecStartPost"])
+        self.assertIn("--all", post)
+        self.assertIn("--onlyvisible", post)
+        self.assertEqual(post[post.index("--pid") + 1], "${MAINPID}")
+        self.assertEqual(post[post.index("--class") + 1], "^chatgpt$")
+        self.assertEqual(post[-2:], ["set_desktop_for_window", "0"])
+        self.assertNotIn("stean-deck-chat", bundle.bundle()["controller/install.sh"].decode())
+
     def test_clean_staging_reproduces_every_member_without_host_paths(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -7,6 +7,10 @@ if (( EUID == 0 )) || [[ ! $desktop_home =~ ^/[a-zA-Z0-9_./-]+$ ]]; then
     echo "Run as the desktop user with a standard home directory." >&2
     exit 1
 fi
+if [[ ! -x /usr/bin/xdotool ]] || ! /usr/bin/python3 -IB -c 'from Xlib import X, Xatom, Xutil, display'; then
+    echo "Bazzite workspace controls need xdotool and python3-xlib." >&2
+    exit 1
+fi
 
 # Select the physical gamepad interface. The virtual hidraw client has no serial.
 serial=
