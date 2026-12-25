@@ -8,6 +8,8 @@ import select
 import socket
 import subprocess
 import sys
+import termios
+import time
 from pathlib import Path
 
 READY = {"clear", "auth"}
@@ -126,10 +128,20 @@ def confirm(ack):
         f"\nType {phrase} within 45 seconds to continue. Press Enter to cancel.",
         flush=True,
     )
+    # Only input received after the prompt is visible may confirm this request.
+    fd = sys.stdin.fileno()
+    termios.tcflush(fd, termios.TCIFLUSH)
+    deadline = time.monotonic() + 45
     ack("confirm")
+    remaining = deadline - time.monotonic()
+    # Read one terminal record. A partial line (e.g. Ctrl-D) must cancel
+    # instead of making readline wait past the deadline for a newline.
+    expected = (phrase + "\n").encode("ascii")
     if (
-        not select.select([sys.stdin], [], [], 45)[0]
-        or sys.stdin.readline() != phrase + "\n"
+        remaining <= 0
+        or not select.select([sys.stdin], [], [], remaining)[0]
+        or os.read(fd, len(expected)) != expected
+        or time.monotonic() >= deadline
     ):
         print("Cancelled.")
         return

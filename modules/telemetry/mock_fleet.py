@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import termios
 from pathlib import Path
 
 import mock_display
@@ -59,6 +60,7 @@ FAILURES = (
     configparser.Error,
     subprocess.SubprocessError,
     imaplib.IMAP4.error,
+    termios.error,
 )
 
 
@@ -94,7 +96,11 @@ def result(key, output):
     prefix = f"STEAN-FLEET {key} right "
     if not valid(key) or not output.startswith(prefix):
         return ERROR
-    state = output[len(prefix) :]
+    return _state_reply(key, output[len(prefix) :]) or ERROR
+
+
+def _state_reply(key, state):
+    """Return a reply only for a status allowed for this command."""
     if state == "unavailable":
         if key.startswith("mail-"):
             return "Inbox unavailable. Check the RIGHT account, desktop and mail connection."
@@ -115,11 +121,13 @@ def result(key, output):
             and (not key.startswith("mail-read-") or key[10:] == state[7:])
         ):
             return f"Opened UID {state[7:]} on RIGHT. Press q to close. Read flags are unchanged."
-    elif state in STATES and (
-        key == "shutdown-request" or state not in ("confirm", "pending")
-    ):
+    elif state in STATES:
+        if key == "shutdown-check" and state in ("confirm", "pending"):
+            return None
+        if key == "shutdown-request" and state in mock_shutdown.READY:
+            return None
         return STATES[state]
-    return ERROR
+    return None
 
 
 def execute(key):
@@ -145,6 +153,8 @@ def console(key, ticket):
     notice = base / ticket
 
     def ack(state):
+        if _state_reply(key, state) is None:
+            state = "unavailable"
         tmp = notice.with_suffix(".tmp")
         tmp.write_text(state, encoding="ascii")
         tmp.replace(notice)
@@ -183,6 +193,9 @@ def main(args):
         try:
             state = execute(key)
         except FAILURES:
+            state = "unavailable"
+        # Tool stdout is recorded before the provider can validate the receipt.
+        if _state_reply(key, state) is None:
             state = "unavailable"
         print(f"STEAN-FLEET {key} right {state}")
         return

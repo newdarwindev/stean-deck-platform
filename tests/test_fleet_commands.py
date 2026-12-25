@@ -12,12 +12,13 @@ from email.message import EmailMessage
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-BASE = Path(__file__).resolve().parents[1] / "modules/telemetry"
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/telemetry"))
 import mock_fleet as fleet
 import mock_llm as llm
 import mock_mail as mail
 import mock_shutdown as power
+
+BASE = Path(fleet.__file__).resolve().parent
 
 
 class CommandTests(unittest.TestCase):
@@ -121,11 +122,36 @@ class CommandTests(unittest.TestCase):
             ("mail-inbox", "listed 11"),
             ("mail-latest", "listed 1"),
             ("shutdown-check", "confirm"),
+            ("shutdown-request", "clear"),
             ("shutdown-request", "powered-off"),
         ):
             self.assertEqual(
                 fleet.result(key, f"STEAN-FLEET {key} right {forged}"), fleet.ERROR
             )
+
+    def test_only_valid_receipts_reach_tool_stdout(self):
+        with (
+            patch.object(fleet.os, "umask"),
+            patch.object(power, "guest"),
+            patch.object(power, "check", return_value="clear"),
+            patch.object(fleet.mock_display, "desktop_request") as desktop,
+        ):
+            for key, state, expected in (
+                ("mail-read-2", "opened 2", "opened 2"),
+                ("mail-read-2", "opened 3", "unavailable"),
+                ("mail-inbox", "listed 1\nprivate text", "unavailable"),
+                ("shutdown-request", "confirm", "confirm"),
+                ("shutdown-request", "confirm\nprivate text", "unavailable"),
+            ):
+                desktop.return_value = state
+                with (
+                    self.subTest(state=state),
+                    contextlib.redirect_stdout(io.StringIO()) as output,
+                ):
+                    fleet.main([key])
+                    self.assertEqual(
+                        output.getvalue(), f"STEAN-FLEET {key} right {expected}\n"
+                    )
 
     def test_command_execution_and_unavailable_account(self):
         with (
@@ -211,6 +237,10 @@ class CommandTests(unittest.TestCase):
             read.return_value = ("empty", "")
             fleet.console("mail-inbox", ticket)
             self.assertEqual((Path(work) / ticket).read_text(), "empty")
+            read.return_value = ("empty\nprivate text", "")
+            fleet.console("mail-inbox", ticket)
+            self.assertEqual((Path(work) / ticket).read_text(), "unavailable")
+            (Path(work) / ticket).unlink()
             read.side_effect = OSError("private")
             fleet.console("mail-latest", ticket)
             self.assertEqual((Path(work) / ticket).read_text(), "unavailable")
@@ -491,6 +521,7 @@ class PowerTests(unittest.TestCase):
         for typed, ready, states, expected in (
             ("", True, ["clear"], False),
             ("\n", True, ["auth"], False),
+            (right_line.rstrip(), True, ["clear"], False),
             ("POWER OFF other-right\n", True, ["clear"], False),
             (right_line, False, ["clear"], False),
             (right_line, True, ["inhibited"], False),
@@ -510,6 +541,9 @@ class PowerTests(unittest.TestCase):
                 ) as run,
                 patch.object(power.sys, "stdin") as stdin,
                 patch.object(power.sys, "stdout") as stdout,
+                patch.object(power.termios, "tcflush") as flush,
+                patch.object(power.time, "monotonic", return_value=100),
+                patch.object(power.os, "read", return_value=typed.encode()) as read,
                 patch.object(
                     power.select,
                     "select",
@@ -517,13 +551,30 @@ class PowerTests(unittest.TestCase):
                 ) as wait,
             ):
                 stdin.isatty.return_value = stdout.isatty.return_value = True
-                stdin.readline.return_value = typed
+                stdin.fileno.return_value = 12
                 ack = Mock()
+                order = Mock()
+                order.attach_mock(stdout.flush, "prompt")
+                order.attach_mock(flush, "discard")
+                order.attach_mock(ack, "ack")
                 power.confirm(ack)
                 if states[0] in power.READY:
+                    order.assert_has_calls(
+                        [
+                            call.prompt(),
+                            call.discard(12, power.termios.TCIFLUSH),
+                            call.ack("confirm"),
+                        ]
+                    )
+                    flush.assert_called_once_with(12, power.termios.TCIFLUSH)
                     ack.assert_called_once_with("confirm")
                     wait.assert_called_once_with([stdin], [], [], 45)
+                    if ready:
+                        read.assert_called_once_with(12, len(right_line))
+                    else:
+                        read.assert_not_called()
                 else:
+                    flush.assert_not_called()
                     ack.assert_called_once_with(states[0])
                     wait.assert_not_called()
                 if expected:
@@ -537,6 +588,25 @@ class PowerTests(unittest.TestCase):
             stdin.isatty.return_value = False
             with self.assertRaises(ValueError):
                 power.confirm(Mock())
+
+    def test_confirmation_deadline_includes_receipt_and_terminal_read(self):
+        with (
+            patch.object(power, "guest", return_value="demo-right"),
+            patch.object(power, "check", return_value="clear") as check,
+            patch.object(power.subprocess, "run") as run,
+            patch.object(power.sys, "stdin") as stdin,
+            patch.object(power.sys, "stdout"),
+            patch.object(power.termios, "tcflush"),
+            patch.object(power.time, "monotonic", side_effect=[100, 102, 146]),
+            patch.object(
+                power.select, "select", return_value=([stdin], [], [])
+            ) as wait,
+            patch.object(power.os, "read", return_value=b"POWER OFF demo-right\n"),
+        ):
+            power.confirm(Mock())
+            wait.assert_called_once_with([stdin], [], [], 43)
+            check.assert_called_once()
+            run.assert_not_called()
 
     def test_unknown_system_state_never_starts_confirmation(self):
         with (
