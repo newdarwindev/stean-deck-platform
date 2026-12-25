@@ -18,6 +18,23 @@ A monitoring workstation for Strix and Bazzite. One viewer presents two live RDP
 | Right · Kali | 2,304 MiB | K3s, Docker, rootless Podman, two nested QEMU jobs and the terminal monitoring dashboard |
 | Kiosk · Ubuntu | 1,024 MiB | Xfce/xrdp, reachable from left on the private switch |
 
+## Mail and shutdown on the RIGHT guest
+
+In the RIGHT Workbench, enter `.mail` or `.shutdown` for help. These live commands use the existing operator session. They have no controller shortcuts.
+
+| Command | Result |
+| --- | --- |
+| `.mail status` | Total and unread counts for INBOX |
+| `.mail inbox`, `.mail unread` | Up to ten recent headers with message UIDs |
+| `.mail read 42` | Plain text of the message with UID 42 |
+| `.mail latest`, `.mail lifecycle` | Newest message in the inbox or on the Lifecycle list |
+| `.shutdown check` | Checks system inhibitors, renderers, long-running CPU use, load and power-off permission |
+| `.shutdown request` | Opens a confirmation prompt on that guest's desktop if the checks pass |
+
+Mail requires the guest's existing SOUL account, a private aerc profile and the local mail CA. The reader connects over verified IMAPS, selects INBOX read-only and uses BODY.PEEK. Message text stays in a guest terminal outside Codex history and tracing. Press **q** to close. Use your mail client for attachments, HTML-only messages and bodies over 128 KiB. Mail cannot trigger a command.
+
+**Save work before requesting shutdown.** The checks can miss background jobs. Cancel if a render or another long task is running. Press **Enter** to cancel or let the prompt expire after 45 seconds. To proceed, type the exact phrase shown in the guest terminal. The guest checks for blockers again and asks the operating system for a normal power-off. System authentication may still be required. The command never targets the parent or another guest.
+
 ## Launch on Strix
 
 Use the existing Mac SSH alias and the [Strix profile](profiles/strix.json). The registered installation uses a dedicated data volume on a Kali KVM host. The Mac supplies code and commands. Strix runs all four guests, accepts mouse, keyboard and controller input, and plays the sound.

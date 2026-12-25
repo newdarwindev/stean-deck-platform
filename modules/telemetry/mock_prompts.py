@@ -1,14 +1,15 @@
 """Offline fixture directory. Only exact, single-line dot commands are special."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
-import re
 
+import mock_fleet
+import mock_speech
 from mock_dash import ACTIONS
+from mock_display import CONTROLLED, CONTROLS
 from mock_langfuse import REPORTS
 from mock_sources import entries, render
-import mock_speech
-from mock_display import CONTROLLED, CONTROLS
 
 ROOT = Path(__file__).with_name("fixtures")
 GREETINGS = (ROOT / "hi.txt").read_text(encoding="utf-8").splitlines()
@@ -82,6 +83,7 @@ def directory(books, full=False):
     count = sum(len(book) for book in books.values())
     parts = [
         f"**Stean Deck · {count} fixtures**",
+        mock_fleet.HINT,
         "Enter `.family list` for descriptions or `.family name` to select one. Try `.dash status`. Open `..pdf`, `..html` or `...` for both. Append ` exit` to close a guide or modal family.",
         table(
             ["Family", "Count", "Synopsis"],
@@ -141,15 +143,18 @@ def direct_reply(prompts, cards):
     if not prompts:
         return None
     prompt = prompts[-1].strip()
+    if request := mock_fleet.parse(prompt):
+        return request
     if HI.fullmatch(prompt):
         cursor = sum(bool(HI.fullmatch(p.strip())) for p in prompts[:-1])
         i = cursor % len(GREETINGS)
         return {"id": f"hi-{i + 1}", "reply": GREETINGS[i]}
-    if prompt.lower().startswith(".tts"):
-        if request := mock_speech.parse(prompt):
-            return request
+    if prompt.lower().startswith(".tts") and (request := mock_speech.parse(prompt)):
+        return request
     close = re.fullmatch(
-        r"(\.\.pdf|\.\.html|\.\.\.|\.\.|\.guide)[ \t]+exit", prompt, re.ASCII | re.I
+        r"(\.\.pdf|\.\.html|\.\.\.|\.\.|\.guide)[ \t]+exit",
+        prompt,
+        re.ASCII | re.IGNORECASE,
     )
     if close:
         fmt = {"..pdf": "pdf", "..html": "html"}.get(close[1].lower(), "both")
@@ -159,12 +164,14 @@ def direct_reply(prompts, cards):
         view = {"..pdf": "pdf", "..html": "html", "...": "both"}[prompt]
         return {"id": "guide-" + view, "display": "guide-" + view}
     variant = re.fullmatch(
-        r"\.ss[ \t]+([a-z0-9-]+)[ \t]+([123])", prompt, re.ASCII | re.I
+        r"\.ss[ \t]+([a-z0-9-]+)[ \t]+([123])", prompt, re.ASCII | re.IGNORECASE
     )
     if variant and variant[1].lower() in catalog().get("ss", {}):
         key = "ss-" + variant[1].lower() + "-" + variant[2]
         return {"id": key, "display": key}
-    prompt = re.sub(r"^\.mlab(?=[ \t]|$)", ".mlabs", prompt, flags=re.I | re.ASCII)
+    prompt = re.sub(
+        r"^\.mlab(?=[ \t]|$)", ".mlabs", prompt, flags=re.IGNORECASE | re.ASCII
+    )
     if prompt.lower() in (".spindle", ".mlabs"):
         prompt += " home"
     if prompt in ("..", ".. list", ".. all"):
@@ -175,7 +182,9 @@ def direct_reply(prompts, cards):
         }
     if not prompt.startswith("."):
         return None
-    match = re.fullmatch(r"\.([a-z]+)(?:[ \t]+([a-z0-9-]+))?", prompt, re.ASCII | re.I)
+    match = re.fullmatch(
+        r"\.([a-z]+)(?:[ \t]+([a-z0-9-]+))?", prompt, re.ASCII | re.IGNORECASE
+    )
     books = contents(cards)
     if not match or match[1].lower() not in books:
         return {
