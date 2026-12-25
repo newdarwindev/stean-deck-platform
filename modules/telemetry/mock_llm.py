@@ -1,21 +1,22 @@
 """Replay a tool call and its follow-up through the loopback Responses API."""
 
-from hashlib import sha256
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
 import re
 import shlex
 import socket
 import sys
 import uuid
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from mock_prompts import direct_reply
 import mock_dash
+import mock_display
+import mock_fleet
 import mock_langfuse
 import mock_speech
-import mock_display
+from mock_prompts import direct_reply
 
 ADDRESS = ("127.0.0.1", 17601)
 MODEL = "gpt-5.5"
@@ -44,7 +45,11 @@ def content_text(content):
 def tool_arguments(fixture_id):
     family, _, name = fixture_id.partition("-")
     live = {"dash": mock_dash.ACTIONS, "langfuse": mock_langfuse.REPORTS}
-    if family in mock_display.FAMILIES and fixture_id not in FIXTURES:
+    if family in ("mail", "shutdown"):
+        if not mock_fleet.valid(fixture_id):
+            raise ValueError("Unknown guest command")
+        script = Path(__file__).with_name("mock_fleet.py").resolve()
+    elif family in mock_display.FAMILIES and fixture_id not in FIXTURES:
         mock_display.parse(fixture_id)
         script = Path(__file__).with_name("mock_display.py").resolve()
     elif family in live and name in live[family]:
@@ -54,7 +59,7 @@ def tool_arguments(fixture_id):
         script = Path(__file__).with_name("mock_tool.py").resolve()
     return {
         "cmd": shlex.join((sys.executable, str(script), fixture_id)),
-        "yield_time_ms": 10000,
+        "yield_time_ms": {"mail": 55000, "shutdown": 35000}.get(family, 10000),
         "max_output_tokens": 3000,
     }
 
@@ -68,7 +73,11 @@ def tool_output(text):
 
 def live_turn(direct, result, ordinal):
     role = socket.gethostname().partition(".")[0]
-    if "display" in direct:
+    if "fleet" in direct:
+        name = direct["fleet"]
+        label = "Guest mail and power controls require RIGHT"
+        allowed = role == "right"
+    elif "display" in direct:
         name = direct["display"]
         label = mock_display.title(name)
         allowed = role in ("left", "right")
@@ -98,6 +107,8 @@ def live_turn(direct, result, ordinal):
     if result.get("call_id") != call_id:
         raise ValueError("View call ID does not match")
     output = tool_output(content_text(result.get("output")))
+    if "fleet" in direct:
+        return {**direct, "reply": mock_fleet.result(name, output)}, call_id, "reply"
     if "display" in direct:
         return (
             {**direct, "reply": mock_display.message(name, role, output)},
@@ -139,7 +150,7 @@ def turn_request(items):
     direct = direct_reply(prompts, FIXTURES)
     if direct and "card" in direct:
         prompt = "[stean:" + direct["card"] + "]"
-    elif direct and any(k in direct for k in ("dash", "langfuse", "display")):
+    elif direct and any(k in direct for k in ("dash", "langfuse", "display", "fleet")):
         return live_turn(direct, result, len(prompts))
     elif direct:
         if result is not None:

@@ -1,9 +1,7 @@
 """Run a named fixture on the operator's current Xfce workspace."""
 
-from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import os
-from pathlib import Path
 import re
 import shlex
 import socket
@@ -13,11 +11,13 @@ import tempfile
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import mock_sites
+from fixtures import arcade
 from mock_dash import local_display
 from mock_sources import ROOT, entries, render, source
-from fixtures import arcade
 
 GUIDES = {"pdf": "PDF", "html": "HTML", "both": "PDF and HTML"}
 GUIDE_ROOT = Path("/opt/stean/guide")
@@ -316,10 +316,10 @@ def dialog(key, error=False):
     import gi
 
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk, GLib
+    from gi.repository import GLib, Gtk
 
     sys.path.insert(0, str(ROOT.parents[1] / "monitoring"))
-    from design import style, label
+    from design import label, style
 
     win = Gtk.Window(
         title="Stean Deck · " + ("Launch notice" if error else "Preparing")
@@ -620,6 +620,11 @@ def request(key):
             if states == ["focused"] * 2
             else "opened"
         )
+    return desktop_request(key, Path(__file__).resolve())
+
+
+def desktop_request(key, script, *, timeout=6):
+    """Launch a validated desktop operation and wait for a content-free receipt."""
     env = local_display()
     ticket = uuid.uuid4().hex
     env.update(
@@ -636,7 +641,7 @@ def request(key):
         *(f"{k}={v}" for k, v in env.items()),
         "/usr/bin/python3",
         "-B",
-        str(Path(__file__).resolve()),
+        str(script),
         "--launch",
         key,
         ticket,
@@ -658,7 +663,7 @@ def request(key):
         env=env,
     )
     ack = runtime() / ticket
-    until = time.monotonic() + 6
+    until = time.monotonic() + timeout
     status = "unavailable"
     while time.monotonic() < until:
         time.sleep(0.1)
